@@ -1,0 +1,95 @@
+export interface Me { id: number; email: string; name: string | null; is_admin: boolean }
+export interface Quota { counted: number; limit: number; warn_at: number; warning: boolean; blocked: boolean }
+export type DeviceStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
+export interface Device {
+  id: number; udid: string; name: string | null; model: string | null; os_version: string | null;
+  serial: string | null; status: DeviceStatus; user_id: number | null; created_at: string;
+  approved_at: string | null; user_email?: string;
+}
+export type VersionStatus = 'new' | 'downloading' | 'signing' | 'signed' | 'published' | 'superseded' | 'failed';
+export interface Version {
+  id: number; app_id: number; version: string; build_version: string | null; status: VersionStatus;
+  size: number | null; sha256: string | null; source_id: number | null; download_url: string | null;
+  created_at: string; signed_at: string | null; error: string | null; app_name?: string;
+}
+export interface App {
+  id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
+  description: string | null; published_version: Version | null;
+}
+export interface Source { id: number; name: string; url: string; last_synced_at: string | null; last_status: string | null; etag: string | null }
+export interface Job {
+  id: number; kind: 'sign' | 'resign_all'; status: 'queued' | 'running' | 'succeeded' | 'failed';
+  target_version_id: number | null; created_at: string; started_at: string | null;
+  finished_at: string | null; log: string | null; error: string | null;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) { super(message); this.status = status; }
+}
+
+const MUTATING = new Set(['POST', 'PUT', 'DELETE', 'PATCH']);
+
+export function loginUrl(path: string): string {
+  return `/auth/login?next=${encodeURIComponent(path)}`;
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const method = (init.method || 'GET').toUpperCase();
+  const headers = new Headers(init.headers);
+  if (MUTATING.has(method)) headers.set('X-Requested-With', 'ipa-store');
+  const res = await fetch(path, { ...init, method, headers, credentials: 'same-origin' });
+  if (res.status === 401) {
+    const here = window.location.pathname + window.location.search;
+    window.location.href = loginUrl(here);
+    throw new ApiError(401, 'not authenticated');
+  }
+  if (!res.ok) {
+    let detail = res.statusText || `HTTP ${res.status}`;
+    try {
+      const body = await res.json();
+      if (body && body.detail !== undefined) {
+        detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
+      }
+    } catch { /* non-JSON body */ }
+    throw new ApiError(res.status, detail);
+  }
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+const json = (body: unknown): RequestInit => ({
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  me: () => request<Me>('/api/me'),
+  myDevices: () => request<Device[]>('/api/devices/mine'),
+  apps: () => request<App[]>('/api/apps'),
+  app: (id: number | string) => request<App>(`/api/apps/${id}`),
+  installLink: (id: number | string) =>
+    request<{ itms_url: string; manifest_url: string; expires_at: string }>(`/api/apps/${id}/install-link`, { method: 'POST' }),
+  adminDevices: () => request<{ devices: Device[]; quota: Quota }>('/api/admin/devices'),
+  approve: (id: number) =>
+    request<{ device: Device; job_id: number | null; quota: Quota }>(`/api/admin/devices/${id}/approve`, { method: 'POST' }),
+  reject: (id: number) => request<Device>(`/api/admin/devices/${id}/reject`, { method: 'POST' }),
+  disable: (id: number) => request<Device>(`/api/admin/devices/${id}/disable`, { method: 'POST' }),
+  resignAll: () => request<{ job_id: number }>('/api/admin/resign-all', { method: 'POST' }),
+  jobs: (limit = 20) => request<Job[]>(`/api/admin/jobs?limit=${limit}`),
+  sources: () => request<Source[]>('/api/admin/sources'),
+  addSource: (name: string, url: string) =>
+    request<Source>('/api/admin/sources', { method: 'POST', ...json({ name, url }) }),
+  deleteSource: (id: number) => request<void>(`/api/admin/sources/${id}`, { method: 'DELETE' }),
+  syncSource: (id: number) =>
+    request<{ new_versions: number; not_modified: boolean }>(`/api/admin/sources/${id}/sync`, { method: 'POST' }),
+  versions: (status?: string) =>
+    request<Version[]>(`/api/admin/versions${status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : ''}`),
+  signVersion: (id: number) => request<{ job_id: number }>(`/api/admin/versions/${id}/sign`, { method: 'POST' }),
+  publishVersion: (id: number) => request<Version>(`/api/admin/versions/${id}/publish`, { method: 'POST' }),
+  upload: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<Version>('/api/admin/apps/upload', { method: 'POST', body: fd });
+  },
+};
