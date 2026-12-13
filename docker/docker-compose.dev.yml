@@ -1,0 +1,13 @@
+# Local smoke-test override (plain HTTP on :8080, dev login, fake zsign).
+# docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+services:
+  caddy:
+    ports: !override
+      - "8080:8080"
+    environment:
+      SITE_ADDRESS: ":8080"
+  backend:
+    environment:
+      BASE_URL: http://localhost:8080
+      ALLOW_DEV_LOGIN: "1"
+      SESSION_SECRET: dev-only-secret-change-me

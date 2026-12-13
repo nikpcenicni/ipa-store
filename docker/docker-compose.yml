@@ -1,0 +1,125 @@
+# Usage: docker compose --env-file .env -f docker-compose.yml up -d [--profile authentik] [--profile gotify]
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+      - frontend
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    expose:
+      - "8000"
+    volumes:
+      - data:/data
+      - storage:/storage
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    build: ../frontend
+    restart: unless-stopped
+    expose:
+      - "80"
+
+  # ---- optional: identity provider (profile: authentik) ----
+  authentik-db:
+    profiles: [authentik]
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: authentik
+      POSTGRES_USER: authentik
+      POSTGRES_PASSWORD: ${PG_PASS:?set PG_PASS in .env}
+    volumes:
+      - authentik_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d authentik -U authentik"]
+      interval: 10s
+      retries: 5
+
+  authentik-redis:
+    profiles: [authentik]
+    image: docker.io/library/redis:alpine
+    restart: unless-stopped
+    command: --save 60 1 --loglevel warning
+    volumes:
+      - authentik_redis:/data
+
+  authentik-server:
+    profiles: [authentik]
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2025.2.4}
+    restart: unless-stopped
+    command: server
+    environment: &authentik-env
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?set AUTHENTIK_SECRET_KEY in .env}
+      AUTHENTIK_REDIS__HOST: authentik-redis
+      AUTHENTIK_POSTGRESQL__HOST: authentik-db
+      AUTHENTIK_POSTGRESQL__USER: authentik
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${PG_PASS:?set PG_PASS in .env}
+    ports:
+      # Exposed directly; put your own TLS in front (or add a Caddy site block for it).
+      - "${AUTHENTIK_PORT_HTTP:-9000}:9000"
+      - "${AUTHENTIK_PORT_HTTPS:-9443}:9443"
+    volumes:
+      - authentik_media:/media
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+      authentik-redis:
+        condition: service_started
+
+  authentik-worker:
+    profiles: [authentik]
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2025.2.4}
+    restart: unless-stopped
+    command: worker
+    environment: *authentik-env
+    volumes:
+      - authentik_media:/media
+    depends_on:
+      authentik-db:
+        condition: service_healthy
+      authentik-redis:
+        condition: service_started
+
+  # ---- optional: push notifications (profile: gotify) ----
+  gotify:
+    profiles: [gotify]
+    image: gotify/server
+    restart: unless-stopped
+    environment:
+      GOTIFY_DEFAULTUSER_PASS: ${GOTIFY_ADMIN_PASS:-change-me}
+    ports:
+      - "${GOTIFY_PORT:-8081}:80"
+    volumes:
+      - gotify_data:/app/data
+
+volumes:
+  data:
+  storage:
+  caddy_data:
+  caddy_config:
+  authentik_db:
+  authentik_redis:
+  authentik_media:
+  gotify_data:
