@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "ipa-store.fullname" . }}-test-healthz
+  labels:
+    {{- include "ipa-store.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile: {type: RuntimeDefault}
+  containers:
+    - name: healthz
+      image: busybox:1.36
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: {drop: [ALL]}
+      command: [sh, -c]
+      args:
+        - >-
+          wget -qO- http://{{ include "ipa-store.fullname" . }}-backend:{{ .Values.backend.service.port }}/healthz | grep -q '"ok"'
+          && wget -qO- http://{{ include "ipa-store.fullname" . }}-frontend:{{ .Values.frontend.service.port }}/ | grep -qi '<div id="root"'

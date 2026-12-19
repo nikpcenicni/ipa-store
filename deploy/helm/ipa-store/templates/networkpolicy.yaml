@@ -1,0 +1,30 @@
+{{- if .Values.networkPolicy.enabled -}}
+{{- range $c := list "backend" "frontend" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ipa-store.fullname" $ }}-{{ $c }}
+  labels:
+    {{- include "ipa-store.labels" $ | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ipa-store.selectorLabels" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $c }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- toYaml $.Values.networkPolicy.ingressFrom | nindent 8 }}
+        {{- if eq $c "backend" }}
+        {{- with $.Values.networkPolicy.backendExtraFrom }}{{ toYaml . | nindent 8 }}{{ end }}
+        # helm test pod
+        - podSelector:
+            matchLabels:
+              {{- include "ipa-store.selectorLabels" $ | nindent 14 }}
+              app.kubernetes.io/component: test
+        {{- end }}
+      ports:
+        - port: http
+{{- end }}
+{{- end }}

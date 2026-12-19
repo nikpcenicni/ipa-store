@@ -1,0 +1,22 @@
+{{- range $key := list "data" "storage" }}
+{{- $p := index $.Values.persistence $key }}
+{{- if and $p.enabled (not $p.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ipa-store.fullname" $ }}-{{ $key }}
+  labels:
+    {{- include "ipa-store.labels" $ | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [{{ $p.accessMode }}]
+  {{- if $p.storageClass }}
+  storageClassName: {{ if eq "-" $p.storageClass }}""{{ else }}{{ $p.storageClass | quote }}{{ end }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $p.size }}
+{{- end }}
+{{- end }}

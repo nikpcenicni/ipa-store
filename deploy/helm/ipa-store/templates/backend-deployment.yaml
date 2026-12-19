@@ -1,0 +1,113 @@
+{{- $certs := required "certs.existingSecret is required: create it with kubectl from your .p12 and .mobileprovision (see values.yaml)" .Values.certs.existingSecret -}}
+{{- $b := .Values.backend -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ipa-store.fullname" . }}-backend
+  labels:
+    {{- include "ipa-store.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  # SQLite + in-process job runner: exactly one replica, never two at once.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ipa-store.backend.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ipa-store.backend.selectorLabels" . | nindent 8 }}
+        {{- with $b.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- if not .Values.secrets.existingSecret }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- with $b.podAnnotations }}{{ toYaml . | nindent 8 }}{{ end }}
+    spec:
+      serviceAccountName: {{ include "ipa-store.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $b.podSecurityContext | nindent 8 }}
+      containers:
+        - name: backend
+          image: {{ include "ipa-store.image" (dict "image" $b.image "chart" .Chart) }}
+          imagePullPolicy: {{ $b.image.pullPolicy }}
+          securityContext:
+            {{- toYaml $b.securityContext | nindent 12 }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "ipa-store.fullname" . }}-config
+            - secretRef:
+                name: {{ include "ipa-store.secretName" . }}
+          ports:
+            - name: http
+              containerPort: 8000
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $b.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: storage, mountPath: /storage}
+            - {name: tmp, mountPath: /tmp}
+            # No subPath: updating the Secret propagates the new profile without a restart.
+            - {name: certs, mountPath: {{ .Values.certs.mountPath }}, readOnly: true}
+            {{- if .Values.sources }}
+            - {name: config, mountPath: /config, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: data
+          {{- if .Values.persistence.data.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-data" (include "ipa-store.fullname" .)) .Values.persistence.data.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: storage
+          {{- if .Values.persistence.storage.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ default (printf "%s-storage" (include "ipa-store.fullname" .)) .Values.persistence.storage.existingClaim }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ $b.tmpSizeLimit }}
+        - name: certs
+          secret:
+            secretName: {{ $certs }}
+            defaultMode: 0440
+            items:
+              - {key: {{ .Values.certs.p12Key }}, path: {{ .Values.certs.p12Key }}}
+              - {key: {{ .Values.certs.provisioningProfileKey }}, path: {{ .Values.certs.provisioningProfileKey }}}
+        {{- if .Values.sources }}
+        - name: config
+          configMap:
+            name: {{ include "ipa-store.fullname" . }}-config
+            items:
+              - {key: sources.json, path: sources.json}
+        {{- end }}
+      {{- with $b.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $b.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $b.affinity }}
+      affinity: {{ toYaml . | nindent 8 }}
+      {{- end }}
