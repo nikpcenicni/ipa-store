@@ -35,3 +35,9 @@ input[type=text], input[type=url], input:not([type]), input[type=file] { width:1
 .job summary { display:flex; flex-wrap:wrap; gap:8px; align-items:center; cursor:pointer; }
 .log { margin:6px 0 0; padding:8px; background:var(--bg); border-radius:8px; font-size:.78rem; overflow:auto; max-height:260px; white-space:pre-wrap; } .log.err { color:var(--err); }
 @media (min-width:720px) { .devices { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .devices .card { margin:0; } }
+.nav nav a { white-space:nowrap; }
+@media (max-width: 640px) {
+  .nav { justify-content:space-between; }
+  .nav nav { order:3; flex-basis:100%; overflow-x:auto; gap:4px 18px; }
+  .who { text-align:right; }
+}
