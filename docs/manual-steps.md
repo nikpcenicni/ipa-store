@@ -1,5 +1,7 @@
 # Manual steps (cannot be automated)
 
+These are the steps a human has to do. The detailed walkthroughs are in [install/](install/README.md).
+
 ## 1. OIDC provider (Authentik example)
 1. Run Authentik (`docker compose --profile authentik up -d`, set `PG_PASS` and `AUTHENTIK_SECRET_KEY` first) and complete `/if/flow/initial-setup/`.
 2. **Directory → Groups → Create** group `ipa-store-admins`; add admin users. Other users need no group.
@@ -14,7 +16,7 @@
 ## 2. Signing material (Apple Developer Portal)
 1. Portal → Certificates → create/download an **Apple Distribution** certificate; export it with its private key from Keychain Access as **`dist.p12`** (set a password → `P12_PASSWORD`).
 2. Create an **App ID** wildcard (or per-app) and an **Ad Hoc** provisioning profile containing that certificate and your devices; download as **`adhoc.mobileprovision`**. See `apple-portal-steps.md`.
-3. Place both in a directory **outside the repo** (e.g. `/srv/ipa-store/certs`, `chmod 700`) and set `CERTS_DIR` to it. Compose mounts it read-only at `/certs`; `P12_PATH`/`PROV_PATH` default to `/certs/dist.p12` and `/certs/adhoc.mobileprovision`. Never commit these files.
+3. Place both in a directory **outside the repo** (e.g. `/srv/ipa-store/certs`), owned by uid `10001` (the backend container user), directory `0700`, files `0400` ([install/02-apple-signing.md §2.6](install/02-apple-signing.md#26-put-the-files-on-the-server)), and set `CERTS_DIR` to it. Compose mounts it read-only at `/certs`; `P12_PATH`/`PROV_PATH` default to `/certs/dist.p12` and `/certs/adhoc.mobileprovision`. Never commit these files.
 
 ## 3. Per approval batch (repeat every time devices are approved)
 1. Admin approves devices in the UI (a re-sign job starts, but it uses the *old* profile — it's not useful yet).
@@ -29,8 +31,8 @@
 1. Open `https://<domain>/register` in **Safari**, log in, tap register → allow profile download.
 2. Settings → **Profile Downloaded** → Install. Safari returns to the store (pending status). Confirm the device shows as pending in Admin → Devices.
 3. Approve, run the batch loop above.
-4. On the iPhone open an app's install page and tap **Install**. If prompted, Settings → General → VPN & Device Management → trust the developer certificate. Confirm the app launches.
-5. Remove the registration profile afterwards if desired (Settings → General → VPN & Device Management).
+4. On the iPhone open an app's install page and tap **Install**. Ad Hoc apps need no "trust developer" step and no Developer Mode. Confirm the app launches.
+5. The enrollment profile does not stay installed. If one is listed under Settings → General → VPN & Device Management, it can be removed.
 
 ## 5. HTTPS
 Point DNS at the server, open 80/443, set `SITE_ADDRESS`/`BASE_URL`, start Caddy, and verify renewal — see `https.md`.

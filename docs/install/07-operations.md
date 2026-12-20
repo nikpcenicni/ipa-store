@@ -1,0 +1,113 @@
+# 6. Operations
+
+## What to back up
+| Data | Where | Importance |
+|---|---|---|
+| SQLite database | `/data/store.db` (`data` volume / `*-data` PVC) | **critical**: users, devices, approvals, versions, audit log |
+| IPAs | `/storage/raw`, `/storage/signed` (`storage` volume / PVC) | nice to have: raw IPAs can be re-uploaded or re-synced, signed ones regenerated |
+| `dist.p12` + password, Apple account access | offline / password manager | **critical** |
+| `.env` or values + Secrets | host / your secret store | important |
+
+### Back up (Docker Compose)
+```bash
+cd /opt/ipa-store/docker
+docker compose exec backend python -c \
+  "import sqlite3; s=sqlite3.connect('/data/store.db'); d=sqlite3.connect('/data/backup.db'); s.backup(d); d.close()"
+docker compose cp backend:/data/backup.db ./store-$(date +%F).db
+docker compose exec backend rm /data/backup.db
+docker compose cp backend:/storage ./storage-$(date +%F)          # optional
+```
+Run it nightly from cron and copy the files off the host (restic, rclone, borg, ...).
+
+### Back up (Kubernetes)
+```bash
+kubectl -n ipa-store exec deploy/ipa-store-backend -- python -c \
+  "import sqlite3; s=sqlite3.connect('/data/store.db'); d=sqlite3.connect('/tmp/backup.db'); s.backup(d); d.close()"
+kubectl -n ipa-store cp ipa-store/$(kubectl -n ipa-store get pod -l app.kubernetes.io/component=backend -o name | cut -d/ -f2):/tmp/backup.db ./store-$(date +%F).db
+```
+Volume snapshots (Velero, CSI snapshots) work too.
+
+### Restore
+```bash
+docker compose stop backend
+docker compose cp ./store-2026-01-01.db backend:/data/store.db
+docker compose run --rm --no-deps --user 0 --entrypoint chown backend 10001:10001 /data/store.db
+docker compose start backend
+```
+
+## Upgrades
+Docker Compose:
+```bash
+cd /opt/ipa-store && git pull
+cd docker && docker compose up -d --build
+docker compose ps && curl -fsS https://ipa.example.com/healthz
+```
+Kubernetes:
+```bash
+git pull
+helm upgrade ipa-store deploy/helm/ipa-store -n ipa-store -f my-values.yaml --set backend.image.tag=<new> --set frontend.image.tag=<new>
+helm test ipa-store -n ipa-store
+```
+Database tables are created on start-up and new columns are additive. Take a backup before every upgrade anyway.
+
+Jobs that were `queued` or `running` when the backend stopped are marked **failed** on start. Re-run them from the UI.
+
+## Yearly renewals
+| Item | Lifetime | What to do |
+|---|---|---|
+| Apple Distribution certificate | 1 year | New CSR → new certificate → new `dist.p12` ([02](02-apple-signing.md)). Edit the Ad Hoc profile to use the new certificate and download it. Replace **both** files, update `P12_PASSWORD` if it changed, restart the backend, then **Re-sign all apps**. |
+| Ad Hoc profile | 1 year (or until the certificate expires) | Edit → Save → Download → replace → **Re-sign all apps** |
+| Apple Developer membership | 1 year | At renewal Apple lets you remove devices to free slots. Disable those devices in the store **before** renewing, and remove them in the portal during renewal. |
+| Let's Encrypt | 90 days | Automatic (Caddy / cert-manager). Check `docker compose logs caddy` or `kubectl get certificate`. |
+
+Apps installed on phones stop launching when the profile they were signed with expires. Renew a couple of weeks early, re-sign, and ask users to reinstall.
+
+## Device quota
+- Approved **and** disabled devices count toward `DEVICE_LIMIT` (100). Apple only frees slots at membership renewal.
+- Approval is refused at the limit (HTTP 409). A warning shows from `DEVICE_WARN` (80).
+- Reject unknown pending devices. Rejected devices do not count.
+
+## Monitoring
+`GET /metrics` (Prometheus text). Caddy only answers it from private addresses. Set `METRICS_TOKEN` to require a bearer token as well.
+
+| Metric | Meaning |
+|---|---|
+| `ipa_store_devices{status}` | devices by status |
+| `ipa_store_device_quota_used` | counted devices (approved + disabled) |
+| `ipa_store_apps_published` | apps with a published version |
+| `ipa_store_sign_jobs_total{kind,status}` | sign / resign_all jobs |
+| `ipa_store_source_sync_total{result}` | ok / not_modified / error (in-memory, resets on restart) |
+| `ipa_store_installs_total` | manifest downloads (in-memory) |
+
+Suggested alerts:
+```yaml
+- alert: IpaStoreSignJobFailed
+  expr: increase(ipa_store_sign_jobs_total{status="failed"}[1h]) > 0
+- alert: IpaStoreDeviceQuotaHigh
+  expr: ipa_store_device_quota_used >= 80
+- alert: IpaStoreDown
+  expr: up{job=~".*ipa-store.*"} == 0
+  for: 5m
+```
+
+## Notifications
+Admins can be notified on: device registered (pending), device approved, sign job failed, re-sign-all finished, new versions detected.
+- Gotify: `GOTIFY_URL` + `GOTIFY_TOKEN` (an *application* token). The Compose profile `gotify` runs a server.
+- Email: `SMTP_HOST`, `SMTP_PORT` (587 = STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO`.
+
+Failures to notify are logged and never block the action.
+
+## Logs and audit
+- `docker compose logs backend` / `kubectl logs deploy/ipa-store-backend`: the `P12_PASSWORD` value is always redacted.
+- Approvals, rejections, disables, re-signs and source changes are written to the `audit_log` table:
+  ```bash
+  docker compose exec backend python -c "import sqlite3;[print(r) for r in sqlite3.connect('/data/store.db').execute('select * from audit_log order by id desc limit 20')]"
+  ```
+
+## Security checklist
+- [ ] `ALLOW_DEV_LOGIN=0` (Helm: `config.allowDevLogin: false`)
+- [ ] `BASE_URL` is https; HSTS header present
+- [ ] `.env` is `chmod 600`; the certs directory is `0700`, owned by uid 10001
+- [ ] Only intended users can log in at the IdP (group or flow restriction)
+- [ ] `/metrics` not reachable from the internet
+- [ ] Backups are taken **and** a restore has been tested
