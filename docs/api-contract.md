@@ -139,9 +139,23 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
 - `GET /api/apps/{id}` → `App` (404 if no published version)
 - `GET /api/apps/{id}/icon` → the cached icon (`image/png|jpeg|gif|webp`, `Content-Security-Policy: default-src 'none'; sandbox`); 404 if the app has no published version or no cached icon.
   Icons are fetched from the source's `iconURL` after each successful sync, through the same `SOURCE_ALLOWED_HOSTS` / https / redirect checks as IPAs, capped at 1 MiB, and kept only when the bytes are PNG, JPEG, GIF or WebP. Browsers never contact source hosts.
+  An app without an `iconURL` (uploaded IPAs, GitHub sources, source entries without one) gets its icon from the IPA
+  instead, when it is uploaded or signed (also by *Re-sign all*) and no icon is cached yet (see *Icons from IPAs*).
 - `POST /api/apps/{id}/install-link` → `{"itms_url": "itms-services://?action=download-manifest&url=<urlencoded manifest url>", "manifest_url": "...", "expires_at": "..."}`
   manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.sig`, sig = urlsafe-base64 HMAC-SHA256 over `app_id.version_id.exp` with the key
   HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
+
+### Icons from IPAs
+Only `Payload/<name>.app/Info.plist` and PNG files directly inside `Payload/<name>.app/` are read, in memory; nothing
+is extracted to disk or executed, and `embedded.mobileprovision` is never opened. Icon names come from
+`CFBundleIcons` and `CFBundleIcons~ipad` (`CFBundlePrimaryIcon` → `CFBundleIconFiles` and `CFBundleIconName`),
+`CFBundleIconFiles` and `CFBundleIconFile`; a file matches a name `N` when it is `N.png`, `N@2x.png`, `N@3x.png`, or one of
+those with `~ipad` / `~iphone` before `.png` (case-insensitive). The largest matching PNG of at most 1024×1024 pixels
+wins. Apple's CgBI PNG variant (as written by Xcode) is converted to a standard PNG: BGRA with premultiplied alpha
+becomes RGBA, and the image is re-encoded with a normal zlib stream and fresh CRCs. Limits: at most 64 candidate files,
+each at most 2 MiB compressed and uncompressed in the zip, decoded pixel data capped by the image size, and a result of at most 1 MiB.
+Anything else (no matching file, interlaced or 16-bit CgBI, broken data) leaves the app without an icon; it never fails
+the upload or the signing.
 
 ### Reviews and issue reports
 Any logged-in user, for apps with a published version (else 404). Text is plain text, trimmed; it is shown as text,
@@ -215,7 +229,8 @@ DELETE /api/admin/reviews/{id}          → 204 (moderation; recorded in the aud
 GET    /api/admin/versions?status=new   → [Version+app_name]   (status optional)
 POST   /api/admin/versions/{id}/sign    → 202 {"job_id": int}  (download if needed, sign; on success version becomes `signed`)
 POST   /api/admin/versions/{id}/publish → 200 Version  (must be `signed`; previous published version of same app → `superseded`)
-POST   /api/admin/apps/upload (multipart file=.ipa) → 201 Version (reads Info.plist from zip; status `new`)
+POST   /api/admin/apps/upload (multipart file=.ipa) → 201 Version (reads Info.plist from zip; status `new`; caches
+                                          the IPA's icon when the app has no iconURL and no cached icon)
 ```
 
 Approve flow: approve device → write audit_log → create `resign_all` sign_job → run in background thread → return 202.
@@ -277,7 +292,8 @@ sync a placeholder app with bundle id `github:{owner}/{repo}` and the repository
 source's `app_id`. When a version is downloaded for signing, its Info.plist is read: `version` and `build_version` are
 set from it (unless that would duplicate another version), and a placeholder app gets the real bundle id and display
 name; if an app with that bundle id already exists, the placeholder's versions move to it, it becomes the source's
-`app_id` and the placeholder is deleted. Repository descriptions and icons are not fetched.
+`app_id` and the placeholder is deleted. Repository descriptions and icons are not fetched; the icon comes from the
+IPA (see *Icons from IPAs*).
 
 `Authorization` is sent only to `api.github.com`; `open_stream` drops it on a redirect to another host.
 

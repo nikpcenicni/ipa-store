@@ -202,5 +202,6 @@ def upload(file: UploadFile = File(...), admin: m.User = Depends(require_admin),
                      status="new", size=size, sha256=sha)
     db.add(v)
     db.commit()
+    icons.from_ipa(db, app.id, final)
     audit.record(db, admin, "app.upload", str(v.id), info["bundle_id"])
     return schemas.version_out(v)

@@ -19,6 +19,7 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 - Admin → Audit: the audit log, newest first, filtered by action, actor email, text and date range, with **Load more** and **Download CSV** (`GET /api/admin/audit`, `GET /api/admin/audit.csv`; spreadsheet formulas in cells are neutralised).
 - Rate limiting for `/auth/*`, `/register/profile` and `/register/udid` in the backend, so Compose and Kubernetes get it alike: `RATE_LIMIT_PER_MINUTE` requests per client IP per minute (default 30, Helm `config.rateLimitPerMinute`, `0` off), then `429` with `Retry-After`. New metric `ipa_store_rate_limited_total{route}`.
+- Apps without an `iconURL` (uploaded IPAs, GitHub sources) show the icon from the IPA, converted from Apple's CgBI PNG format, when the IPA is uploaded or signed. Existing apps get theirs at the next sign or **Re-sign all apps**.
 
 ### Changed
 - Audit entries for added sources record the URL without user info or query string.

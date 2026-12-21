@@ -170,6 +170,9 @@ if [ -n "${SMOKE_IPA:-}" ]; then
       done
       [ "$ST" = signed ] && pass "version signed" || fail "version signed (status=$ST)"
       [ "$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/versions/$VID/publish")" = 200 ] && pass "publish -> 200" || fail "publish -> 200"
+      C="$(code -b "$JAR" "$BASE_URL/api/apps/$APP_ID/icon")"
+      if [ "$C" = 200 ]; then pass "icon from the IPA -> 200"
+      else echo "INFO: no icon from this IPA (got $C; the IPA made by make-test-source.py has one)"; fi
       MURL="$(curl -s -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/apps/$APP_ID/install-link" | python3 -c 'import json,sys;print(json.load(sys.stdin)["manifest_url"])' 2>/dev/null || true)"
       if [ -n "$MURL" ]; then
         # manifest URL is built from BASE_URL; rewrite host to the one we are testing
