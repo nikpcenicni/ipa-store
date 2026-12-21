@@ -8,6 +8,8 @@ FastAPI + SQLite + OIDC (Authlib) + zsign, React SPA, Caddy with Let's Encrypt.
   regenerate the Ad Hoc profile **by hand** in the Apple Developer Portal, then **re-sign all apps** (also triggered automatically on approval).
 - Apps come from manual IPA upload or AltStore-format sources (allowlisted hosts only), are signed with zsign, and install via `itms-services://`.
 
+**Website and docs: https://pcenicni.dev/ipa-store/**
+
 ## Screenshots
 | Apps (iPhone) | Install (iPhone) | Register (iPhone) |
 |---|---|---|

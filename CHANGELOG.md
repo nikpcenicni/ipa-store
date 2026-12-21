@@ -10,6 +10,9 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Added
+- A website on GitHub Pages (https://pcenicni.dev/ipa-store/): a home page, and the docs rendered from the repo's Markdown with search, built and published by the `pages` workflow (`website/`).
+
 ## [0.3.0] - 2026-12-21
 
 ### Upgrading
