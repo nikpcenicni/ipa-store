@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminApp, Source, Version } from '../api';
 import {
-  appsIn, compareVersions, facetTest, latestAction, newestFirst, notNewer, parseFacet, sortApps, sourceEntries, updateFeed,
+  appsIn, bundleIdError, compareVersions, facetTest, latestAction, newestFirst, notNewer, parseFacet, sortApps, sourceEntries,
+  staleSigned, updateFeed,
 } from './model';
 
 const v = (id: number, version: string, status: Version['status'] = 'superseded', extra: Partial<Version> = {}): Version => ({
   id, app_id: 1, version, build_version: null, status, size: null, sha256: null, source_id: 1, download_url: null,
-  created_at: '2026-12-01T00:00:00Z', signed_at: null, error: null, notes: null, released_at: null, ...extra,
+  created_at: '2026-12-01T00:00:00Z', signed_at: null, error: null, notes: null, released_at: null, signed_bundle_id: null, ...extra,
 });
 const app = (id: number, name: string, versions: Version[], source_ids: (number | null)[] = [1]): AdminApp => ({
   id, bundle_id: `b${id}`, name, developer: null, icon_url: null, description: null, replaces_app: null, category: null, source_category: null, category_override: false, source_ids, versions,
+  signing_bundle_id: null, resign_needed: false,
 });
 
 describe('version ordering', () => {
@@ -86,5 +88,22 @@ describe('linking a GitHub repository', () => {
     expect(notNewer('1.10.0', vs)?.version).toBe('1.10.0');
     expect(notNewer('1.11', vs)).toBeNull();
     expect(notNewer('1.0', [])).toBeNull();
+  });
+});
+
+describe('bundle ID override', () => {
+  it('validates like the backend', () => {
+    expect(bundleIdError('')).toBeNull();
+    expect(bundleIdError('  com.example.app ')).toBeNull();
+    expect(bundleIdError('my-co.app-2')).toBeNull();
+    for (const bad of ['nodots', 'com..x', '.com.x', 'com.x.', 'com.ex ample', 'com.exämple', 'com/x.y', `a.${'b'.repeat(160)}`]) {
+      expect(bundleIdError(bad)).not.toBeNull();
+    }
+  });
+  it('lists signed versions that carry another id', () => {
+    const a = app(1, 'A', [v(1, '1.0', 'published'), v(2, '1.1', 'signed', { signed_bundle_id: 'com.new' }), v(3, '0.9', 'superseded'), v(4, '1.2', 'new')]);
+    expect(staleSigned(a).map((x) => x.id)).toEqual([2]);
+    expect(staleSigned({ ...a, signing_bundle_id: 'com.new' }).map((x) => x.id)).toEqual([1]);
+    expect(staleSigned({ ...a, versions: [v(1, '1.0', 'published', { signed_bundle_id: 'b1' })] })).toEqual([]);
   });
 });

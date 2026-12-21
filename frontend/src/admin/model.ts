@@ -48,6 +48,21 @@ export function latestAction(versions: Version[], approvedDevices?: number): Lat
       return { kind: 'none', version: v, label: v.status, pill: v.status, hint: '' };
   }
 }
+/** Why a bundle ID override is invalid (as the backend checks it), or null when it is valid or blank. */
+export function bundleIdError(s: string): string | null {
+  const v = s.trim();
+  if (!v) return null;
+  if (v.length > 155) return 'At most 155 characters.';
+  if (!/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(v)) return 'Use a reverse-DNS ID such as com.example.app: letters, digits, “-” and dots.';
+  return null;
+}
+
+/** Signed or published versions whose signed file carries another bundle ID than the next sign would use. */
+export function staleSigned(app: Pick<AdminApp, 'bundle_id' | 'signing_bundle_id' | 'versions'>): Version[] {
+  const want = app.signing_bundle_id || app.bundle_id;
+  return app.versions.filter((v) => (v.status === 'signed' || v.status === 'published') && (v.signed_bundle_id || app.bundle_id) !== want);
+}
+
 export const needsAction = (a: LatestAction) => a.kind === 'sign' || a.kind === 'retry' || a.kind === 'publish';
 
 /** A source in the sources list: a real source, or the pseudo-source for uploaded IPAs. */
