@@ -236,7 +236,9 @@ def test_approve_triggers_resign_job(client, env):
     assert "hunter2-secret" not in job["log"]
     assert os.path.exists(os.path.join(os.environ["STORAGE_DIR"], "signed", f"{vid}.ipa"))
     argv = json.loads(env['argv_log'].read_text().splitlines()[0])
-    assert argv[:2] == ["-f", "-k"] and "-m" in argv and "-o" in argv and "-p" in argv
+    assert argv[:2] == ["-f", "-k"] and "-m" in argv and "-o" in argv
+    assert "-p" not in argv and "hunter2-secret" not in json.dumps(argv)  # never on the command line
+    assert json.loads((env["tmp"] / "zsign-env.jsonl").read_text().splitlines()[0])["password"] == "hunter2-secret"
     assert argv[-1].endswith(".ipa") and "/raw/" in argv[-1]
     assert client.get("/api/admin/jobs").json()[0]["id"] == body["job_id"]
     # version stays published after re-sign

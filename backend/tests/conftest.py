@@ -29,6 +29,9 @@ def env(tmp_path, monkeypatch):
 import json, os, shutil, sys
 a = sys.argv[1:]
 open({str(argv_log)!r}, "a").write(json.dumps(a) + "\\n")
+# like the store's patched zsign, the password comes in the environment (never as -p)
+open({str(tmp_path / "zsign-env.jsonl")!r}, "a").write(json.dumps({{
+    "password": os.environ.get("ZSIGN_P12_PASSWORD"), "ents_dir": os.environ.get("ZSIGN_ENTITLEMENTS_DIR")}}) + "\\n")
 shutil.copy(a[-1], a[a.index("-o") + 1])
 if "-e" in a:
     shutil.copy(a[a.index("-e") + 1], {str(tmp_path / "zsign-entitlements.plist")!r})

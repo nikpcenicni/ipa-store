@@ -22,7 +22,9 @@ def get_manifest(request: Request, app_id: int, t: str = "", db: Session = Depen
     if app is None or ver is None or ver.app_id != app_id or ver.status not in _OK \
             or not os.path.exists(signer.signed_path(ver.id)):
         raise HTTPException(404, "not found")
-    body = manifest.build_manifest(app.bundle_id, ver.version, app.name or app.bundle_id, ver.id, t)
+    # the id the signed file carries (an admin's signing_bundle_id override), which iOS checks against the IPA
+    body = manifest.build_manifest(ver.signed_bundle_id or app.bundle_id, ver.version, app.name or app.bundle_id,
+                                   ver.id, t)
     headers = {"Cache-Control": "no-store"}
     if request.method == "HEAD":
         headers["Content-Length"] = str(len(body))

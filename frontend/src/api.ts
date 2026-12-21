@@ -16,6 +16,8 @@ export interface Version {
   size: number | null; sha256: string | null; source_id: number | null; download_url: string | null;
   created_at: string; signed_at: string | null; error: string | null; app_name?: string;
   notes: string | null; released_at: string | null;
+  /** Bundle ID the signed file carries; null = not signed yet, or signed before this existed (the app's bundle_id). */
+  signed_bundle_id: string | null;
 }
 export type Category = 'developer' | 'entertainment' | 'games' | 'lifestyle' | 'other' | 'photo-video' | 'social' | 'utilities';
 export interface RatingSummary { average: number | null; count: number; histogram: Record<'1' | '2' | '3' | '4' | '5', number> }
@@ -57,6 +59,8 @@ export interface AdminApp {
   id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
   description: string | null; replaces_app: string | null; source_ids: (number | null)[]; versions: Version[];
   category: Category | null; source_category: Category | null; category_override: boolean;
+  /** Bundle ID to sign under instead of bundle_id (zsign -b). resign_needed: a signed file carries another id. */
+  signing_bundle_id: string | null; resign_needed: boolean;
 }
 export interface UserSummary {
   id: number; email: string; name: string | null; is_admin: boolean; created_at: string; last_login_at: string | null;
@@ -205,7 +209,7 @@ export const api = {
   githubPreview: (url: string, asset_pattern: string, include_prereleases: boolean) =>
     request<GithubPreview>('/api/admin/sources/github/preview', { method: 'POST', ...json({ url, asset_pattern, include_prereleases }) }),
   adminApps: () => request<AdminApp[]>('/api/admin/apps'),
-  updateApp: (id: number, body: { replaces_app?: string | null; category?: Category | null }) =>
+  updateApp: (id: number, body: { replaces_app?: string | null; category?: Category | null; signing_bundle_id?: string | null }) =>
     request<AdminApp>(`/api/admin/apps/${id}`, { method: 'PATCH', ...json(body) }),
   users: () => request<UserSummary[]>('/api/admin/users'),
   updateSource: (id: number, body: SourcePatch) =>

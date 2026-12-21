@@ -86,6 +86,8 @@ class App(Base):
     # category from the AltStore source (refreshed on sync) and the admin's choice, which wins
     source_category: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     category: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    # bundle ID to sign under instead of bundle_id (zsign -b), e.g. to install next to the App Store app
+    signing_bundle_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     versions: Mapped[list["AppVersion"]] = relationship(back_populates="app", order_by="AppVersion.id")
 
@@ -109,6 +111,8 @@ class AppVersion(Base):
     # os.stat of the provisioning profile this version was last signed with (never its contents), for "profile changed"
     signed_profile_mtime_ns: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     signed_profile_size: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    # bundle ID the signed file carries (None = not signed, or signed before this column existed: the app's bundle_id)
+    signed_bundle_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     app: Mapped[App] = relationship(back_populates="versions")
     __table_args__ = (UniqueConstraint("app_id", "version", "build_version", name="uq_app_version"),)
 

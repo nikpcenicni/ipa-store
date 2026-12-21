@@ -47,7 +47,7 @@ The ID token or userinfo lacks the admin value in `OIDC_ROLE_CLAIM`.
 |---|---|---|
 | `P12_PATH not found` / `PROV_PATH not found` | file missing at the path inside the container | Compose: check `CERTS_DIR` and file names; Helm: `certs.p12Key` / `provisioningProfileKey` |
 | `Permission denied` | uid 10001 cannot read the files | `chown 10001:10001`, `chmod 0400` ([02 §2.6](02-apple-signing.md#26-put-the-files-on-the-server)) |
-| zsign cannot open the p12 / wrong password | `P12_PASSWORD` wrong, or a p12 exported with legacy ciphers that OpenSSL 3 refuses | Re-export with modern ciphers (below) |
+| zsign cannot open the p12 / wrong password | `P12_PASSWORD` wrong, a p12 exported with legacy ciphers that OpenSSL 3 refuses, or `ZSIGN_BIN` is a stock zsign, which ignores the password the store passes in `ZSIGN_P12_PASSWORD` | Re-export with modern ciphers (below); use the zsign in the backend image, or build yours with the patches in `backend/zsign/` |
 | `zsign: not found` | image built without zsign, or `ZSIGN_BIN` points elsewhere | `docker compose exec backend zsign -v`; rebuild the image |
 | timeout | very large IPA | signing is limited to 10 min per app |
 
@@ -69,7 +69,7 @@ Check, in order:
 5. Device logs, for the exact reason: Mac → Console.app → select the phone → filter `installd` while tapping Install.
 
 ### The install sits on “Waiting…” or “Installing…” forever
-- **The app keeps an App Store bundle ID** (tweaked apps such as YouTube builds keep `com.google.ios.youtube`) and the official app is installed or offloaded. iOS treats the build as an update to it. Delete the official app (Settings → General → iPhone Storage → the app → **Delete App**, not *Offload App*), then install again. Admins: set **App Store conflict** on the app's page (Admin → Sources → the app) so its install page warns users first.
+- **The app keeps an App Store bundle ID** (tweaked apps such as YouTube builds keep `com.google.ios.youtube`) and the official app is installed or offloaded. iOS treats the build as an update to it. Delete the official app (Settings → General → iPhone Storage → the app → **Delete App**, not *Offload App*), then install again. Admins: set **App Store conflict** on the app's page (Admin → Sources → the app) so its install page warns users first. Or set **Bundle ID override** on the same page to sign the build under its own ID, so it installs next to the official app (Google sign-in, keychain sharing, push, App Groups and universal links may then stop working).
 - A stuck install blocks every install after it, so other apps then hang too. Touch and hold the stuck icon → **Cancel Download**, restart the phone, then install again.
 
 ### Installed the new build but nothing changed

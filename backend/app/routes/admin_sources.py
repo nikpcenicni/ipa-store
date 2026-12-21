@@ -3,7 +3,7 @@ import os
 import secrets
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 from ..config import settings
 from ..db import get_db
@@ -140,7 +140,8 @@ def list_apps(db: Session = Depends(get_db)):
 
 
 @router.patch("/apps/{app_id}")
-def update_app(app_id: int, body: schemas.AppPatch, db: Session = Depends(get_db)):
+def update_app(app_id: int, body: schemas.AppPatch, admin: m.User = Depends(require_admin),
+               db: Session = Depends(get_db)):
     a = db.get(m.App, app_id)
     if a is None:
         raise HTTPException(404, "app not found")
@@ -153,6 +154,21 @@ def update_app(app_id: int, body: schemas.AppPatch, db: Session = Depends(get_db
         if body.category is not None and body.category not in schemas.CATEGORIES:
             raise HTTPException(400, "category must be one of " + ", ".join(schemas.CATEGORIES))
         a.category = body.category
+    if "signing_bundle_id" in body.model_fields_set:
+        val = (body.signing_bundle_id or "").strip()
+        if val.lower() == a.bundle_id.lower():
+            val = ""
+        if val and (len(val) > schemas.MAX_BUNDLE_ID or not schemas.BUNDLE_ID_RE.fullmatch(val)):
+            raise HTTPException(400, "signing_bundle_id must be a reverse-DNS bundle ID such as com.example.app "
+                                     f"(letters, digits, '-' and '.', at most {schemas.MAX_BUNDLE_ID} characters)")
+        low = val.lower()
+        if val and db.scalar(select(m.App.id).where(m.App.id != a.id, (func.lower(m.App.bundle_id) == low)
+                                                    | (func.lower(m.App.signing_bundle_id) == low))):
+            raise HTTPException(409, "another app already uses this bundle ID")
+        changed = (a.signing_bundle_id or None) != (val or None)
+        a.signing_bundle_id = val or None
+        if changed:  # the next sign uses it; resign_needed tells the admin until then
+            audit.record(db, admin, "app.signing_bundle_id", str(a.id), val or "(cleared)")
     db.commit()
     return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)))
 

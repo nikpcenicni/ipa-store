@@ -6,8 +6,8 @@ import { useAdminCounts } from '../Shell';
 import { Badge, errMsg, fmtDate, isForbidden, NotAuthorized } from '../util';
 import AddSourceDialog from './AddSource';
 import {
-  appsIn, fmtSize, latestAction, LatestAction, needsAction, newestFirst, shortDate, SortKey, sortApps, SourceEntry,
-  sourceEntries, updateFeed,
+  appsIn, bundleIdError, fmtSize, latestAction, LatestAction, needsAction, newestFirst, shortDate, SortKey, sortApps, SourceEntry,
+  sourceEntries, staleSigned, updateFeed,
 } from './model';
 import LinkGithubDialog from './LinkGithub';
 import { AppIcon, GithubMark, Icon, PageHead, SearchBox } from './ui';
@@ -354,6 +354,7 @@ export function AppDetail() {
     ['Newest version', latest ? `${latest.version}${latest.build_version ? ` (${latest.build_version})` : ''}` : '—'],
     ['Live for users', live ? live.version : 'Not published'], ['Updated', shortDate(latest?.released_at || latest?.created_at)],
     ['Identifier', app.bundle_id.startsWith('github:') ? 'Read from the IPA when it is first signed' : app.bundle_id],
+    ...(app.signing_bundle_id ? [['Signed as', app.signing_bundle_id] as [string, string]] : []),
   ];
   return (
     <div className="stack" style={{ maxWidth: 900 }}>
@@ -392,6 +393,7 @@ export function AppDetail() {
           {sources && <UpdatesFrom app={app} sources={sources} reload={reload} setMsg={setMsg} />}
           <CategoryField app={app} reload={reload} setMsg={setMsg} />
           <ReplacesApp app={app} reload={reload} setMsg={setMsg} />
+          <SigningBundleId app={app} reload={reload} setMsg={setMsg} />
         </div>
       </article>
     </div>
@@ -491,6 +493,65 @@ function ReplacesApp({ app, reload, setMsg }: { app: AdminApp; reload: () => Pro
         Set this when the build keeps the official app’s bundle ID (<code>{app.bundle_id}</code>). iOS treats it as an update to the
         App Store app and the install hangs, blocking other installs too, until the official app is deleted. The install page then says so.
       </p>
+    </section>
+  );
+}
+
+/** Sign under another bundle ID (zsign -b), so the build installs next to the App Store app instead of replacing it. */
+function SigningBundleId({ app, reload, setMsg }: { app: AdminApp; reload: () => Promise<void>; setMsg: (m: Msg) => void }) {
+  const [val, setVal] = useState(app.signing_bundle_id ?? '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setVal(app.signing_bundle_id ?? ''); }, [app.id, app.signing_bundle_id]);
+  const invalid = bundleIdError(val);
+  const changed = val.trim() !== (app.signing_bundle_id ?? '');
+  const stale = staleSigned(app);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (invalid) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.updateApp(app.id, { signing_bundle_id: val.trim() || null });
+      setMsg({ kind: 'ok', text: r.signing_bundle_id
+        ? `The next sign uses ${r.signing_bundle_id}.${r.resign_needed ? ' Re-sign to apply it.' : ''}`
+        : `Bundle ID override removed; the next sign uses ${r.bundle_id}.` });
+      await reload();
+    } catch (e2) { setMsg({ kind: 'err', text: errMsg(e2) }); } finally { setBusy(false); }
+  }
+  async function resign() {
+    setBusy(true); setMsg(null);
+    try {
+      const ids: number[] = [];
+      for (const v of stale) ids.push((await api.signVersion(v.id)).job_id);
+      setMsg({ kind: 'ok', text: `Re-sign queued (job${ids.length > 1 ? 's' : ''} #${ids.join(', #')}).` });
+    } catch (e2) { setMsg({ kind: 'err', text: errMsg(e2) }); } finally { setBusy(false); await reload(); }
+  }
+  return (
+    <section>
+      <h2 style={{ marginBottom: 8 }}>Bundle ID override</h2>
+      <form className="row wrap" style={{ alignItems: 'flex-end' }} onSubmit={save} noValidate>
+        <label className="field grow">Sign as
+          <input type="text" value={val} maxLength={155} autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            inputMode="url" aria-invalid={!!invalid} onChange={(e) => setVal(e.target.value)}
+            placeholder={`Blank = sign as ${app.bundle_id}`} />
+        </label>
+        <button type="submit" className="btn" disabled={!changed || busy || !!invalid}>{busy ? 'Saving…' : 'Save'}</button>
+      </form>
+      {invalid && <p className="xs err-text" role="alert" style={{ margin: '6px 0 0' }}>{invalid}</p>}
+      <div className="banner warn" style={{ marginTop: 8 }}>
+        A new bundle ID lets the build install next to the App Store app (no need to delete it, so clear <em>App Store conflict</em> above),
+        but iOS treats it as a different app: it does not keep the official app’s data, and anything tied to the original ID
+        can break, such as Google sign-in and other login redirects, keychain sharing, push notifications, App Groups,
+        associated domains (universal links) and iCloud. App extensions are renamed with it.
+      </div>
+      {stale.length > 0 && (
+        <div className="row wrap" style={{ marginTop: 8, alignItems: 'center' }}>
+          <span className="small grow">
+            {stale.map((v) => v.version).join(', ')} {stale.length > 1 ? 'are' : 'is'} still signed
+            as {stale[0].signed_bundle_id || app.bundle_id}. Changes apply on the next sign (also Re-sign all and device approvals).
+          </span>
+          <button type="button" className="btn primary" disabled={busy} onClick={resign}>Re-sign now</button>
+        </div>
+      )}
     </section>
   );
 }

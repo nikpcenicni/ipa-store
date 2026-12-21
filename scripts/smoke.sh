@@ -106,7 +106,7 @@ C="$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/resign-all")"
 # --- admin overview endpoints ---
 curl -s -b "$JAR" "$BASE_URL/api/admin/users" | python3 -c 'import json,sys;u=json.load(sys.stdin);assert isinstance(u,list) and all("devices" in x for x in u)' 2>/dev/null \
   && pass "admin users list" || fail "admin users list"
-curl -s -b "$JAR" "$BASE_URL/api/admin/apps" | python3 -c 'import json,sys;a=json.load(sys.stdin);assert isinstance(a,list) and all("versions" in x for x in a)' 2>/dev/null \
+curl -s -b "$JAR" "$BASE_URL/api/admin/apps" | python3 -c 'import json,sys;a=json.load(sys.stdin);assert isinstance(a,list) and all("versions" in x and "signing_bundle_id" in x and "resign_needed" in x for x in a)' 2>/dev/null \
   && pass "admin apps list" || fail "admin apps list"
 curl -s -b "$JAR" "$BASE_URL/api/admin/reports?status=open" | python3 -c 'import json,sys;assert isinstance(json.load(sys.stdin),list)' 2>/dev/null \
   && pass "admin reports list" || fail "admin reports list"
@@ -122,6 +122,8 @@ C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{
 [ "$C" = 404 ] && pass "PATCH category of unknown app -> 404" || fail "PATCH category of unknown app -> 404 (got $C)"
 C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"replaces_app":null}' "$BASE_URL/api/admin/apps/999999")"
 [ "$C" = 404 ] && pass "PATCH unknown app -> 404" || fail "PATCH unknown app -> 404 (got $C)"
+C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"signing_bundle_id":"com.example.x"}' "$BASE_URL/api/admin/apps/999999")"
+[ "$C" = 404 ] && pass "PATCH signing_bundle_id of unknown app -> 404" || fail "PATCH signing_bundle_id of unknown app -> 404 (got $C)"
 C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"github","url":"not a repo"}' "$BASE_URL/api/admin/sources")"
 [ "$C" = 400 ] && pass "invalid GitHub source -> 400" || fail "invalid GitHub source -> 400 (got $C)"
 C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"auto_sign":true}' "$BASE_URL/api/admin/sources/999999")"
@@ -213,6 +215,14 @@ if [ -n "${SMOKE_IPA:-}" ]; then
           && pass "app rating counts the review" || fail "app rating counts the review"
         C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"other","text":"smoke test report"}' "$BASE_URL/api/apps/$APP_ID/reports")"
         [ "$C" = 201 ] && pass "report -> 201" || fail "report -> 201 (got $C)"
+        C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"signing_bundle_id":"not a bundle id"}' "$BASE_URL/api/admin/apps/$APP_ID")"
+        [ "$C" = 400 ] && pass "invalid signing_bundle_id -> 400" || fail "invalid signing_bundle_id -> 400 (got $C)"
+        curl -s -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"signing_bundle_id":"org.ipa-store.smoke.override"}' \
+          "$BASE_URL/api/admin/apps/$APP_ID" | python3 -c 'import json,sys;a=json.load(sys.stdin);assert a["signing_bundle_id"]=="org.ipa-store.smoke.override" and a["resign_needed"] is True' 2>/dev/null \
+          && pass "signing_bundle_id set, resign_needed" || fail "signing_bundle_id set, resign_needed"
+        curl -s -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"signing_bundle_id":null}' \
+          "$BASE_URL/api/admin/apps/$APP_ID" | python3 -c 'import json,sys;a=json.load(sys.stdin);assert a["signing_bundle_id"] is None and a["resign_needed"] is False' 2>/dev/null \
+          && pass "signing_bundle_id cleared" || fail "signing_bundle_id cleared"
       else fail "install-link"; fi
     fi
   else

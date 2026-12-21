@@ -68,16 +68,38 @@ def _dump(ents: dict, path: str):
         plistlib.dump(ents, f, fmt=plistlib.FMT_XML)
 
 
-def write_entitlements(raw: str, out_dir: str, log) -> tuple[str | None, str | None, list[str]]:
+def renamed(bundle_id: str, old_main: str, new_main: str | None) -> str:
+    """The id zsign -b gives a bundle: it replaces every occurrence of the main app's original id in the
+    CFBundleIdentifier of each nested .app/.appex (ZBundle::ModifyPluginsBundleId, ZUtil::StringReplace)."""
+    return bundle_id.replace(old_main, new_main) if new_main and old_main else bundle_id
+
+
+def _check_renamed(where: str, new_id: str, main_id: str, log):
+    if not new_id.startswith(main_id + "."):
+        log(f"warning: {where.split('/', 2)[-1]} will be signed as {new_id}, which is not prefixed by the app's "
+            f"bundle ID {main_id}; iOS refuses to install the app")
+
+
+def write_entitlements(raw: str, out_dir: str, log,
+                       new_bundle_id: str | None = None) -> tuple[str | None, str | None, list[str]]:
     """Build the entitlements for this IPA (see services/entitlements.py).
 
-    Returns (file for zsign -e, directory for ZSIGN_ENTITLEMENTS_DIR, bundle ids of nested bundles written
-    there). (None, None, []) = let zsign use the profile's entitlements, the old behaviour, when
-    SIGNING_TEAM_ID is not set."""
+    `new_bundle_id` is the app's signing_bundle_id (zsign -b): the entitlements then use the ids zsign gives the
+    main app and its nested bundles. Returns (file for zsign -e, directory for ZSIGN_ENTITLEMENTS_DIR, bundle ids
+    of nested bundles written there). (None, None, []) = let zsign use the profile's entitlements, the old
+    behaviour, when SIGNING_TEAM_ID is not set."""
     team = settings.signing_team_id
     if not team:
         log("warning: SIGNING_TEAM_ID is not set, so zsign copies the profile's entitlements; with a wildcard "
             "profile the app installs but will not launch")
+        if new_bundle_id:
+            try:
+                from . import ipa_info
+                old = ipa_info.read_info(raw)["bundle_id"]
+                for where, ext_id, _ in entitlements.read_nested(raw):
+                    _check_renamed(where, renamed(ext_id, old, new_bundle_id), new_bundle_id, log)
+            except Exception as e:  # noqa: BLE001 - only a check; zsign reports a broken IPA itself
+                log(f"could not read the app extensions ({e})")
         return None, None, []
     try:
         bundle_id, app_ents = entitlements.read_app(raw)
@@ -85,7 +107,10 @@ def write_entitlements(raw: str, out_dir: str, log) -> tuple[str | None, str | N
         log(f"could not read the app's entitlements ({e}); signing with the minimal set")
         from . import ipa_info
         bundle_id, app_ents = ipa_info.read_info(raw)["bundle_id"], {}
-    ents, dropped = entitlements.build(app_ents, bundle_id, team)
+    main_id = new_bundle_id or bundle_id
+    if new_bundle_id:
+        log(f"bundle ID override: {bundle_id} is signed as {main_id}")
+    ents, dropped = entitlements.build(app_ents, main_id, team)
     log(f"entitlements: application-identifier={ents['application-identifier']}, "
         f"keychain-access-groups={ents['keychain-access-groups']}")
     if dropped:
@@ -103,9 +128,12 @@ def write_entitlements(raw: str, out_dir: str, log) -> tuple[str | None, str | N
     ents_dir = os.path.join(out_dir, f".ents-{secrets.token_hex(6)}.d")
     os.mkdir(ents_dir, 0o700)
     written = []
-    for where, ext_id, ext_ents in nested:
-        if ext_id in written or ext_id == bundle_id:
+    for where, orig_id, ext_ents in nested:
+        ext_id = renamed(orig_id, bundle_id, new_bundle_id)
+        if ext_id in written or ext_id == main_id or not entitlements.BUNDLE_ID_RE.match(ext_id):
             continue
+        if new_bundle_id:
+            _check_renamed(where, ext_id, main_id, log)
         if ext_ents is None:
             log(f"could not read the entitlements of {where.split('/', 2)[-1]}; signing it with the minimal set")
         built, ext_dropped = entitlements.build(ext_ents or {}, ext_id, team)
@@ -125,6 +153,18 @@ def _check_per_bundle(output: str, expected: list[str], log):
             "patched zsign (backend/zsign/), as built into the backend image")
 
 
+def zsign_env(ents_dir: str | None) -> dict:
+    """zsign's environment: P12_PASSWORD as ZSIGN_P12_PASSWORD (never on the command line, which every process
+    in the container can read) and the per-bundle entitlements directory. Values of these two inherited from the
+    backend's own environment are never passed on."""
+    env = {k: v for k, v in os.environ.items() if k not in ("ZSIGN_P12_PASSWORD", "ZSIGN_ENTITLEMENTS_DIR")}
+    if settings.p12_password:
+        env["ZSIGN_P12_PASSWORD"] = settings.p12_password
+    if ents_dir:
+        env["ZSIGN_ENTITLEMENTS_DIR"] = ents_dir
+    return env
+
+
 def sign_version(db, version: m.AppVersion, log):
     """Sign (or re-sign) a version. Status handling: published/superseded keep their status."""
     keep = version.status in ("published", "superseded")
@@ -140,29 +180,34 @@ def sign_version(db, version: m.AppVersion, log):
         out = signed_path(version.id)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         tmp = os.path.join(os.path.dirname(out), f"{version.id}.{secrets.token_hex(4)}.tmp.ipa")
-        ents_path, ents_dir, nested = write_entitlements(raw, os.path.dirname(out), log)
-        cmd = [settings.zsign_bin, "-f", "-k", p12_path]
-        if settings.p12_password:
-            cmd += ["-p", settings.p12_password]
-        cmd += ["-m", prov_path]
+        app = version.app
+        override = (app.signing_bundle_id or None) if app is not None else None
+        ents_path, ents_dir, nested = write_entitlements(raw, os.path.dirname(out), log, override)
+        cmd = [settings.zsign_bin, "-f", "-k", p12_path, "-m", prov_path]
+        if override:
+            cmd += ["-b", override]
         if ents_path:
             cmd += ["-e", ents_path]
         cmd += ["-o", tmp, raw]
         log("run: " + redact(" ".join(cmd)))
         prov_stat = os.stat(prov_path)  # metadata only, for "profile changed" (contents are never read)
         try:
-            env = {**os.environ, "ZSIGN_ENTITLEMENTS_DIR": ents_dir} if ents_dir else None
-            proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=600, env=env)
+            proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=600,
+                                  env=zsign_env(ents_dir))
         except (OSError, subprocess.TimeoutExpired) as e:
             raise SignError(redact(f"zsign failed to run: {e}")) from e
         for line in redact((proc.stdout or "") + (proc.stderr or "")).splitlines()[-40:]:
             log("zsign: " + line)
         if proc.returncode != 0 or not os.path.exists(tmp):
+            if settings.p12_password:
+                log("hint: the password is passed in ZSIGN_P12_PASSWORD, which only the store's patched zsign "
+                    "reads (backend/zsign/, built into the backend image); stock zsign cannot open the .p12")
             raise SignError(f"zsign exited with {proc.returncode}")
         _check_per_bundle((proc.stdout or "") + (proc.stderr or ""), nested, log)
         os.replace(tmp, out)
         version.signed_at = m.utcnow()
         version.signed_profile_mtime_ns, version.signed_profile_size = prov_stat.st_mtime_ns, prov_stat.st_size
+        version.signed_bundle_id = override or (app.bundle_id if app is not None else None)
         version.error = None
         if not keep:
             version.status = "signed"

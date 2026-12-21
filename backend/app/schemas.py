@@ -1,4 +1,5 @@
 """Plain-dict serializers matching docs/api-contract.md shapes + request bodies."""
+import re
 from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel
@@ -49,6 +50,23 @@ CATEGORIES = ("developer", "entertainment", "games", "lifestyle", "other", "phot
 class AppPatch(BaseModel):
     replaces_app: str | None = None
     category: str | None = None
+    signing_bundle_id: str | None = None
+
+
+# Reverse-DNS bundle ID: two or more labels of letters, digits and "-" (Apple's App ID character set and limit)
+BUNDLE_ID_RE = re.compile(r"^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+MAX_BUNDLE_ID = 155
+
+
+def signing_bundle_id_of(a: m.App) -> str:
+    """The bundle ID the next sign of this app uses."""
+    return a.signing_bundle_id or a.bundle_id
+
+
+def resign_needed(a: m.App, versions: list) -> bool:
+    want = signing_bundle_id_of(a)
+    return any(v.status in ("signed", "published") and (v.signed_bundle_id or a.bundle_id) != want
+               for v in versions)
 
 
 def category_of(a: m.App) -> str | None:
@@ -77,7 +95,7 @@ def version_out(v: m.AppVersion, with_app_name=False):
            "build_version": v.build_version or None, "status": v.status, "size": v.size,
            "sha256": v.sha256, "source_id": v.source_id, "download_url": v.download_url,
            "created_at": iso(v.created_at), "signed_at": iso(v.signed_at), "error": v.error,
-           "notes": v.notes, "released_at": iso(v.released_at)}
+           "notes": v.notes, "released_at": iso(v.released_at), "signed_bundle_id": v.signed_bundle_id}
     if with_app_name:
         out["app_name"] = v.app.name if v.app else None
     return out
@@ -113,7 +131,8 @@ def admin_app_out(a: m.App, versions: list):
             "category": category_of(a), "source_category": a.source_category or None,
             "category_override": bool(a.category),
             "source_ids": sorted({v.source_id for v in versions}, key=lambda x: (x is None, x or 0)),
-            "versions": [version_out(v) for v in versions]}
+            "versions": [version_out(v) for v in versions],
+            "signing_bundle_id": a.signing_bundle_id or None, "resign_needed": resign_needed(a, versions)}
 
 
 def user_summary_out(u: m.User, counts: dict):

@@ -36,9 +36,9 @@ backend paths exactly.
 | `OIDC_RP_LOGOUT` | `1` | `1` = RP-initiated logout: `POST /auth/logout` also ends the IdP session by sending the browser to the IdP's `end_session_endpoint` (from discovery). Register `{BASE_URL}/` as a post-logout redirect URI at the IdP. `0` = only the store's session ends (the next login is silent while the IdP session lasts) |
 | `ALLOW_DEV_LOGIN` | `0` | `1` enables `GET /auth/dev-login` (tests/smoke ONLY; logs a loud warning) |
 | `P12_PATH` | `/certs/dist.p12` | path only — never read by Python |
-| `P12_PASSWORD` | | passed to zsign |
+| `P12_PASSWORD` | | passed to zsign in its environment as `ZSIGN_P12_PASSWORD`, never on the command line (see *Signing*) |
 | `PROV_PATH` | `/certs/adhoc.mobileprovision` | path only — never read by Python |
-| `ZSIGN_BIN` | `zsign` | binary path (tests use a fake script) |
+| `ZSIGN_BIN` | `zsign` | binary path (tests use a fake script). Must be the store's patched zsign (`backend/zsign/`, built into the backend image): stock zsign ignores `ZSIGN_P12_PASSWORD` and `ZSIGN_ENTITLEMENTS_DIR` |
 | `SIGNING_TEAM_ID` | | 10-character Apple team ID of the signing certificate. When set, every app is signed with an entitlements file built from its own entitlements (see *Signing*). When empty, zsign copies the profile's entitlements, which with a wildcard profile gives apps that install but do not launch |
 | `SOURCE_ALLOWED_HOSTS` | `` | comma list of hostnames sources AND IPA downloads may be fetched from; anything else is refused |
 | `SOURCE_ALLOW_HTTP` | `0` | `1` also allows `http://` source and download URLs (local development only). Otherwise only `https://` is fetched, on every redirect hop |
@@ -187,7 +187,7 @@ never as HTML.
 
 ## Install (no session — iOS installd does not send cookies, so access is via signed token)
 
-- `GET /manifest/{app_id}.plist?t=<token>` → `200 application/xml` manifest plist (items[0].assets software-package url = `{BASE_URL}/ipas/{version_id}.ipa?t=<token>`, metadata bundle-identifier, bundle-version, kind=software, title). Invalid/expired token → 403. Unknown app → 404.
+- `GET /manifest/{app_id}.plist?t=<token>` → `200 application/xml` manifest plist (items[0].assets software-package url = `{BASE_URL}/ipas/{version_id}.ipa?t=<token>`, metadata bundle-identifier, bundle-version, kind=software, title). bundle-identifier is the version's `signed_bundle_id`, else the app's `bundle_id`. Invalid/expired token → 403. Unknown app → 404.
 - `GET /ipas/{version_id}.ipa?t=<token>` → signed IPA file (`application/octet-stream`, `Accept-Ranges: bytes`), 403/404 as above.
 - Both also answer `HEAD` (iOS sends it before the `GET`): same checks and headers, including `Content-Length`, no body. A `HEAD` of the manifest is not counted in `ipa_store_installs_total`.
 
@@ -241,13 +241,21 @@ POST   /api/admin/sources/github/preview {url, asset_pattern?, include_prereleas
 GET    /api/admin/apps                  → [AdminApp]   (every app that has at least one version, by name)
 GET    /api/admin/apps/{id}/icon        → the cached icon, as `/api/apps/{id}/icon` but also for unpublished apps;
                                           404 if none is cached
-PATCH  /api/admin/apps/{id}  {"replaces_app"?: str|null, "category"?: Category|null}
+PATCH  /api/admin/apps/{id}  {"replaces_app"?: str|null, "category"?: Category|null, "signing_bundle_id"?: str|null}
                                         → 200 AdminApp (404 unknown app). Only the keys sent are changed.
                                           `replaces_app` names the App Store app this build shares its bundle ID with
                                           (e.g. "YouTube"); blank or null clears it. Trimmed, at most 100 characters
                                           (else 400). The install page then tells users to delete that app first.
                                           `category` sets the app's category, overriding the source's; null goes back
                                           to the source's category. Not a Category → 400.
+                                          `signing_bundle_id` signs the app under another bundle ID (zsign `-b`), so
+                                          it installs next to the App Store app it conflicts with. Trimmed; blank,
+                                          null or the app's own `bundle_id` clears it. Must be a reverse-DNS id: two
+                                          or more dot-separated labels of letters, digits and `-`, at most 155
+                                          characters (else 400). The `bundle_id` or `signing_bundle_id` of another
+                                          app → 409. Changing it signs nothing: the next sign (Sign, re-sign all,
+                                          device approval) uses it, and until then `resign_needed` is true.
+                                          Recorded in the audit log.
 GET    /api/admin/reports?status=open   → [Report]  with "user_email" (status optional: open | resolved; newest first)
 POST   /api/admin/reports/{id}/resolve {"note": str|null (at most 1000)} → 200 Report (status resolved; note shown to
                                           the reporter)
@@ -519,6 +527,8 @@ Category ∈ developer | entertainment | games | lifestyle | other | photo-video
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
 Version also has "notes" (str|null: release notes from the source) and "released_at" (str|null)
+        and "signed_bundle_id" (str|null): the bundle ID its signed file carries (null = not signed yet, or signed
+        before this field existed, which means the app's bundle_id)
 Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_pattern","include_prereleases","app_id",
          "auto_sign": bool, "auto_publish": bool, "last_auto_sync_at": str|null, "next_auto_sync_at": str|null}
         kind ∈ altstore | github; asset_pattern null and include_prereleases false for altstore; app_id null unless github
@@ -527,8 +537,10 @@ Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_p
         (a GitHub source's app_id is its placeholder app, or the app it was linked to with SourceIn.app_id)
 AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
           "category": Category|null, "source_category": Category|null, "category_override": bool,
-          "source_ids": [int|null], "versions": [Version]}
+          "source_ids": [int|null], "versions": [Version], "signing_bundle_id": str|null, "resign_needed": bool}
         category as in App; category_override = the admin set it
+        signing_bundle_id = the bundle ID override (null = sign with bundle_id); resign_needed = a signed or published
+        version's signed file carries another bundle ID than the one the next sign would use
         icon_url = "/api/admin/apps/{id}/icon" when cached, else null; versions newest first (see Version ordering);
         source_ids = the distinct source_id values of its versions (null = uploaded)
 UserSummary {"id","email","name","is_admin","created_at","last_login_at",
@@ -543,17 +555,37 @@ Timestamps are ISO-8601 UTC strings.
 
 ## Signing
 
-`{ZSIGN_BIN} -f -k $P12_PATH -p $P12_PASSWORD -m $PROV_PATH [-e <entitlements.plist>] -o <storage>/signed/<version_id>.ipa <storage>/raw/<sha256>.ipa`
-via `subprocess.run([...], shell=False, timeout=600)`.
+`ZSIGN_P12_PASSWORD=$P12_PASSWORD {ZSIGN_BIN} -f -k $P12_PATH -m $PROV_PATH [-b <signing_bundle_id>] [-e <entitlements.plist>] -o <storage>/signed/<version_id>.ipa <storage>/raw/<sha256>.ipa`
+via `subprocess.run([...], shell=False, timeout=600, env=...)`.
+
+The password goes in zsign's environment (`ZSIGN_P12_PASSWORD`, set only when `P12_PASSWORD` is not empty, and removed
+from the inherited environment otherwise), never on its command line, so other processes cannot read it from
+`/proc/<pid>/cmdline` or `ps`. Stock zsign only accepts `-p`; the store's image carries a zsign patch
+(`backend/zsign/p12-password-env.patch`) that reads the variable when `-p` is not given. The job log redacts the
+password as `***`, and a failed sign with a password set adds a hint that `ZSIGN_BIN` must be the patched zsign.
+
+`-b` is passed when the app has a `signing_bundle_id`. zsign then sets the main app's `CFBundleIdentifier` to it and,
+in every nested `.app` / `.appex` Info.plist, replaces each occurrence of the original id in `CFBundleIdentifier`,
+`WKCompanionAppBundleIdentifier` and `NSExtension.NSExtensionAttributes.WKAppBundleIdentifier` with the new one
+(`com.orig.app.widget` becomes `<new>.widget`). The store computes the same ids for the entitlements below. A nested
+bundle whose id is not prefixed by the new main id afterwards is reported in the job log, because iOS refuses to install
+it. The signed version records the id in `signed_bundle_id`, and the install manifest uses it. With a new bundle ID the
+app loses its data link to the App Store app and every capability tied to the original id: Google sign-in and other
+URL-scheme or OAuth redirects registered for it, keychain sharing, push, App Groups, associated domains (universal
+links), iCloud. The admin UI says so.
 
 `-e` is passed when `SIGNING_TEAM_ID` is set. The file is built from the entitlements in the code signature of the
 app's main executable (`CFBundleExecutable`, arm64 slice of a fat binary), never from the profile:
 `application-identifier` = `TEAMID.<bundle id>`, `com.apple.developer.team-identifier` = `TEAMID`,
 `keychain-access-groups` moved from the original team to `TEAMID` (plus `com.apple.token` if the app had it; default
-`TEAMID.<bundle id>`), `get-task-allow` = false. Every other key (App Groups, push, iCloud, associated domains,
+`TEAMID.<bundle id>`), `get-task-allow` = false. `<bundle id>` is the id the bundle is signed under, so the
+`signing_bundle_id` when one is set. Every other key (App Groups, push, iCloud, associated domains,
 WeatherKit, `com.apple.security.hardened-process.*`, ...) is dropped, because a wildcard App ID cannot grant it; the
-job log lists what was dropped. An unreadable binary falls back to this minimal set. zsign applies the file to every
-executable in the bundle, so app extensions get the main app's entitlements. Password is never logged (redact in job log).
+job log lists what was dropped. An unreadable binary falls back to this minimal set. App extensions and nested apps
+get their own file, built the same way from their own binary and (rewritten) bundle id, in a directory passed as
+`ZSIGN_ENTITLEMENTS_DIR` (`<dir>/<bundle id>.plist`); the store's zsign patch
+(`backend/zsign/per-bundle-entitlements.patch`) signs each bundle with its file and logs
+`>>> Entitlements: <bundle id> (per bundle)`, and the job log warns when that line is missing (stock zsign).
 Python checks only `os.path.exists` on cert paths. Re-sign of a published version replaces the signed file
 atomically (write to temp, `os.replace`).
 
