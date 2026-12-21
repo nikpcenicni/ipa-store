@@ -4,7 +4,10 @@ export type DeviceStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
 export interface Device {
   id: number; udid: string; name: string | null; model: string | null; os_version: string | null;
   serial: string | null; status: DeviceStatus; user_id: number | null; created_at: string;
-  approved_at: string | null; user_email?: string;
+  approved_at: string | null; user_email?: string | null; claim_email?: string | null;
+}
+export interface ImportResult {
+  imported: number; skipped: { udid: string; reason: string }[]; job_id: number | null; quota: Quota;
 }
 export type VersionStatus = 'new' | 'downloading' | 'signing' | 'signed' | 'published' | 'superseded' | 'failed';
 export interface Version {
@@ -81,6 +84,14 @@ export const api = {
     request<{ device: Device; job_id: number | null; quota: Quota }>(`/api/admin/devices/${id}/approve`, { method: 'POST' }),
   reject: (id: number) => request<Device>(`/api/admin/devices/${id}/reject`, { method: 'POST' }),
   disable: (id: number) => request<Device>(`/api/admin/devices/${id}/disable`, { method: 'POST' }),
+  importDevices: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<ImportResult>('/api/admin/devices/import', { method: 'POST', body: fd });
+  },
+  importAppleDevices: () => request<ImportResult>('/api/admin/devices/import-apple', { method: 'POST' }),
+  assignDevice: (id: number, email: string | null) =>
+    request<Device>(`/api/admin/devices/${id}/assign`, { method: 'POST', ...json({ email }) }),
   resignAll: () => request<{ job_id: number }>('/api/admin/resign-all', { method: 'POST' }),
   appleStatus: () => request<AppleStatus>('/api/admin/apple/status'),
   appleSync: () => request<{ job_id: number }>('/api/admin/apple/sync', { method: 'POST' }),

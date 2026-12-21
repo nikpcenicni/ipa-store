@@ -22,3 +22,28 @@ describe('api.request', () => {
     expect(loc.href).toBe(loginUrl('/admin/devices?x=1'));
   });
 });
+
+describe('device linking calls', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('assign sends the email as JSON, null to unassign', async () => {
+    const f = vi.fn().mockImplementation(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    const { api } = await import('./api');
+    await api.assignDevice(7, 'a@example.com');
+    await api.assignDevice(7, null);
+    expect(f.mock.calls[0][0]).toBe('/api/admin/devices/7/assign');
+    expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ email: 'a@example.com' });
+    expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ email: null });
+  });
+
+  it('import uploads the file as multipart', async () => {
+    const f = vi.fn().mockImplementation(async () => new Response('{"imported":1,"skipped":[],"job_id":null}', { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    const { api } = await import('./api');
+    const r = await api.importDevices(new File(['x'], 'd.txt'));
+    expect(r.imported).toBe(1);
+    expect(f.mock.calls[0][1].body).toBeInstanceOf(FormData);
+    expect(new Headers(f.mock.calls[0][1].headers).get('X-Requested-With')).toBe('ipa-store');
+  });
+});

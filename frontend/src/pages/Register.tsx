@@ -8,14 +8,14 @@ export default function Register() {
   return (
     <>
       <h1>Register your device</h1>
-      {sp.get('status') === 'pending' && <div className="banner ok">Device submitted, awaiting admin approval.</div>}
+      <StatusBanner status={sp.get('status')} />
       <div className="card">
         <p><strong>This must be done in Safari on the iPhone/iPad you want to install apps on.</strong></p>
         <ol>
           <li>On the device, in Safari, tap the button below to download the registration profile.</li>
           <li>Open <em>Settings</em> and tap <em>Profile Downloaded</em> near the top.</li>
           <li>Tap <em>Install</em> and confirm. The profile only reports the device's UDID; iOS may show it as “not signed” — that is expected.</li>
-          <li>You are sent back to this page and the device appears below as <em>pending</em>.</li>
+          <li>You are sent back to this page and the device appears below as <em>pending</em>. If an admin already imported it from the Apple Developer account, it is linked to your account straight away.</li>
         </ol>
         <a className="btn primary block" href="/register/profile">Register this device</a>
         <p className="muted small">
@@ -38,4 +38,16 @@ export default function Register() {
       ))}
     </>
   );
+}
+
+const BANNERS: Record<string, [string, string]> = {
+  pending: ['ok', 'Device submitted, awaiting admin approval.'],
+  linked: ['ok', 'This device was already registered with Apple and is now linked to your account.'],
+  'already-linked': ['ok', 'This device is already linked to your account. Nothing changed.'],
+  'owned-by-other': ['warn', 'This device belongs to another account, so it was not linked to yours. An admin has been told and can reassign it.'],
+};
+
+export function StatusBanner({ status }: { status: string | null }) {
+  const b = status ? BANNERS[status] : undefined;
+  return b ? <div className={`banner ${b[0]}`}>{b[1]}</div> : null;
 }
