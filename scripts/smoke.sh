@@ -100,6 +100,14 @@ C="$(code -b "$JAR" "$BASE_URL/api/apps/999999/icon")"
 C="$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/resign-all")"
 [ "$C" = 202 ] && pass "resign-all -> 202" || fail "resign-all -> 202 (got $C)"
 
+# --- admin overview endpoints ---
+curl -s -b "$JAR" "$BASE_URL/api/admin/users" | python3 -c 'import json,sys;u=json.load(sys.stdin);assert isinstance(u,list) and all("devices" in x for x in u)' 2>/dev/null \
+  && pass "admin users list" || fail "admin users list"
+curl -s -b "$JAR" "$BASE_URL/api/admin/apps" | python3 -c 'import json,sys;a=json.load(sys.stdin);assert isinstance(a,list) and all("versions" in x for x in a)' 2>/dev/null \
+  && pass "admin apps list" || fail "admin apps list"
+C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"github","url":"not a repo"}' "$BASE_URL/api/admin/sources")"
+[ "$C" = 400 ] && pass "invalid GitHub source -> 400" || fail "invalid GitHub source -> 400 (got $C)"
+
 # --- import an existing device and assign it by email ---
 IMP_UDID="00008030-00AB5A0E0000102E"
 printf 'Device ID\tDevice Name\tDevice Platform\n%s\tSmoke Imported\tios\n' "$IMP_UDID" > "$TMP/import.txt"
