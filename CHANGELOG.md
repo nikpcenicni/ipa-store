@@ -10,6 +10,12 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-21
+
+First tagged release. Installs built from `main` before this release can switch to it without data changes: check out
+`v0.1.0`, set `IPA_STORE_VERSION=0.1.0` (Compose) or install the chart at `--version 0.1.0` (Helm), and keep the existing
+volumes.
+
 ### Added
 - Self-hosted Ad Hoc store: OIDC login, device enrollment through a one-time `.mobileconfig`, admin approval with the
   100-device quota (warning at 80), zsign signing, automatic re-sign of all apps on approval, and `itms-services` installs
@@ -23,3 +29,6 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 - Versioning: a single `VERSION`, `scripts/version.py`, this changelog, and a release workflow that publishes versioned
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
+
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/nikpcenicni/ipa-store/releases/tag/v0.1.0
