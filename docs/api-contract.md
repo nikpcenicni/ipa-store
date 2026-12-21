@@ -123,8 +123,8 @@ POST   /api/admin/apps/upload (multipart file=.ipa) → 201 Version (reads Info.
 
 Approve flow: approve device → write audit_log → create `resign_all` sign_job → run in background thread → return 202.
 With `ASC_ENABLED=1` and `ASC_AUTO_SYNC=1` the job created is `apple_sync` instead; it chains a `resign_all`
-job when it finishes (also when it fails), so every approval still ends in a re-sign. Disabling a device
-also queues `apple_sync` (no re-sign).
+job when it finishes (also when it fails), so every approval still ends in a re-sign. Disabling an approved
+device also queues `apple_sync`, which, like every sync, ends in a re-sign.
 Operator still must import the export into Apple Portal and replace `PROV_PATH` BEFORE that job is useful; the UI must say so
 and offer a "Re-sign all apps" button for after the profile is replaced.
 

@@ -4,7 +4,7 @@ import secrets
 import subprocess
 from ..config import settings
 from .. import models as m
-from . import source_sync
+from . import source_sync, asc
 
 
 class SignError(RuntimeError):
@@ -43,7 +43,8 @@ def ensure_raw(db, version: m.AppVersion, log) -> str:
 def sign_version(db, version: m.AppVersion, log):
     """Sign (or re-sign) a version. Status handling: published/superseded keep their status."""
     keep = version.status in ("published", "superseded")
-    for label, p in (("P12_PATH", settings.p12_path), ("PROV_PATH", settings.prov_path)):
+    p12_path, prov_path = asc.signing_paths()
+    for label, p in (("P12_PATH", p12_path), ("PROV_PATH", prov_path)):
         if not os.path.exists(p):
             raise SignError(f"{label} does not exist: {p}")
     try:
@@ -54,10 +55,10 @@ def sign_version(db, version: m.AppVersion, log):
         out = signed_path(version.id)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         tmp = os.path.join(os.path.dirname(out), f"{version.id}.{secrets.token_hex(4)}.tmp.ipa")
-        cmd = [settings.zsign_bin, "-f", "-k", settings.p12_path]
+        cmd = [settings.zsign_bin, "-f", "-k", p12_path]
         if settings.p12_password:
             cmd += ["-p", settings.p12_password]
-        cmd += ["-m", settings.prov_path, "-o", tmp, raw]
+        cmd += ["-m", prov_path, "-o", tmp, raw]
         log("run: " + redact(" ".join(cmd)))
         try:
             proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=600)

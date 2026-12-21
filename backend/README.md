@@ -29,3 +29,6 @@ See the table in `../docs/api-contract.md`. `SESSION_SECRET` is required.
 - `SOURCE_ALLOWED_HOSTS` gates source JSON *and* IPA downloads, including every redirect hop.
 - Install tokens: `<app_id>.<version_id>.<exp>.<hmac>`; valid `INSTALL_TOKEN_TTL` seconds.
 - Metrics counters for source syncs / installs are in-process (reset on restart); the rest come from the DB.
+- App Store Connect automation (`ASC_ENABLED=1`) lives in `app/services/asc.py`: the only module that reads the
+  `.p8` API key and writes signing material (the profile and `.p12` it obtains from Apple, into `ASC_SIGNING_DIR`).
+  Tests run it against an in-memory fake of the API (`tests/test_asc.py`).

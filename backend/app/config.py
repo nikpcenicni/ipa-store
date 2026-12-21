@@ -75,6 +75,28 @@ class _Settings:
     def smtp_from(self): return _env("SMTP_FROM")
     @property
     def notify_email_to(self): return _env("NOTIFY_EMAIL_TO")
+    # --- App Store Connect automation (opt-in) ---
+    @property
+    def asc_enabled(self): return _env("ASC_ENABLED", "0") == "1"
+    @property
+    def asc_key_id(self): return _env("ASC_KEY_ID")
+    @property
+    def asc_issuer_id(self): return _env("ASC_ISSUER_ID")
+    @property
+    def asc_key_path(self): return _env("ASC_KEY_PATH", "/certs/AuthKey.p8")
+    @property
+    def asc_bundle_id(self): return _env("ASC_BUNDLE_ID", "*")
+    @property
+    def asc_certificate_id(self): return _env("ASC_CERTIFICATE_ID")
+    @property
+    def asc_auto_sync(self): return _env("ASC_AUTO_SYNC", "1") == "1"
+    @property
+    def asc_profile_name(self): return _env("ASC_PROFILE_NAME", "ipa-store adhoc")
+    @property
+    def asc_signing_dir(self): return _env("ASC_SIGNING_DIR", "/data/signing")
+    @property
+    def asc_api_base(self): return _env("ASC_API_BASE", "https://api.appstoreconnect.apple.com").rstrip("/")
+
     @property
     def https_only(self): return self.base_url.startswith("https://")
 

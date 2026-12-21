@@ -2,9 +2,10 @@
 import logging
 import threading
 from sqlalchemy import select, update
+from ..config import settings
 from ..db import SessionLocal
 from .. import models as m
-from . import signer, notify, source_sync
+from . import signer, notify, source_sync, asc
 
 log = logging.getLogger(__name__)
 _run_lock = threading.Lock()
@@ -17,6 +18,29 @@ def create_job(db, kind: str, target_version_id: int | None = None) -> m.SignJob
     db.add(job)
     db.commit()
     return job
+
+
+def has_published(db) -> bool:
+    return db.scalar(select(m.AppVersion.id).where(m.AppVersion.status == "published").limit(1)) is not None
+
+
+def enqueue(db, kind: str) -> m.SignJob:
+    job = create_job(db, kind)
+    start(job.id)
+    return job
+
+
+def settings_asc_auto() -> bool:
+    return settings.asc_enabled and settings.asc_auto_sync
+
+
+def after_device_change(db) -> int | None:
+    """Job to run after a device was approved. Returns its id (None if nothing to do)."""
+    if settings_asc_auto():
+        return enqueue(db, "apple_sync").id
+    if has_published(db):
+        return enqueue(db, "resign_all").id
+    return None
 
 
 def start(job_id: int):
@@ -60,6 +84,11 @@ def _run(job_id: int):
                             logf(f"version {vid} failed: {e}")
                     if failed:
                         raise signer.SignError(f"{failed} of {len(ids)} version(s) failed")
+                elif job.kind == "apple_sync":
+                    n = asc.sync(db, logf)
+                    logf(f"Apple sync done: profile covers {n} device(s)")
+                elif job.kind == "apple_certificate":
+                    asc.generate_certificate(db, logf)
                 else:
                     signer.sign_version(db, db.get(m.AppVersion, job.target_version_id), logf)
                 job.status = "succeeded"
@@ -69,6 +98,7 @@ def _run(job_id: int):
                 job.status, job.error = "failed", signer.redact(str(e))[:2000]
             job.finished_at = m.utcnow()
             db.commit()
+            _chain(db, job, logf)
             if job.status == "failed":
                 notify.send("Sign job failed", f"Job {job.id} ({job.kind}) failed: {job.error}")
             elif job.kind == "resign_all":
@@ -77,6 +107,21 @@ def _run(job_id: int):
             log.exception("job %s crashed", job_id)
         finally:
             db.close()
+
+
+def _chain(db, job: m.SignJob, logf):
+    """apple_certificate -> apple_sync -> resign_all. A failed sync still re-signs (rule: approval
+    always ends in a re-sign); a failed certificate job stops the chain."""
+    nxt = None
+    if job.kind == "apple_certificate" and job.status == "succeeded":
+        nxt = "apple_sync"
+    elif job.kind == "apple_sync" and has_published(db):
+        nxt = "resign_all"
+    if nxt:
+        follow = create_job(db, nxt)
+        job.log = (job.log or "") + f"queued {nxt} job {follow.id}\n"
+        db.commit()
+        start(follow.id)
 
 
 def recover_stuck():

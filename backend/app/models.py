@@ -112,3 +112,18 @@ class AuditLog(Base):
     target: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class AppleState(Base):
+    """Single row (id=1): what the App Store Connect automation created last."""
+    __tablename__ = "apple_state"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cert_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    cert_serial: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    cert_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    profile_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    profile_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    profile_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    profile_device_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    last_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)

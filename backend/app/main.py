@@ -9,7 +9,7 @@ from .config import settings
 from .db import init_db, SessionLocal
 from . import models as m
 from .routes import (auth_routes, register, user_api, install, admin_devices, admin_sources,
-                     admin_sign, metrics)
+                     admin_sign, admin_apple, metrics)
 from .services import jobs, source_sync
 
 log = logging.getLogger("ipa_store")
@@ -65,7 +65,7 @@ def create_app() -> FastAPI:
         return {"ok": True}
 
     for r in (auth_routes.router, auth_routes.api_router, register.router, user_api.router,
-              install.router, admin_devices.router, admin_sources.router, admin_sign.router,
+              install.router, admin_devices.router, admin_sources.router, admin_sign.router, admin_apple.router,
               metrics.router):
         app.include_router(r)
     return app
