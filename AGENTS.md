@@ -23,7 +23,8 @@ Self-hosted iOS **Ad Hoc** app store for fewer than 20 users. FastAPI + SQLite b
 | Compose and Caddy | `docker/` | `docker compose -f docker/docker-compose.yml config -q` (with a `.env`) |
 | Helm | `deploy/helm/ipa-store/` | `helm lint ... --set baseUrl=https://x.example --set certs.existingSecret=c` |
 | Scripts and tests | `scripts/`, `tests/` | `python3 -m pytest -q tests/`, `bash -n scripts/*.sh`, `python3 scripts/version.py check` |
-| Docs | `docs/` | links resolve; commands are real |
+| Docs | `docs/` | links resolve (`cd website && npm run build` fails on a broken link); commands are real |
+| Website | `website/` | `cd website && npm ci && npm run build` (GitHub Pages, [`website/README.md`](website/README.md)) |
 
 When you change an API shape, update `docs/api-contract.md` **first**, then the backend, frontend and `scripts/smoke.sh` in the same change.
 

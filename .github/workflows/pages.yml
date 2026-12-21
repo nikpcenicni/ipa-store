@@ -1,0 +1,59 @@
+name: pages
+
+# Builds the website (website/: the home page and the docs, rendered from the repo's Markdown) and publishes it to
+# GitHub Pages: https://pcenicni.dev/ipa-store/
+# Pull requests only build, so a broken docs link (which fails the build) is caught in review; pushes to main deploy.
+# One-time setup: Settings → Pages → Build and deployment → Source: GitHub Actions.
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - website/**
+      - docs/**
+      - frontend/public/**
+      - README.md
+      - ROADMAP.md
+      - CHANGELOG.md
+      - CONTRIBUTING.md
+      - VERSION
+      - tests/checklist.md
+      - .github/workflows/pages.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: website}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: website/package-lock.json}
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
+        with: {path: website/dist}
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
