@@ -51,9 +51,23 @@ Ad Hoc apps need **no** “trust developer” step and no Developer Mode. If the
 ## 5.7 Optional: remove the enrollment profile
 It was already removed automatically after reporting. If you still see one under **Settings → General → VPN & Device Management**, you can delete it safely.
 
+## 5.8 Devices already registered with Apple
+If your Apple Developer account already lists devices (registered by hand, through Xcode, or by another tool), bring them into the store instead of re-registering them. Manual mode assumes the profile at `PROV_PATH` already includes them: if you are not sure, regenerate it in the portal after importing (5.4 steps 2–4). With App Store Connect automation the store regenerates it for you.
+
+1. **Admin → Devices → Import existing devices**, then either:
+   - **Import from Apple** (only with App Store Connect automation): every iOS device of the team is imported. *Enabled* devices become **approved**, *disabled* ones **disabled**.
+   - **Import file**: a tab- or comma-separated file with the UDID first, then the name and, optionally, the platform. A header row (`Device ID` or `UDID`) is allowed, so the store's own `apple-devices.txt` works. Without automation, copy the UDIDs and names from **Certificates, IDs & Profiles → Devices** in the portal. Non-iOS rows, malformed UDIDs and UDIDs already in the store are skipped and listed.
+2. Imported devices are **approved** but **unassigned**. Link each one to its owner in one of two ways:
+   - **The owner registers the phone** (5.2). Because the UDID is already known, it is linked to their account immediately and they see *“now linked to your account”*. No approval and no re-sign is needed.
+   - **Admin → Devices → Assign** with the owner's email. If they have logged in before, the device is linked now; otherwise it is linked the first time someone logs in with that email.
+3. If someone registers a phone that is already linked to (or assigned to) another account, nothing changes, they see a warning, and admins are notified. Use **Assign** to move it.
+
+Imported devices count toward the device quota like any other (Apple already counts them), but the quota never blocks an import. When an import adds approved devices and apps are already published, the usual follow-up runs: `apple_sync` with automation, otherwise `resign_all`.
+
 ## The loop from now on
 | Event | You do |
 |---|---|
 | New user | They log in and register their phone (5.2). You approve; run 5.4 (automatic with App Store Connect automation). |
+| Phone already in the Apple account | Import it, then assign it or let the owner register it (5.8). No portal steps |
 | New app or version | Upload or sync → Sign → Publish |
 | Profile renewed (yearly) | Replace the file → Re-sign all apps |

@@ -73,6 +73,12 @@ Each item is implemented but has only been exercised with fakes.
 - [ ] Expiry warnings driven by the certificate and profile expiry dates the API returns
 - [ ] Optional revocation of the previous store-generated certificate
 
+### Milestone 2c: existing devices
+- [x] Import devices already registered with Apple, from a file or (with automation) from the App Store Connect API
+- [x] Link imported devices to accounts by registering the phone or by admin assignment by email (claim applied at login)
+- [ ] Bulk assignment from a `udid,email` file
+- [ ] Let users see devices assigned to them before their first login (email notification)
+
 ### Milestone 3: enhancements (later)
 - User notifications: email or Gotify when *my* device is approved or an app I installed has an update
 - Per-app visibility (groups from the OIDC claim)

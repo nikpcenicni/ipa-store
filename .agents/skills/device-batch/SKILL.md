@@ -1,6 +1,6 @@
 ---
 name: device-batch
-description: Guide an operator through approving new devices and making apps installable on them, clearly separating what the agent may do from the human-only Apple Developer Portal steps. Use when asked to "add a device", "approve users" or "why can't X install".
+description: Guide an operator through approving new devices and making apps installable on them, clearly separating what the agent may do from the human-only Apple Developer Portal steps. Use when asked to "add a device", "approve users", "import or link existing devices" or "why can't X install".
 metadata:
   model-tier: fast
 ---
@@ -23,3 +23,9 @@ First check `GET /api/admin/apple/status`. If `enabled` and `configured` are tru
 | 8 | Tell the new users to open the store in Safari and install the apps | human |
 
 If a job fails, show its `log` and `error` and map it to `docs/install/08-troubleshooting.md › Signing`. Do not retry more than once without operator input.
+
+## Devices already registered with Apple
+When the operator says the devices are already in the Apple account, do not use the table above. Instead:
+1. Import them: `POST /api/admin/devices/import-apple` when automation is on, otherwise `POST /api/admin/devices/import` with a multipart `file` (UDID, name, optional platform; tab- or comma-separated). Report `imported` and every `skipped` reason.
+2. Ask the operator who owns each unassigned device (`user_email` null in `GET /api/admin/devices`), then `POST /api/admin/devices/{id}/assign` with `{"email": "..."}`. Never guess an owner from a device name.
+3. In manual mode, ask the human to confirm the profile at `PROV_PATH` already includes these devices; if not, steps 5–7 above apply.
