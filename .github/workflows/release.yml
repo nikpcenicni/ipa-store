@@ -1,6 +1,7 @@
 name: release
 
-# Push a tag vX.Y.Z (or vX.Y.Z-rc.N) on main or a release/X.Y branch to publish:
+# Push a tag vX.Y.Z (or vX.Y.Z-rc.N) on main or a release/X.Y branch to publish (or publish a release with a new tag in
+# the GitHub UI; this workflow then fills in its notes and assets):
 #   images  ghcr.io/<owner>/ipa-store-{backend,frontend}:X.Y.Z, :X.Y, :X (from 1.0.0), :latest (final releases only)
 #   chart   oci://ghcr.io/<owner>/charts/ipa-store --version X.Y.Z
 #   a GitHub release with the CHANGELOG.md section as notes and the packaged chart attached
@@ -136,7 +137,12 @@ jobs:
 
           Read the upgrade notes above before upgrading; back up first (docs/install/07-operations.md).
           EOF
-          flags=()
-          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
-          flags+=(--latest="$LATEST")
-          gh release create "$GITHUB_REF_NAME" dist/*.tgz --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md "${flags[@]}"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # the tag was created by publishing a release in the GitHub UI: fill it in instead of failing
+            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md \
+              --draft=false --prerelease="$PRERELEASE" --latest="$LATEST"
+            gh release upload "$GITHUB_REF_NAME" dist/*.tgz --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.tgz --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md \
+              --prerelease="$PRERELEASE" --latest="$LATEST"
+          fi
