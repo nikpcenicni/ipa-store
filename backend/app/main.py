@@ -62,7 +62,7 @@ def create_app() -> FastAPI:
 
     @app.get("/healthz")
     def healthz():
-        return {"ok": True}
+        return {"ok": True, "version": settings.app_version}
 
     for r in (auth_routes.router, auth_routes.api_router, register.router, user_api.router,
               install.router, admin_devices.router, admin_sources.router, admin_sign.router, admin_apple.router,

@@ -19,6 +19,9 @@ class _Collector:
 
     def collect(self):
         db = self.db
+        info = GaugeMetricFamily("ipa_store_build_info", "Running version", labels=["version"])
+        info.add_metric([settings.app_version], 1)
+        yield info
         dev = dict(db.execute(select(m.Device.status, func.count()).group_by(m.Device.status)).all())
         g = GaugeMetricFamily("ipa_store_devices", "Devices by status", labels=["status"])
         for s in DEVICE_STATUSES:

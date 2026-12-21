@@ -15,6 +15,8 @@ def _int(name: str, default: int) -> int:
 
 class _Settings:
     @property
+    def app_version(self): return _env("APP_VERSION", "0.0.0+dev")  # baked into the image at build time
+    @property
     def base_url(self): return _env("BASE_URL", "http://localhost:8080").rstrip("/")
     @property
     def database_url(self): return _env("DATABASE_URL", "sqlite:////data/store.db")

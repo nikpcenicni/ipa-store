@@ -52,8 +52,11 @@ def seed_published(env_tmp=None, version="1.0", signed=True):
 
 # ---------------- auth ----------------
 
-def test_healthz(client):
-    assert client.get("/healthz").json() == {"ok": True}
+def test_healthz(client, monkeypatch):
+    assert client.get("/healthz").json() == {"ok": True, "version": "0.0.0+dev"}
+    monkeypatch.setenv("APP_VERSION", "1.2.3")
+    assert client.get("/healthz").json()["version"] == "1.2.3"
+    assert 'ipa_store_build_info{version="1.2.3"} 1.0' in client.get("/metrics").text
 
 
 def test_api_requires_session(client):
