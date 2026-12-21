@@ -25,7 +25,10 @@ export default function App() {
           {me.is_admin && <NavLink to="/admin/sources">Sources</NavLink>}
         </nav>
         <span className="who">
-          {me.email} · <a href="/auth/logout">Log out</a>
+          {me.email || me.name} ·{' '}
+          <button type="button" className="link" onClick={() => {
+            api.logout().finally(() => { window.location.href = '/'; });
+          }}>Log out</button>
         </span>
       </header>
       <main>

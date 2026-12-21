@@ -101,8 +101,10 @@ def test_dev_login_next_open_redirect_guard(client):
 
 
 def test_logout(user_client):
-    r = user_client.get("/auth/logout")
-    assert r.status_code == 302 and r.headers["location"] == "/"
+    assert user_client.get("/auth/logout").status_code == 405  # a link or image cannot log users out
+    assert user_client.post("/auth/logout").status_code == 403  # CSRF header required
+    assert user_client.get("/api/me").status_code == 200
+    assert user_client.post("/auth/logout", headers=H).status_code == 204
     assert user_client.get("/api/me").status_code == 401
 
 

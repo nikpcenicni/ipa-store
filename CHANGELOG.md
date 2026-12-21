@@ -38,6 +38,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 - The Gotify token is sent in the `X-Gotify-Key` header instead of the URL, so it no longer appears in access logs.
 - Install links are signed with a key derived from `SESSION_SECRET` instead of the secret itself. Install links issued
   before the upgrade stop working; users tap **Install** again.
+- **Breaking**: logging out is `POST /auth/logout` with the `X-Requested-With: ipa-store` header (204) instead of
+  `GET`, so another site cannot log users out with a link. Operator action: update any script that called the GET.
 
 ## [0.1.0] - 2026-12-21
 

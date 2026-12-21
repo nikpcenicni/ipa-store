@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loginUrl, request } from './api';
+import { api, loginUrl, request } from './api';
 
 describe('api.request', () => {
   const loc = { pathname: '/admin/devices', search: '?x=1', href: '' };
@@ -14,6 +14,15 @@ describe('api.request', () => {
     expect(new Headers(f.mock.calls[0][1].headers).get('X-Requested-With')).toBe('ipa-store');
     expect(new Headers(f.mock.calls[1][1].headers).get('X-Requested-With')).toBeNull();
     expect(f.mock.calls[0][1].credentials).toBe('same-origin');
+  });
+
+  it('logs out with a POST carrying the CSRF header', async () => {
+    const f = vi.fn().mockImplementation(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', f);
+    await api.logout();
+    expect(f.mock.calls[0][0]).toBe('/auth/logout');
+    expect(f.mock.calls[0][1].method).toBe('POST');
+    expect(new Headers(f.mock.calls[0][1].headers).get('X-Requested-With')).toBe('ipa-store');
   });
 
   it('redirects to login on 401', async () => {
