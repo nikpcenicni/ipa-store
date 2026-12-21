@@ -3,7 +3,7 @@
 
   make-test-source.py --out-dir /tmp/src --base-url http://localhost:9999 --version 1.0 [--ipa]
 Serve the dir with `python3 -m http.server 9999 -d /tmp/src` and add
-http://localhost:9999/source.json (host must be in SOURCE_ALLOWED_HOSTS).
+http://localhost:9999/source.json (host must be in SOURCE_ALLOWED_HOSTS, and SOURCE_ALLOW_HTTP=1).
 """
 import argparse
 import json

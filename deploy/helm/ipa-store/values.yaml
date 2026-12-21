@@ -65,6 +65,8 @@ config:
   signingTeamId: ""
   # Hosts that sources AND IPA downloads may be fetched from (comma list).
   sourceAllowedHosts: ""
+  # Also allow http:// source and download URLs. Local development only.
+  sourceAllowHttp: false
   deviceLimit: 100
   deviceWarn: 80
   installTokenTtl: 3600

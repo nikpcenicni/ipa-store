@@ -37,6 +37,7 @@ backend paths exactly.
 | `ZSIGN_BIN` | `zsign` | binary path (tests use a fake script) |
 | `SIGNING_TEAM_ID` | | 10-character Apple team ID of the signing certificate. When set, every app is signed with an entitlements file built from its own entitlements (see *Signing*). When empty, zsign copies the profile's entitlements, which with a wildcard profile gives apps that install but do not launch |
 | `SOURCE_ALLOWED_HOSTS` | `` | comma list of hostnames sources AND IPA downloads may be fetched from; anything else is refused |
+| `SOURCE_ALLOW_HTTP` | `0` | `1` also allows `http://` source and download URLs (local development only). Otherwise only `https://` is fetched, on every redirect hop |
 | `SOURCES_CONFIG` | `` | optional path to a JSON list `[{"name":..,"url":..}]` seeded on startup |
 | `DEVICE_LIMIT` | `100` | hard block |
 | `DEVICE_WARN` | `80` | warning threshold |

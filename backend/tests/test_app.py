@@ -337,6 +337,8 @@ class Remote:
             return httpx.Response(200, content=self.ipa)
         if request.url.path == "/redir.ipa":
             return httpx.Response(302, headers={"Location": "https://evil.test/app.ipa"})
+        if request.url.path == "/downgrade.ipa":
+            return httpx.Response(302, headers={"Location": "http://cdn.example.com/app.ipa"})
         return httpx.Response(404)
 
 
@@ -399,6 +401,18 @@ def test_source_sync_refused_when_host_removed(admin_client, remote, monkeypatch
     assert r.status_code == 400
     assert admin_client.get("/api/admin/sources").json()[0]["last_status"].startswith("error")
     assert remote.requests == []
+
+
+def test_source_http_refused_unless_allowed(admin_client, remote, monkeypatch):
+    assert add_source(admin_client, "http://example.com/source.json").status_code == 400
+    monkeypatch.setenv("SOURCE_ALLOW_HTTP", "1")
+    assert add_source(admin_client, "http://example.com/source.json").status_code == 201
+
+
+def test_download_redirect_to_http_refused(env, remote):
+    with pytest.raises(source_sync.HostNotAllowed, match="https"):
+        source_sync.download_ipa("https://cdn.example.com/downgrade.ipa", os.path.join(os.environ["STORAGE_DIR"], "raw"))
+    assert [r.url.path for r in remote.requests] == ["/downgrade.ipa"]
 
 
 def test_download_redirect_to_disallowed_host_refused(env, remote):

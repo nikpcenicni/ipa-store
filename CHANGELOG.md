@@ -28,6 +28,9 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 - **Breaking**: email notifications require TLS. STARTTLS failures used to be ignored and the SMTP password was then
   sent in plain text, and the server certificate was not verified. New `SMTP_TLS` (`starttls` default, `ssl`, `none`).
   Operator action: for a plain relay without credentials set `SMTP_TLS=none`; for port 465 set `SMTP_TLS=ssl`.
+- **Breaking**: sources and IPA downloads must use `https://`, including every redirect hop, so an IPA cannot be
+  swapped in transit before it is signed with your certificate. Operator action: switch `http://` sources to https;
+  `SOURCE_ALLOW_HTTP=1` restores the old behaviour for local development only.
 
 ## [0.1.0] - 2026-12-21
 

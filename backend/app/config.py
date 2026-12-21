@@ -52,6 +52,8 @@ class _Settings:
     def source_allowed_hosts(self):
         return {h.strip().lower() for h in _env("SOURCE_ALLOWED_HOSTS").split(",") if h.strip()}
     @property
+    def source_allow_http(self): return _env("SOURCE_ALLOW_HTTP", "0") == "1"  # local development only
+    @property
     def sources_config(self): return _env("SOURCES_CONFIG")
     @property
     def device_limit(self): return _int("DEVICE_LIMIT", 100)

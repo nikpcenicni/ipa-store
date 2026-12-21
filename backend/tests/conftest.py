@@ -43,7 +43,7 @@ if "-e" in a:
     }
     for k in ("GOTIFY_URL", "GOTIFY_TOKEN", "SMTP_HOST", "NOTIFY_EMAIL_TO", "METRICS_TOKEN",
               "DEVICE_LIMIT", "DEVICE_WARN", "SOURCES_CONFIG", "OIDC_ISSUER", "APP_VERSION",
-              "SIGNING_TEAM_ID"):
+              "SIGNING_TEAM_ID", "SOURCE_ALLOW_HTTP", "SESSION_MAX_AGE", "SMTP_TLS", "SMTP_USER"):
         monkeypatch.delenv(k, raising=False)
     for k, v in vals.items():
         monkeypatch.setenv(k, v)

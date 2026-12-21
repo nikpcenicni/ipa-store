@@ -12,7 +12,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 mkdir -p ../.dev/certs ../.dev/storage && touch ../.dev/certs/dist.p12 ../.dev/certs/adhoc.mobileprovision
 
-export SESSION_SECRET=dev BASE_URL=http://localhost:5173 ALLOW_DEV_LOGIN=1 \
+export SESSION_SECRET=dev BASE_URL=http://localhost:5173 ALLOW_DEV_LOGIN=1 SOURCE_ALLOW_HTTP=1 \
        DATABASE_URL=sqlite:///../.dev/store.db STORAGE_DIR=../.dev/storage \
        P12_PATH=../.dev/certs/dist.p12 PROV_PATH=../.dev/certs/adhoc.mobileprovision \
        ZSIGN_BIN=$PWD/../scripts/fake-zsign.sh SOURCE_ALLOWED_HOSTS=localhost

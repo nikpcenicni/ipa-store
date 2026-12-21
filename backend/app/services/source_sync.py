@@ -32,6 +32,9 @@ def check_url(url: str):
     p = urlparse(url)
     if p.scheme not in ("http", "https") or not p.hostname:
         raise HostNotAllowed(f"invalid URL: {url}")
+    if p.scheme != "https" and not settings.source_allow_http:
+        # IPAs are signed with the distribution certificate: never fetch them over a tamperable channel
+        raise HostNotAllowed(f"only https URLs are allowed: {url}")
     if p.hostname.lower() not in settings.source_allowed_hosts:
         raise HostNotAllowed(f"host not allowed: {p.hostname}")
 
