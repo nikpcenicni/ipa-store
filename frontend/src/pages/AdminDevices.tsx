@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { api, Device } from '../api';
+import { useEffect, useState } from 'react';
+import { api, AppleStatus, Device } from '../api';
 import { ApiError } from '../api';
 import JobsPanel from '../JobsPanel';
+import ApplePanel from '../ApplePanel';
 import { Badge, errMsg, fmtDate, NotAuthorized, useLoad } from '../util';
 
 export default function AdminDevices() {
@@ -10,6 +11,9 @@ export default function AdminDevices() {
   const [next, setNext] = useState<number | null | undefined>(undefined); // job id of last approve
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [apple, setApple] = useState<AppleStatus | null>(null);
+  useEffect(() => { api.appleStatus().then(setApple).catch(() => setApple(null)); }, [tick]);
+  const auto = !!apple?.auto_sync && apple.configured;
 
   if (forbidden) return <NotAuthorized />;
   const quota = data?.quota;
@@ -20,7 +24,9 @@ export default function AdminDevices() {
       if (kind === 'approve') {
         const r = await api.approve(d.id);
         setNext(r.job_id);
-        setMsg({ kind: 'ok', text: `Approved ${d.name || d.udid}.${r.job_id ? ` Re-sign job #${r.job_id} queued.` : ' No published apps, so no re-sign job was needed.'}` });
+        setMsg({ kind: 'ok', text: `Approved ${d.name || d.udid}.${r.job_id
+          ? (auto ? ` Apple sync job #${r.job_id} queued: it registers the device, regenerates the profile, then re-signs.` : ` Re-sign job #${r.job_id} queued.`)
+          : ' No published apps, so no re-sign job was needed.'}` });
       } else {
         if (kind === 'disable' && !confirm('Disable this device? It still counts toward the 100-device annual limit.')) return;
         await (kind === 'reject' ? api.reject(d.id) : api.disable(d.id));
@@ -58,13 +64,14 @@ export default function AdminDevices() {
         </div>
       )}
       {msg && <div className={`banner ${msg.kind}`}>{msg.text}</div>}
-      {next !== undefined && (
+      {next !== undefined && !auto && (
         <div className="banner warn">
           <strong>Next:</strong> download the export, import it in Apple Developer Portal, regenerate the Ad Hoc profile,
           replace the profile file on the server, then click <em>Re-sign all apps</em>.
           {next ? ` (Job #${next} was started automatically but is only useful once the profile is replaced.)` : ''}
         </div>
       )}
+      <ApplePanel status={apple} onJob={(text) => { setMsg({ kind: 'ok', text }); setTick((t) => t + 1); }} />
       <div className="row wrap">
         <a className="btn" href="/api/admin/devices/export.txt" download>Download Apple import file</a>
         <button className="btn" onClick={resign}>Re-sign all apps</button>

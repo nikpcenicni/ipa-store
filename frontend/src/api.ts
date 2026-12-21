@@ -18,7 +18,7 @@ export interface App {
 }
 export interface Source { id: number; name: string; url: string; last_synced_at: string | null; last_status: string | null; etag: string | null }
 export interface Job {
-  id: number; kind: 'sign' | 'resign_all'; status: 'queued' | 'running' | 'succeeded' | 'failed';
+  id: number; kind: 'sign' | 'resign_all' | 'apple_sync' | 'apple_certificate'; status: 'queued' | 'running' | 'succeeded' | 'failed';
   target_version_id: number | null; created_at: string; started_at: string | null;
   finished_at: string | null; log: string | null; error: string | null;
 }
@@ -57,6 +57,12 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+export interface AppleStatus {
+  enabled: boolean; auto_sync: boolean; configured: boolean; issues: string[];
+  certificate: { id: string | null; serial: string | null; expires_at: string | null; managed: boolean };
+  profile: { id: string | null; name: string | null; expires_at: string | null; device_count: number | null; managed: boolean };
+  last_sync_at: string | null; last_error: string | null;
+}
 
 const json = (body: unknown): RequestInit => ({
   headers: { 'Content-Type': 'application/json' },
@@ -76,6 +82,9 @@ export const api = {
   reject: (id: number) => request<Device>(`/api/admin/devices/${id}/reject`, { method: 'POST' }),
   disable: (id: number) => request<Device>(`/api/admin/devices/${id}/disable`, { method: 'POST' }),
   resignAll: () => request<{ job_id: number }>('/api/admin/resign-all', { method: 'POST' }),
+  appleStatus: () => request<AppleStatus>('/api/admin/apple/status'),
+  appleSync: () => request<{ job_id: number }>('/api/admin/apple/sync', { method: 'POST' }),
+  appleCertificate: () => request<{ job_id: number }>('/api/admin/apple/certificate', { method: 'POST' }),
   jobs: (limit = 20) => request<Job[]>(`/api/admin/jobs?limit=${limit}`),
   sources: () => request<Source[]>('/api/admin/sources'),
   addSource: (name: string, url: string) =>

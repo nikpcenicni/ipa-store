@@ -41,3 +41,4 @@ input[type=text], input[type=url], input:not([type]), input[type=file] { width:1
   .nav nav { order:3; flex-basis:100%; overflow-x:auto; gap:4px 18px; }
   .who { text-align:right; }
 }
+.warn-text { color:#b45309; font-weight:600; } @media (prefers-color-scheme: dark) { .warn-text { color:#fbbf24; } }
