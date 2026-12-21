@@ -18,7 +18,7 @@ export interface Version {
 }
 export interface App {
   id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
-  description: string | null; published_version: Version | null;
+  description: string | null; replaces_app: string | null; published_version: Version | null;
 }
 export type SourceKind = 'altstore' | 'github';
 export interface Source {
@@ -33,7 +33,7 @@ export interface GithubPreview {
 /** An app with all its versions, newest first (admin only). source_ids: null = uploaded. */
 export interface AdminApp {
   id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
-  description: string | null; source_ids: (number | null)[]; versions: Version[];
+  description: string | null; replaces_app: string | null; source_ids: (number | null)[]; versions: Version[];
 }
 export interface UserSummary {
   id: number; email: string; name: string | null; is_admin: boolean; created_at: string; last_login_at: string | null;
@@ -81,7 +81,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 }
 export interface AppleStatus {
   enabled: boolean; auto_sync: boolean; configured: boolean; issues: string[];
-  certificate: { id: string | null; serial: string | null; expires_at: string | null; managed: boolean };
+  certificate: { id: string | null; serial: string | null; expires_at: string | null; managed: boolean; p12_present: boolean };
   profile: { id: string | null; name: string | null; expires_at: string | null; device_count: number | null; managed: boolean };
   last_sync_at: string | null; last_error: string | null;
 }
@@ -122,6 +122,8 @@ export const api = {
   githubPreview: (url: string, asset_pattern: string, include_prereleases: boolean) =>
     request<GithubPreview>('/api/admin/sources/github/preview', { method: 'POST', ...json({ url, asset_pattern, include_prereleases }) }),
   adminApps: () => request<AdminApp[]>('/api/admin/apps'),
+  updateApp: (id: number, body: { replaces_app: string | null }) =>
+    request<AdminApp>(`/api/admin/apps/${id}`, { method: 'PATCH', ...json(body) }),
   users: () => request<UserSummary[]>('/api/admin/users'),
   deleteSource: (id: number) => request<void>(`/api/admin/sources/${id}`, { method: 'DELETE' }),
   syncSource: (id: number) =>

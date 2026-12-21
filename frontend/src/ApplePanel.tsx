@@ -34,6 +34,12 @@ export default function ApplePanel({ status: s, onJob }: { status: AppleStatus |
         <span className={`badge ${s.configured ? 'b-approved' : 'b-rejected'}`}>{s.configured ? (s.auto_sync ? 'automatic' : 'manual sync') : 'not configured'}</span>
       </div>
       {s.issues.length > 0 && <div className="banner warn">{s.issues.join(' · ')}</div>}
+      {s.configured && !s.certificate.p12_present && (
+        <div className="banner warn">
+          <strong>Next:</strong> generate a distribution certificate. The store has no <code>.p12</code>, so it cannot sign
+          with the team’s existing certificates (their private keys are elsewhere), and Apple sync cannot build a profile until it has one.
+        </div>
+      )}
       {s.last_error && <div className="banner err">Last sync failed: {s.last_error}</div>}
       <div className="small">
         Profile: {s.profile.name ?? 'none yet'}
@@ -48,7 +54,7 @@ export default function ApplePanel({ status: s, onJob }: { status: AppleStatus |
       <div className="small muted">Last sync: {s.last_sync_at ? fmtDate(s.last_sync_at) : 'never'}</div>
       <div className="row wrap">
         <button className="btn" disabled={busy || !s.configured} onClick={() => run('sync')}>Sync with Apple now</button>
-        <button className="btn" disabled={busy || !s.configured} onClick={() => run('cert')}>Generate distribution certificate</button>
+        <button className={`btn${s.configured && !s.certificate.p12_present ? ' primary' : ''}`} disabled={busy || !s.configured} onClick={() => run('cert')}>Generate distribution certificate</button>
       </div>
     </div>
   );

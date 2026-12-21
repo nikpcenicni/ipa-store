@@ -56,5 +56,10 @@ const BANNERS: Record<string, [string, string]> = {
 
 export function StatusBanner({ status }: { status: string | null }) {
   const b = status ? BANNERS[status] : undefined;
-  return b ? <div className={`banner ${b[0]}`}>{b[1]}</div> : null;
+  return b ? (
+    <div className={`banner ${b[0]}`}>
+      {b[1]}
+      <div className="xs">The registration profile has done its job. You can remove it in Settings → General → VPN &amp; Device Management.</div>
+    </div>
+  ) : null;
 }
