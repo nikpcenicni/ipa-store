@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api, ApiError, AppleStatus, Device } from '../api';
 import ApplePanel from '../ApplePanel';
 import ImportDevices from '../ImportDevices';
+import { SigningPanel } from '../SigningPanel';
 import { QuotaCard, useAdminCounts } from '../Shell';
 import { askDeviceName, Badge, errMsg, NotAuthorized, osLabel, useLoad } from '../util';
 import { Facet, facetTest, parseFacet } from './model';
@@ -13,7 +14,8 @@ type Msg = { kind: 'ok' | 'err' | 'warn'; text: string } | null;
 export default function Devices() {
   const { data, error, forbidden, reload } = useLoad(api.adminDevices);
   const users = useLoad(api.users);
-  const { refresh } = useAdminCounts();
+  const { counts, refresh } = useAdminCounts();
+  const { hash } = useLocation();
   const [sp, setSp] = useSearchParams();
   const facet = parseFacet(sp.get('view'));
   const [q, setQ] = useState('');
@@ -24,6 +26,10 @@ export default function Devices() {
   const [tick, setTick] = useState(0);
   useEffect(() => { api.appleStatus().then(setApple).catch(() => setApple(null)); }, [tick]);
   const auto = !!apple?.auto_sync && !!apple?.configured;
+  const signingLoaded = !!counts.signing && !!data;
+  useEffect(() => {  // "Update the date" in the expiry banner links here
+    if (hash === '#signing' && signingLoaded) document.getElementById('signing')?.scrollIntoView({ block: 'start' });
+  }, [hash, signingLoaded]);
 
   const devices = data?.devices ?? [];
   const nameOf = useMemo(() => {
@@ -174,6 +180,7 @@ export default function Devices() {
           {data && list.length === 0 && <div className="card center muted">{devices.length === 0 ? 'No devices yet.' : 'Nothing here.'}</div>}
           <ImportDevices appleEnabled={!!apple?.enabled} onDone={(text) => { setMsg({ kind: 'ok', text }); changed(); }} />
           <ApplePanel status={apple} onJob={(text) => { setMsg({ kind: 'ok', text }); setTick((t) => t + 1); }} />
+          <SigningPanel status={counts.signing} onSaved={refresh} />
         </section>
       </div>
     </>

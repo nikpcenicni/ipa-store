@@ -20,6 +20,7 @@ data:
   P12_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.p12Key | quote }}
   PROV_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.provisioningProfileKey | quote }}
   SIGNING_TEAM_ID: {{ $c.signingTeamId | quote }}
+  EXPIRY_WARN_DAYS: {{ $c.expiryWarnDays | default 30 | quote }}
   SOURCE_ALLOWED_HOSTS: {{ $c.sourceAllowedHosts | quote }}
   SOURCE_ALLOW_HTTP: {{ ternary "1" "0" $c.sourceAllowHttp | quote }}
   IOS_BUILDS_URL: {{ $c.iosBuildsUrl | default "" | quote }}

@@ -129,6 +129,17 @@ export interface AppleStatus {
   last_sync_at: string | null; last_error: string | null;
 }
 
+export interface SigningExpiry {
+  expires_at: string | null; source: 'apple' | 'manual' | null; apple_expires_at: string | null;
+  manual_expires_at: string | null; days_left: number | null; warning: boolean; expired: boolean;
+}
+export interface SigningStatus {
+  warn_days: number; certificate: SigningExpiry; profile: SigningExpiry;
+  profile_present: boolean; profile_changed: boolean; last_resign_at: string | null;
+}
+/** Only the keys present are changed; null clears a date. Dates are ISO-8601 (YYYY-MM-DD). */
+export interface SigningExpiryIn { certificate_expires_at?: string | null; profile_expires_at?: string | null }
+
 const json = (body: unknown): RequestInit => ({
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
@@ -177,7 +188,10 @@ export const api = {
   assignDevice: (id: number, email: string | null) =>
     request<Device>(`/api/admin/devices/${id}/assign`, { method: 'POST', ...json({ email }) }),
   resignAll: () => request<{ job_id: number }>('/api/admin/resign-all', { method: 'POST' }),
-  appleStatus: () => request<AppleStatus>('/api/admin/apple/status'),
+  signingStatus: () => request<SigningStatus>('/api/admin/signing/status'),
+  setSigningExpiry: (body: SigningExpiryIn) =>
+    request<SigningStatus>('/api/admin/signing/expiry', { method: 'PUT', ...json(body) }),
+  appleStatus: () =>request<AppleStatus>('/api/admin/apple/status'),
   appleSync: () => request<{ job_id: number }>('/api/admin/apple/sync', { method: 'POST' }),
   appleCertificate: () => request<{ job_id: number }>('/api/admin/apple/certificate', { method: 'POST' }),
   jobs: (limit = 20) => request<Job[]>(`/api/admin/jobs?limit=${limit}`),
