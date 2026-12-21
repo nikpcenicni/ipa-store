@@ -1,0 +1,390 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AdminApp, api, Source, Version } from '../api';
+import { useAdminCounts } from '../Shell';
+import { Badge, errMsg, fmtDate, isForbidden, NotAuthorized } from '../util';
+import AddSourceDialog from './AddSource';
+import {
+  appsIn, fmtSize, latestAction, LatestAction, needsAction, newestFirst, shortDate, SortKey, sortApps, SourceEntry,
+  sourceEntries,
+} from './model';
+import { AppIcon, GithubMark, Icon, PageHead, SearchBox } from './ui';
+
+type Msg = { kind: 'ok' | 'err'; text: string } | null;
+
+/** Sources and apps; polls while a version is downloading or signing. */
+function useCatalog() {
+  const [sources, setSources] = useState<Source[] | null>(null);
+  const [apps, setApps] = useState<AdminApp[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
+  const { refresh } = useAdminCounts();
+  const timer = useRef<number | undefined>(undefined);
+  const load = useCallback(async () => {
+    window.clearTimeout(timer.current);
+    try {
+      const [s, a] = await Promise.all([api.sources(), api.adminApps()]);
+      setSources(s); setApps(a); setError(null);
+      if (a.some((x) => x.versions.some((v) => v.status === 'downloading' || v.status === 'signing'))) {
+        timer.current = window.setTimeout(load, 2500);
+      } else refresh();
+    } catch (e) { if (isForbidden(e)) setForbidden(true); else setError(errMsg(e)); }
+  }, [refresh]);
+  useEffect(() => { load(); return () => window.clearTimeout(timer.current); }, [load]);
+  return { sources, apps, error, forbidden, reload: load };
+}
+
+function useActions(reload: () => Promise<void>, setMsg: (m: Msg) => void) {
+  const [busy, setBusy] = useState(false);
+  const run = async (a: LatestAction) => {
+    if (!a.version) return;
+    setBusy(true); setMsg(null);
+    try {
+      if (a.kind === 'sign' || a.kind === 'retry') {
+        const r = await api.signVersion(a.version.id);
+        setMsg({ kind: 'ok', text: `Sign job #${r.job_id} queued for ${a.version.version}.` });
+      } else if (a.kind === 'publish') {
+        await api.publishVersion(a.version.id);
+        setMsg({ kind: 'ok', text: `Published ${a.version.version}.` });
+      }
+    } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { setBusy(false); await reload(); }
+  };
+  return { busy, run };
+}
+
+async function copy(text: string, setMsg: (m: Msg) => void) {
+  try { await navigator.clipboard.writeText(text); setMsg({ kind: 'ok', text: 'Copied to the clipboard.' }); }
+  catch { setMsg({ kind: 'err', text: `Could not copy. The URL is: ${text}` }); }
+}
+
+const KIND: Record<SourceEntry['kind'], string> = { altstore: 'AltStore', github: 'GitHub releases', upload: 'Uploads' };
+
+function SourceIcon({ e }: { e: SourceEntry }) {
+  return (
+    <span className="src-icon" aria-hidden="true">
+      {e.kind === 'github' ? <GithubMark /> : e.kind === 'upload' ? <Icon name="upload" size={20} /> : e.name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+function syncLine(s: Source | null) {
+  if (!s) return '';
+  const st = s.last_status?.startsWith('error') ? s.last_status : s.last_status === 'not_modified' ? 'not modified' : s.last_status ? 'synced' : 'never synced';
+  return s.last_synced_at ? `${st} · ${fmtDate(s.last_synced_at)}` : st;
+}
+
+function Pill({ a, busy, onRun }: { a: LatestAction; busy: boolean; onRun: () => void }) {
+  const live = a.kind === 'sign' || a.kind === 'retry' || a.kind === 'publish';
+  return (
+    <button type="button" className={`pill ${live ? 'go' : a.kind === 'busy' ? 'busy' : ''}`} disabled={!live || busy}
+      aria-label={a.label} onClick={onRun}>{a.pill}</button>
+  );
+}
+
+function Back({ to, label }: { to: string; label: string }) {
+  return <Link to={to} className="btn ghost back"><Icon name="back" />{label}</Link>;
+}
+
+// ---------------------------------------------------------------- list
+
+export function SourcesList() {
+  const { sources, apps, error, forbidden, reload } = useCatalog();
+  const [q, setQ] = useState('');
+  const [msg, setMsg] = useState<Msg>(null);
+  const [adding, setAdding] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const nav = useNavigate();
+  if (forbidden) return <NotAuthorized />;
+  const entries = sources && apps ? sourceEntries(sources, apps) : [];
+  const shown = entries.filter((e) => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const pending = (key: string) => appsIn(key, apps ?? []).filter((a) => needsAction(latestAction(a.versions))).length;
+
+  async function upload(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    setUploading(true); setMsg(null);
+    try {
+      const v = await api.upload(f);
+      setMsg({ kind: 'ok', text: `Uploaded ${v.app_name || 'the app'} ${v.version}. Open Manual uploads to sign it.` });
+    } catch (err) { setMsg({ kind: 'err', text: errMsg(err) }); } finally { setUploading(false); reload(); }
+  }
+
+  async function remove(s: Source) {
+    if (!confirm(`Delete the source "${s.name}"? Its versions stay, listed under Manual uploads.`)) return;
+    try { await api.deleteSource(s.id); setMsg({ kind: 'ok', text: `Deleted ${s.name}.` }); }
+    catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { reload(); }
+  }
+
+  return (
+    <div className="stack" style={{ maxWidth: 900 }}>
+      <PageHead title="Sources" sub="AltStore sources, GitHub releases and uploads. Open one to see its apps, then an app to see every version." />
+      <div className="row wrap">
+        <SearchBox value={q} onChange={setQ} label="Search sources" />
+        <button type="button" className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />Add source</button>
+        <label className="btn">
+          {uploading ? 'Uploading…' : 'Upload .ipa'}
+          <input type="file" accept=".ipa" hidden disabled={uploading} onChange={upload} />
+        </label>
+      </div>
+      {error && <div className="banner err">{error}</div>}
+      {msg && <div className={`banner ${msg.kind}`} role="status">{msg.text}</div>}
+      {!sources && !error && <p className="muted">Loading…</p>}
+      {apps && apps.length > 0 && (
+        <div className="card flush"><Link to="/admin/sources/all" className="row-link">
+          <span className="src-icon" aria-hidden="true"><Icon name="list" size={22} /></span>
+          <span className="grow"><span className="t">All sources</span>
+            <span className="s">See every app from your {entries.length} source{entries.length === 1 ? '' : 's'} · {apps.length} app{apps.length === 1 ? '' : 's'}</span></span>
+          <span className="chev"><Icon name="chevron" size={16} /></span>
+        </Link></div>
+      )}
+      {sources && (
+        <>
+          <div className="section-head"><h2>Sources</h2><span className="tag">{entries.length}</span></div>
+          <div className="card flush list">
+            {shown.map((e) => {
+              const n = pending(e.key);
+              return (
+                <div className="item split-row" key={e.key}>
+                  <Link to={`/admin/sources/${e.key}`} className="row-link">
+                    <SourceIcon e={e} />
+                    <span className="grow"><span className="t">{e.name}</span><span className="s">{e.url}</span></span>
+                    <span className="tag">{KIND[e.kind]}</span>
+                    {n > 0 && <span className="badge b-new">{n} to do</span>}
+                    <span className="chev"><Icon name="chevron" size={16} /></span>
+                  </Link>
+                  {e.source && <>
+                    <button type="button" className="btn icon" aria-label={`Copy URL of ${e.name}`} onClick={() => copy(e.url, setMsg)}><Icon name="copy" size={16} /></button>
+                    <button type="button" className="btn icon danger" aria-label={`Delete ${e.name}`} onClick={() => remove(e.source!)}><Icon name="trash" size={16} /></button>
+                  </>}
+                </div>
+              );
+            })}
+            {entries.length === 0 && (
+              <div className="item center stack tight">
+                <strong>No sources yet</strong>
+                <span className="muted">Add an AltStore source or a GitHub repository, or upload an .ipa.</span>
+              </div>
+            )}
+            {entries.length > 0 && shown.length === 0 && <div className="item muted">No sources match.</div>}
+          </div>
+        </>
+      )}
+      <p className="xs muted">Only add sources and upload apps you hold the redistribution rights for (docs/ip-responsibility.md).</p>
+      {adding && <AddSourceDialog onClose={() => setAdding(false)} onAdded={(s, synced) => {
+        setAdding(false);
+        setMsg({ kind: 'ok', text: `Added ${s.name}.${synced}` });
+        reload();
+        nav(`/admin/sources/${s.id}`);
+      }} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one source
+
+export function SourceApps() {
+  const { sourceKey = 'all' } = useParams();
+  const { sources, apps, error, forbidden, reload } = useCatalog();
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<SortKey>('default');
+  const [asc, setAsc] = useState(true);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [syncing, setSyncing] = useState(false);
+  const { busy, run } = useActions(reload, setMsg);
+  const nav = useNavigate();
+  if (forbidden) return <NotAuthorized />;
+  if (!sources || !apps) return <>{error ? <div className="banner err">{error}</div> : <p className="muted">Loading…</p>}</>;
+  const entry = sourceKey === 'all' ? null : sourceEntries(sources, apps).find((e) => e.key === sourceKey);
+  if (sourceKey !== 'all' && !entry) return <><Back to="/admin/sources" label="Sources" /><div className="banner err">Source not found.</div></>;
+  const srcName = (id: number | null) => (id === null ? 'Manual uploads' : sources.find((s) => s.id === id)?.name ?? '?');
+  const needle = q.trim().toLowerCase();
+  const list = sortApps(appsIn(sourceKey, apps).filter((a) => !needle || `${a.name} ${a.bundle_id} ${a.description ?? ''}`.toLowerCase().includes(needle)), sort, asc);
+  const s = entry?.source ?? null;
+
+  async function sync() {
+    if (!s) return;
+    setSyncing(true); setMsg(null);
+    try {
+      const r = await api.syncSource(s.id);
+      setMsg({ kind: 'ok', text: r.not_modified ? 'Not modified since the last sync.' : `${r.new_versions} new version${r.new_versions === 1 ? '' : 's'}.` });
+    } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { setSyncing(false); reload(); }
+  }
+  async function remove() {
+    if (!s || !confirm(`Delete the source "${s.name}"? Its versions stay, listed under Manual uploads.`)) return;
+    try { await api.deleteSource(s.id); nav('/admin/sources'); } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); }
+  }
+  const pick = (k: SortKey) => { if (k === sort) setAsc(!asc); else { setSort(k); setAsc(k !== 'date'); } };
+
+  return (
+    <div className="stack" style={{ maxWidth: 900 }}>
+      <Back to="/admin/sources" label="Sources" />
+      <PageHead title={entry ? entry.name : 'All sources'}
+        sub={entry ? <span className="wrap-any">{entry.url}{s ? ` · ${syncLine(s)}` : ''}</span> : `${apps.length} apps from ${sourceEntries(sources, apps).length} sources`}>
+        {s && (
+          <div className="row wrap">
+            <button type="button" className="btn sm" disabled={syncing} onClick={sync}>{syncing ? 'Syncing…' : s.kind === 'github' ? 'Check for releases' : 'Sync now'}</button>
+            <button type="button" className="btn sm" onClick={() => copy(s.url, setMsg)}>Copy URL</button>
+            {s.kind === 'github' && <a className="btn sm" href={s.url} target="_blank" rel="noreferrer noopener">Open on GitHub</a>}
+            <button type="button" className="btn sm danger" onClick={remove}>Delete</button>
+          </div>
+        )}
+      </PageHead>
+      {s?.kind === 'github' && <p className="small muted" style={{ margin: 0 }}>Assets matching <code>{s.asset_pattern}</code>{s.include_prereleases ? ', pre-releases included' : ''}.</p>}
+      {s?.last_status?.startsWith('error') && <div className="banner err">{s.last_status}</div>}
+      {msg && <div className={`banner ${msg.kind}`} role="status">{msg.text}</div>}
+      <div className="row wrap">
+        <SearchBox value={q} onChange={setQ} label="Search apps" />
+        <div className="seg" role="group" aria-label="Sort apps">
+          {(['default', 'name', 'date'] as SortKey[]).map((k) => (
+            <button key={k} type="button" aria-pressed={sort === k} onClick={() => pick(k)}>
+              {k[0].toUpperCase() + k.slice(1)}{sort === k ? (asc ? ' ↑' : ' ↓') : ''}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="card flush list">
+        {list.map((a) => {
+          const act = latestAction(a.versions);
+          const vs = newestFirst(a.versions);
+          const live = vs.find((v) => v.status === 'published');
+          const firstSrc = sourceKey === 'all' ? a.source_ids[0] ?? null : entry?.source?.id ?? null;
+          return (
+            <div className="item split-row" key={a.id}>
+              <Link to={`/admin/sources/${sourceKey}/apps/${a.id}`} className="row-link">
+                <span className="icon-wrap">
+                  <AppIcon id={a.id} name={a.name} url={a.icon_url} />
+                  <span className="src-badge" aria-hidden="true">{srcName(firstSrc).slice(0, 1).toUpperCase()}</span>
+                </span>
+                <span className="grow">
+                  <span className="t">{a.name}</span>
+                  <span className="s">{vs[0]?.version ?? '—'}{a.description ? ` • ${a.description}` : ''}</span>
+                  <span className="s xs">{vs.length} version{vs.length === 1 ? '' : 's'} · {live ? `live ${live.version}` : 'not published'}
+                    {sourceKey === 'all' ? ` · ${a.source_ids.map(srcName).join(', ')}` : ''}</span>
+                </span>
+              </Link>
+              <Pill a={act} busy={busy} onRun={() => run(act)} />
+            </div>
+          );
+        })}
+        {list.length === 0 && <div className="item muted">{needle ? 'No apps match.' : 'No apps here yet. Sync the source to fetch them.'}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one app
+
+function useApp() {
+  const { sourceKey = 'all', appId = '' } = useParams();
+  const cat = useCatalog();
+  const app = cat.apps?.find((a) => String(a.id) === appId) ?? null;
+  const entry = cat.sources && cat.apps && sourceKey !== 'all' ? sourceEntries(cat.sources, cat.apps).find((e) => e.key === sourceKey) : null;
+  return { ...cat, app, sourceKey, backLabel: sourceKey === 'all' ? 'All sources' : entry?.name ?? 'Source' };
+}
+
+function ActionButton({ a, busy, onRun, small }: { a: LatestAction; busy: boolean; onRun: () => void; small?: boolean }) {
+  const go = a.kind === 'sign' || a.kind === 'retry' || a.kind === 'publish';
+  return <button type="button" className={`btn pill ${small ? 'sm' : ''} ${go ? 'primary' : ''}`} disabled={!go || busy} onClick={onRun}>{a.label}</button>;
+}
+
+export function AppDetail() {
+  const { app, sources, apps, error, forbidden, reload, sourceKey, backLabel } = useApp();
+  const [msg, setMsg] = useState<Msg>(null);
+  const { busy, run } = useActions(reload, setMsg);
+  if (forbidden) return <NotAuthorized />;
+  if (!apps) return <>{error ? <div className="banner err">{error}</div> : <p className="muted">Loading…</p>}</>;
+  if (!app) return <><Back to={`/admin/sources/${sourceKey}`} label={backLabel} /><div className="banner err">App not found.</div></>;
+  const vs = newestFirst(app.versions);
+  const latest = vs[0];
+  const live = vs.find((v) => v.status === 'published');
+  const act = latestAction(app.versions);
+  const srcNames = app.source_ids.map((id) => (id === null ? 'Manual uploads' : sources?.find((s) => s.id === id)?.name ?? '?'));
+  const info: [string, string][] = [
+    ['Source', srcNames.join(', ')], ['Developer', app.developer || '—'], ['Size', fmtSize(latest?.size)],
+    ['Newest version', latest ? `${latest.version}${latest.build_version ? ` (${latest.build_version})` : ''}` : '—'],
+    ['Live for users', live ? live.version : 'Not published'], ['Updated', shortDate(latest?.released_at || latest?.created_at)],
+    ['Identifier', app.bundle_id.startsWith('github:') ? 'Read from the IPA when it is first signed' : app.bundle_id],
+  ];
+  return (
+    <div className="stack" style={{ maxWidth: 900 }}>
+      <Back to={`/admin/sources/${sourceKey}`} label={backLabel} />
+      {msg && <div className={`banner ${msg.kind}`} role="status">{msg.text}</div>}
+      <article className="card flush">
+        <div className="detail-band">
+          <AppIcon id={app.id} name={app.name} url={app.icon_url} size="xl" />
+          <div className="grow" style={{ flexBasis: 240 }}>
+            <h1>{app.name}</h1>
+            {app.description && <div className="muted">{app.description}</div>}
+            <div className="chips">
+              {latest && <span className="chip"><Icon name="tag" size={13} />{latest.version}</span>}
+              <span className="chip"><Icon name="box" size={13} />{fmtSize(latest?.size)}</span>
+              {latest && <Badge status={latest.status} />}
+            </div>
+          </div>
+          <div className="stack tight" style={{ alignItems: 'flex-end' }}>
+            <ActionButton a={act} busy={busy} onRun={() => run(act)} />
+            <span className="xs muted" style={{ maxWidth: 260, textAlign: 'right' }}>{act.hint}</span>
+          </div>
+        </div>
+        <div className="detail-body">
+          {latest?.error && <div className="banner err">{latest.error}</div>}
+          <section>
+            <div className="row"><h2 className="grow">What’s new</h2>
+              <Link className="btn ghost" to={`/admin/sources/${sourceKey}/apps/${app.id}/history`}>Version history · {vs.length} ›</Link></div>
+            {latest && <div className="row small muted"><span className="grow">Version {latest.version}</span><span>{shortDate(latest.released_at || latest.created_at)}</span></div>}
+            <p className="pre-line">{latest?.notes || 'No release notes.'}</p>
+          </section>
+          {app.description && <section><h2>Description</h2><p className="muted">{app.description}</p></section>}
+          <section>
+            <h2 style={{ marginBottom: 8 }}>Information</h2>
+            <dl className="info">{info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          </section>
+        </div>
+      </article>
+    </div>
+  );
+}
+
+export function VersionHistory() {
+  const { app, sources, apps, error, forbidden, reload, sourceKey, backLabel } = useApp();
+  const [msg, setMsg] = useState<Msg>(null);
+  const { busy, run } = useActions(reload, setMsg);
+  if (forbidden) return <NotAuthorized />;
+  if (!apps) return <>{error ? <div className="banner err">{error}</div> : <p className="muted">Loading…</p>}</>;
+  if (!app) return <><Back to={`/admin/sources/${sourceKey}`} label={backLabel} /><div className="banner err">App not found.</div></>;
+  const vs = newestFirst(app.versions);
+  const act = latestAction(app.versions);
+  const many = app.source_ids.length > 1;
+  const srcName = (v: Version) => (v.source_id === null ? 'Uploaded' : sources?.find((s) => s.id === v.source_id)?.name ?? '');
+  return (
+    <div className="stack" style={{ maxWidth: 900 }}>
+      <Back to={`/admin/sources/${sourceKey}/apps/${app.id}`} label={app.name} />
+      <PageHead title="Version history" sub={`${app.name} · newest first, by version number`} />
+      {msg && <div className={`banner ${msg.kind}`} role="status">{msg.text}</div>}
+      <div className="card flush">
+        {vs.map((v, i) => (
+          <div className="ver" key={v.id}>
+            <div className="ver-head">
+              <strong>Version {v.version}</strong>
+              {v.build_version && <span className="small muted">build {v.build_version}</span>}
+              <Badge status={v.status} />
+              {i === 0 && <span className="latest-tag">Latest</span>}
+              {many && <span className="tag">{srcName(v)}</span>}
+              <span className="when">{fmtSize(v.size)} · {shortDate(v.released_at || v.created_at)}</span>
+            </div>
+            <p className="pre-line small" style={{ margin: '6px 0 0' }}>{v.notes || 'No release notes available.'}</p>
+            {v.error && <p className="small err-text" style={{ margin: '4px 0 0' }}>{v.error}</p>}
+            {(i === 0 || v.download_url) && (
+              <div className="row wrap" style={{ marginTop: 10 }}>
+                {i === 0 && <ActionButton a={act} busy={busy} small onRun={() => run(act)} />}
+                {v.download_url && <button type="button" className="btn sm" onClick={() => copy(v.download_url!, setMsg)}>Copy download URL</button>}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <p className="xs muted">Only the newest version can be signed and published from here. Approving a device re-signs every published app.</p>
+    </div>
+  );
+}

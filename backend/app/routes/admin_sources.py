@@ -9,7 +9,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import admin_deps, require_admin
 from .. import models as m, schemas
-from ..services import audit, jobs, source_sync, ipa_info
+from ..services import audit, github, icons, jobs, source_sync, ipa_info, versions as vsort
 
 router = APIRouter(prefix="/api/admin", dependencies=admin_deps)
 
@@ -24,12 +24,21 @@ def list_sources(db: Session = Depends(get_db)):
 @router.post("/sources", status_code=201)
 def add_source(body: schemas.SourceIn, admin: m.User = Depends(require_admin), db: Session = Depends(get_db)):
     try:
-        source_sync.check_url(body.url)
-    except source_sync.HostNotAllowed as e:
+        if body.kind == "github":
+            owner, repo = github.parse_repo(body.url)
+            github.check_hosts()
+            url, default_name = github.canonical_url(owner, repo), f"{owner}/{repo}"
+        else:
+            source_sync.check_url(body.url)
+            url = default_name = body.url
+    except (source_sync.HostNotAllowed, github.BadRepo) as e:
         raise HTTPException(400, str(e))
-    if db.scalar(select(m.Source).where(m.Source.url == body.url)):
+    if db.scalar(select(m.Source).where(m.Source.url == url)):
         raise HTTPException(409, "source already exists")
-    s = m.Source(name=body.name.strip()[:255] or body.url, url=body.url)
+    s = m.Source(name=body.name.strip()[:255] or default_name, url=url, kind=body.kind)
+    if body.kind == "github":
+        s.asset_pattern = body.asset_pattern.strip()[:255] or "*.ipa"
+        s.include_prereleases = body.include_prereleases
     db.add(s)
     db.commit()
     audit.record(db, admin, "source.add", str(s.id), s.url)
@@ -58,6 +67,39 @@ def sync(source_id: int, db: Session = Depends(get_db)):
         raise HTTPException(400, str(e))
     except source_sync.SyncError as e:
         raise HTTPException(502, str(e))
+
+
+@router.post("/sources/github/preview")
+def github_preview(body: schemas.GithubPreviewIn):
+    try:
+        return github.preview(body.url, body.asset_pattern.strip() or "*.ipa", body.include_prereleases)
+    except (github.BadRepo, source_sync.HostNotAllowed) as e:
+        raise HTTPException(400, str(e))
+    except github.RepoNotFound as e:
+        raise HTTPException(404, str(e))
+    except source_sync.SyncError as e:
+        raise HTTPException(502, str(e))
+
+
+@router.get("/apps")
+def list_apps(db: Session = Depends(get_db)):
+    by_app: dict[int, list] = {}
+    for v in db.scalars(select(m.AppVersion)):
+        by_app.setdefault(v.app_id, []).append(v)
+    apps = db.scalars(select(m.App).where(m.App.id.in_(list(by_app)))).all() if by_app else []
+    apps = sorted(apps, key=lambda a: ((a.name or a.bundle_id).lower(), a.id))
+    return [schemas.admin_app_out(a, vsort.newest_first(by_app[a.id])) for a in apps]
+
+
+@router.get("/apps/{app_id}/icon")
+def admin_icon(app_id: int, db: Session = Depends(get_db)):
+    from fastapi.responses import FileResponse
+    if db.get(m.App, app_id) is None or (c := icons.cached(app_id)) is None:
+        raise HTTPException(404, "no icon")
+    path, media = c
+    return FileResponse(path, media_type=media, headers={
+        "Content-Security-Policy": "default-src 'none'; sandbox", "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=300"})
 
 
 @router.get("/versions")

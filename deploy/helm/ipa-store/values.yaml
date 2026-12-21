@@ -39,7 +39,7 @@ certs:
 # ---------------------------------------------------------------------------
 # Either point at an existing Secret containing any of these keys:
 #   SESSION_SECRET, OIDC_CLIENT_SECRET, P12_PASSWORD, METRICS_TOKEN,
-#   GOTIFY_TOKEN, SMTP_PASSWORD
+#   GOTIFY_TOKEN, SMTP_PASSWORD, GITHUB_TOKEN
 # or let the chart create one from the values below. If sessionSecret is
 # empty a random one is generated once and kept across upgrades.
 secrets:
@@ -50,6 +50,7 @@ secrets:
   metricsToken: ""
   gotifyToken: ""
   smtpPassword: ""
+  githubToken: ""             # optional, raises the GitHub releases API limit
 
 # ---------------------------------------------------------------------------
 # Non-secret configuration (rendered into a ConfigMap)
@@ -65,7 +66,8 @@ config:
     requireEmailVerified: true
   # Your 10-character Apple team ID (Membership details). Needed for apps to launch with a wildcard profile.
   signingTeamId: ""
-  # Hosts that sources AND IPA downloads may be fetched from (comma list).
+  # Hosts that sources AND IPA downloads may be fetched from (comma list). GitHub release sources also need
+  # api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
   sourceAllowedHosts: ""
   # Also allow http:// source and download URLs. Local development only.
   sourceAllowHttp: false

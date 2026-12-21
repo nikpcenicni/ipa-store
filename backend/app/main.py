@@ -9,7 +9,7 @@ from .config import settings
 from .db import init_db, SessionLocal
 from . import models as m
 from .routes import (auth_routes, register, user_api, install, admin_devices, admin_sources,
-                     admin_sign, admin_apple, metrics)
+                     admin_sign, admin_apple, admin_users, metrics)
 from .services import jobs, source_sync
 
 log = logging.getLogger("ipa_store")
@@ -30,12 +30,24 @@ def seed_sources():
         for it in items if isinstance(items, list) else []:
             try:
                 name, url = str(it["name"]), str(it["url"])
-                source_sync.check_url(url)
-            except (KeyError, TypeError, source_sync.HostNotAllowed) as e:
+                kind = str(it.get("kind") or "altstore")
+                if kind == "github":
+                    from .services import github
+                    url = github.canonical_url(*github.parse_repo(url))
+                    github.check_hosts()
+                elif kind == "altstore":
+                    source_sync.check_url(url)
+                else:
+                    raise ValueError(f"unknown kind {kind}")
+            except (KeyError, TypeError, ValueError, AttributeError, source_sync.HostNotAllowed) as e:
                 log.warning("skipping source %r: %s", it, e)
                 continue
             if not db.scalar(select(m.Source).where(m.Source.url == url)):
-                db.add(m.Source(name=name, url=url))
+                s = m.Source(name=name, url=url, kind=kind)
+                if kind == "github":
+                    s.asset_pattern = str(it.get("asset_pattern") or "*.ipa")[:255]
+                    s.include_prereleases = bool(it.get("include_prereleases"))
+                db.add(s)
         db.commit()
     finally:
         db.close()
@@ -65,7 +77,7 @@ def create_app() -> FastAPI:
         return {"ok": True, "version": settings.app_version}
 
     for r in (auth_routes.router, auth_routes.api_router, register.router, user_api.router,
-              install.router, admin_devices.router, admin_sources.router, admin_sign.router, admin_apple.router,
+              install.router, admin_devices.router, admin_sources.router, admin_sign.router, admin_apple.router, admin_users.router,
               metrics.router):
         app.include_router(r)
     return app

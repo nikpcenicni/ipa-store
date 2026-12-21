@@ -10,6 +10,16 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Added
+- Admin redesign: a sidebar layout with **People** (roles, device counts, last sign-in), **Devices** (filters by status and owner, an *Unassigned* section, search) and **Jobs**. The store pages (Apps, Install, My devices) use the same layout.
+- Sources work like folders: a source opens to its apps, each app shows all its versions newest first (by version number, so 2.10 is above 2.9), and only the newest version is offered for signing and publishing. Release notes and dates from sources are shown as *What's new*.
+- GitHub release sources: add `owner/repo` for apps published as release assets without an AltStore `source.json`. Needs `api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com` in `SOURCE_ALLOWED_HOSTS`; optional `GITHUB_TOKEN` (Helm `secrets.githubToken`).
+- API: `GET /api/admin/users`, `GET /api/admin/apps`, `GET /api/admin/apps/{id}/icon`, `POST /api/admin/sources/github/preview`; `kind`, `asset_pattern`, `include_prereleases` on sources; `notes` and `released_at` on versions.
+
+### Changed
+- On start-up the backend adds new nullable columns to existing tables (`sources`, `app_versions`); no manual migration is needed.
+- `/admin/sources` and `/admin/devices` moved into the new layout; the old flat versions list is replaced by the per-app view.
+
 ## [0.2.0-rc.1] - 2026-12-21
 
 ### Upgrading

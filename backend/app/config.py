@@ -58,6 +58,8 @@ class _Settings:
     @property
     def sources_config(self): return _env("SOURCES_CONFIG")
     @property
+    def github_token(self): return _env("GITHUB_TOKEN").strip()  # sent only to api.github.com
+    @property
     def device_limit(self): return _int("DEVICE_LIMIT", 100)
     @property
     def device_warn(self): return _int("DEVICE_WARN", 80)

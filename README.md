@@ -13,7 +13,7 @@ FastAPI + SQLite + OIDC (Authlib) + zsign, React SPA, Caddy with Let's Encrypt.
 |---|---|---|
 | <img src="docs/screenshots/1-apps-iphone.png" width="240"> | <img src="docs/screenshots/2-install-iphone.png" width="240"> | <img src="docs/screenshots/3-register-iphone.png" width="240"> |
 
-Admin: [devices](docs/screenshots/4-admin-devices.png) · [sources & versions](docs/screenshots/5-admin-sources.png) · [dark mode](docs/screenshots/6-apps-iphone-dark.png)
+Admin: [devices](docs/screenshots/4-admin-devices.png) · [sources](docs/screenshots/5-admin-sources.png) · [an app and its versions](docs/screenshots/7-admin-app.png) · [dark mode](docs/screenshots/6-apps-iphone-dark.png)
 
 | Doc | |
 |---|---|

@@ -5,6 +5,7 @@ import logging
 import os
 import tempfile
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from urllib.parse import urlparse, urljoin
 import httpx
 from sqlalchemy import select
@@ -41,10 +42,15 @@ def check_url(url: str):
 
 @contextmanager
 def open_stream(client: httpx.Client, url: str, headers: dict | None = None):
-    """GET with manual redirect following; every hop must be an allowed host."""
+    """GET with manual redirect following; every hop must be an allowed host.
+    An Authorization header is only ever sent to the host it was meant for."""
+    headers = dict(headers or {})
+    first_host = (urlparse(url).hostname or "").lower()
     for _ in range(MAX_REDIRECTS + 1):
         check_url(url)
-        cm = client.stream("GET", url, headers=headers or {})
+        if (urlparse(url).hostname or "").lower() != first_host:
+            headers = {k: v for k, v in headers.items() if k.lower() != "authorization"}
+        cm = client.stream("GET", url, headers=headers)
         resp = cm.__enter__()
         if resp.is_redirect and resp.headers.get("location"):
             nxt = urljoin(url, resp.headers["location"])
@@ -118,6 +124,17 @@ def _int(v):
         return None
 
 
+def _date(v) -> datetime | None:
+    """ISO-8601 date or datetime → naive UTC, else None."""
+    if not isinstance(v, str) or not v.strip():
+        return None
+    try:
+        d = datetime.fromisoformat(v.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d.astimezone(timezone.utc).replace(tzinfo=None) if d.tzinfo else d
+
+
 def _parse_apps(doc: dict, db, source: m.Source) -> int:
     new = 0
     for a in doc.get("apps") or []:
@@ -139,7 +156,8 @@ def _parse_apps(doc: dict, db, source: m.Source) -> int:
         versions = [v for v in (a.get("versions") or []) if isinstance(v, dict)]
         if not versions and a.get("version") and a.get("downloadURL"):  # legacy format
             versions = [{"version": a["version"], "buildVersion": a.get("buildVersion"),
-                         "downloadURL": a["downloadURL"], "size": a.get("size")}]
+                         "downloadURL": a["downloadURL"], "size": a.get("size"),
+                         "localizedDescription": a.get("versionDescription"), "date": a.get("versionDate")}]
         for v in versions:
             ver, url = _s(v.get("version")), _s(v.get("downloadURL"))
             if not ver or not url:
@@ -151,7 +169,9 @@ def _parse_apps(doc: dict, db, source: m.Source) -> int:
             if exists:
                 continue
             db.add(m.AppVersion(app_id=app.id, version=ver, build_version=build, status="new",
-                                size=_int(v.get("size")), source_id=source.id, download_url=url))
+                                size=_int(v.get("size")), source_id=source.id, download_url=url,
+                                notes=_s(v.get("localizedDescription"))[:10000] or None,
+                                released_at=_date(v.get("date"))))
             new += 1
     return new
 
@@ -159,6 +179,9 @@ def _parse_apps(doc: dict, db, source: m.Source) -> int:
 def sync_source(db, source: m.Source) -> dict:
     """Returns {"new_versions": int, "not_modified": bool}. Raises HostNotAllowed/SyncError.
     After a successful sync, icons not cached yet are fetched (failures only logged)."""
+    if source.kind == "github":
+        from . import github
+        return github.sync(db, source)
     result = _sync_source(db, source)
     from . import icons
     icons.cache_missing(db)

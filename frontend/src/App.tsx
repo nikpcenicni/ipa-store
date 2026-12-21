@@ -1,11 +1,14 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { api, Me } from './api';
+import Shell from './Shell';
 import Register from './pages/Register';
 import Apps from './pages/Apps';
 import Install from './pages/Install';
-import AdminDevices from './pages/AdminDevices';
-import AdminSources from './pages/AdminSources';
+import People from './admin/People';
+import Devices from './admin/Devices';
+import { AppDetail, SourceApps, SourcesList, VersionHistory } from './admin/Sources';
+import Jobs from './admin/Jobs';
 
 const MeContext = createContext<Me | null>(null);
 export const useMe = () => useContext(MeContext);
@@ -16,32 +19,23 @@ export default function App() {
   if (!me) return <div className="center muted">Loading…</div>;
   return (
     <MeContext.Provider value={me}>
-      <header className="nav">
-        <strong className="brand">IPA Store</strong>
-        <nav>
-          <NavLink to="/apps">Apps</NavLink>
-          <NavLink to="/register">Register device</NavLink>
-          {me.is_admin && <NavLink to="/admin/devices">Devices</NavLink>}
-          {me.is_admin && <NavLink to="/admin/sources">Sources</NavLink>}
-        </nav>
-        <span className="who">
-          {me.email || me.name} ·{' '}
-          <button type="button" className="link" onClick={() => {
-            api.logout().finally(() => { window.location.href = '/'; });
-          }}>Log out</button>
-        </span>
-      </header>
-      <main>
+      <Shell me={me}>
         <Routes>
           <Route path="/" element={<Apps />} />
           <Route path="/apps" element={<Apps />} />
           <Route path="/install/:appId" element={<Install />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/admin/devices" element={<AdminDevices />} />
-          <Route path="/admin/sources" element={<AdminSources />} />
+          <Route path="/admin" element={<Navigate to="/admin/users" replace />} />
+          <Route path="/admin/users" element={<People />} />
+          <Route path="/admin/devices" element={<Devices />} />
+          <Route path="/admin/sources" element={<SourcesList />} />
+          <Route path="/admin/sources/:sourceKey" element={<SourceApps />} />
+          <Route path="/admin/sources/:sourceKey/apps/:appId" element={<AppDetail />} />
+          <Route path="/admin/sources/:sourceKey/apps/:appId/history" element={<VersionHistory />} />
+          <Route path="/admin/jobs" element={<Jobs />} />
           <Route path="*" element={<Navigate to="/apps" replace />} />
         </Routes>
-      </main>
+      </Shell>
     </MeContext.Provider>
   );
 }
