@@ -10,6 +10,14 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.2.0-rc.2] - 2026-12-21
+
+### Upgrading
+Release candidate: test on staging first. No breaking changes since rc.1; the database gets new nullable columns on start-up.
+1. Click **Re-sign all apps**, then delete and reinstall apps that have extensions (widgets, share, Safari): they are now signed with their own identity.
+2. Using GitHub release sources: add `api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com` to `SOURCE_ALLOWED_HOSTS`, and optionally set `GITHUB_TOKEN`.
+3. If you set `ZSIGN_BIN` to your own zsign, switch back to the image's patched one, or extensions keep the main app's identity (the job log warns).
+
 ### Added
 - Admin redesign: a sidebar layout with **People** (roles, device counts, last sign-in), **Devices** (filters by status and owner, an *Unassigned* section, search) and **Jobs**. The store pages (Apps, Install, My devices) use the same layout.
 - Sources work like folders: a source opens to its apps, each app shows all its versions newest first (by version number, so 2.10 is above 2.9), and only the newest version is offered for signing and publishing. Release notes and dates from sources are shown as *What's new*.
@@ -96,6 +104,7 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.1...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.2...HEAD
+[0.2.0-rc.2]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.1...v0.2.0-rc.2
 [0.2.0-rc.1]: https://github.com/nikpcenicni/ipa-store/compare/v0.1.0...v0.2.0-rc.1
 [0.1.0]: https://github.com/nikpcenicni/ipa-store/releases/tag/v0.1.0
