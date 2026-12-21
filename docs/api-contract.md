@@ -13,7 +13,9 @@ iPhone / browser ──HTTPS──> Caddy (docker/Caddyfile, :443)
 ```
 
 SPA routes (client side, react-router): `/`, `/apps`, `/install/:appId`, `/register`,
-`/admin/devices`, `/admin/sources`. Note `/register` (SPA page) vs
+`/admin/users`, `/admin/devices`, `/admin/sources`, `/admin/sources/:sourceKey`,
+`/admin/sources/:sourceKey/apps/:appId`, `/admin/sources/:sourceKey/apps/:appId/history`, `/admin/jobs`
+(`:sourceKey` is a source id, `all`, or `uploads` for versions without a source). Note `/register` (SPA page) vs
 `/register/profile` and `/register/udid` (backend) — Caddy matches the two
 backend paths exactly.
 
@@ -39,7 +41,8 @@ backend paths exactly.
 | `SIGNING_TEAM_ID` | | 10-character Apple team ID of the signing certificate. When set, every app is signed with an entitlements file built from its own entitlements (see *Signing*). When empty, zsign copies the profile's entitlements, which with a wildcard profile gives apps that install but do not launch |
 | `SOURCE_ALLOWED_HOSTS` | `` | comma list of hostnames sources AND IPA downloads may be fetched from; anything else is refused |
 | `SOURCE_ALLOW_HTTP` | `0` | `1` also allows `http://` source and download URLs (local development only). Otherwise only `https://` is fetched, on every redirect hop |
-| `SOURCES_CONFIG` | `` | optional path to a JSON list `[{"name":..,"url":..}]` seeded on startup |
+| `SOURCES_CONFIG` | `` | optional path to a JSON list `[{"name":..,"url":..}]` seeded on startup (optional `"kind"`, `"asset_pattern"`, `"include_prereleases"` as in `POST /api/admin/sources`) |
+| `GITHUB_TOKEN` | `` | optional GitHub token sent (as `Authorization: Bearer`) only to `api.github.com` when reading releases of GitHub sources. Raises the API limit from 60 to 5000 requests an hour. Never logged or returned. Public repositories only |
 | `DEVICE_LIMIT` | `100` | hard block |
 | `DEVICE_WARN` | `80` | warning threshold |
 | `INSTALL_TOKEN_TTL` | `3600` | seconds, for manifest/IPA links |
@@ -137,10 +140,19 @@ POST /api/admin/resign-all              → 202 {"job_id": int}
 GET  /api/admin/jobs?limit=20           → [Job]
 GET  /api/admin/jobs/{id}               → Job
 
+GET  /api/admin/users                   → [UserSummary]   (every user, ordered by name then email)
+
 GET    /api/admin/sources               → [Source]
-POST   /api/admin/sources  {name,url}   → 201 Source   (400 if host not in SOURCE_ALLOWED_HOSTS)
+POST   /api/admin/sources  SourceIn     → 201 Source   (400 if a host is not in SOURCE_ALLOWED_HOSTS or the
+                                          GitHub repository is not valid; 409 if the source exists)
 DELETE /api/admin/sources/{id}          → 204
 POST   /api/admin/sources/{id}/sync     → 200 {"new_versions": int, "not_modified": bool}
+POST   /api/admin/sources/github/preview {url, asset_pattern?, include_prereleases?}
+                                        → 200 GithubPreview  (400 invalid repository or host, 404 repository not
+                                          found, 502 GitHub error or rate limit). Reads releases, stores nothing
+GET    /api/admin/apps                  → [AdminApp]   (every app that has at least one version, by name)
+GET    /api/admin/apps/{id}/icon        → the cached icon, as `/api/apps/{id}/icon` but also for unpublished apps;
+                                          404 if none is cached
 GET    /api/admin/versions?status=new   → [Version+app_name]   (status optional)
 POST   /api/admin/versions/{id}/sign    → 202 {"job_id": int}  (download if needed, sign; on success version becomes `signed`)
 POST   /api/admin/versions/{id}/publish → 200 Version  (must be `signed`; previous published version of same app → `superseded`)
@@ -153,6 +165,45 @@ job when it finishes (also when it fails), so every approval still ends in a re-
 device also queues `apple_sync`, which, like every sync, ends in a re-sign.
 Operator still must import the export into Apple Portal and replace `PROV_PATH` BEFORE that job is useful; the UI must say so
 and offer a "Re-sign all apps" button for after the profile is replaced.
+
+### Sources
+
+`SourceIn {"kind": "altstore"|"github" (default "altstore"), "name": str (optional), "url": str,
+"asset_pattern": str (default "*.ipa"), "include_prereleases": bool (default false)}`
+
+- **altstore**: `url` is an AltStore-format `source.json`; `name` defaults to the URL. `asset_pattern` and
+  `include_prereleases` are ignored. A version's `localizedDescription` becomes `notes` and its `date` (ISO-8601)
+  `released_at`.
+- **github**: for apps published as GitHub release assets without an AltStore source. `url` may be `owner/repo`,
+  `github.com/owner/repo` or `https://github.com/owner/repo` (a trailing `.git` or path is dropped); it is stored as
+  `https://github.com/{owner}/{repo}` and `name` defaults to `owner/repo`. `api.github.com` must be in
+  `SOURCE_ALLOWED_HOSTS` (else 400), and so must `github.com` and the host release downloads redirect to
+  (`objects.githubusercontent.com`, and `release-assets.githubusercontent.com` on newer repositories), or signing fails
+  at download time.
+
+GitHub sync (`POST /sources/{id}/sync`): `GET https://api.github.com/repos/{owner}/{repo}/releases?per_page=50` with
+`If-None-Match` (304 → `not_modified`). Drafts are skipped, and pre-releases unless `include_prereleases`. In each
+release, the first asset whose name matches `asset_pattern` (case-insensitive glob) becomes a version: `version` = the
+tag without a leading `v`, `build_version` empty, `download_url` = the asset's `browser_download_url`, `size` = the
+asset size, `notes` = the release body (max 10000 characters), `released_at` = `published_at`. A version is new when no
+version of the source's app has that `download_url`. All versions of a GitHub source belong to one app: on the first
+sync a placeholder app with bundle id `github:{owner}/{repo}` and the repository name is created, and its id is the
+source's `app_id`. When a version is downloaded for signing, its Info.plist is read: `version` and `build_version` are
+set from it (unless that would duplicate another version), and a placeholder app gets the real bundle id and display
+name; if an app with that bundle id already exists, the placeholder's versions move to it, it becomes the source's
+`app_id` and the placeholder is deleted. Repository descriptions and icons are not fetched.
+
+`Authorization` is sent only to `api.github.com`; `open_stream` drops it on a redirect to another host.
+
+```
+GithubPreview {"repo": "owner/repo", "releases": int, "matching": int,
+               "items": [{"tag": str, "version": str, "asset": str, "size": int|null, "published_at": str|null,
+                          "prerelease": bool}]}   (newest 5 matching releases, in GitHub's order)
+```
+
+Version ordering: wherever the API returns versions of one app "newest first", they are sorted by version number,
+highest first, comparing dot- or dash-separated parts numerically when both are numbers (so `2.10.0` > `2.9.3`) and as
+text otherwise, then by `build_version` the same way, then by id.
 
 ### Linking existing devices
 
@@ -234,7 +285,14 @@ App     {"id","bundle_id","name","developer","icon_url","description","published
         icon_url = "/api/apps/{id}/icon" when an icon is cached, else null (never the source's URL)
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
-Source  {"id","name","url","last_synced_at","last_status","etag"}
+Version also has "notes" (str|null: release notes from the source) and "released_at" (str|null)
+Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_pattern","include_prereleases","app_id"}
+        kind ∈ altstore | github; asset_pattern null and include_prereleases false for altstore; app_id null unless github
+AdminApp {"id","bundle_id","name","developer","icon_url","description","source_ids": [int|null], "versions": [Version]}
+        icon_url = "/api/admin/apps/{id}/icon" when cached, else null; versions newest first (see Version ordering);
+        source_ids = the distinct source_id values of its versions (null = uploaded)
+UserSummary {"id","email","name","is_admin","created_at","last_login_at",
+             "devices": {"pending": int, "approved": int, "rejected": int, "disabled": int}}
 Job     {"id","kind","status","target_version_id","created_at","started_at","finished_at","log","error"}
         kind ∈ sign | resign_all | apple_sync | apple_certificate ; status ∈ queued | running | succeeded | failed
 ```
