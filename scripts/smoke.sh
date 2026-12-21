@@ -108,6 +108,10 @@ curl -s -b "$JAR" "$BASE_URL/api/admin/users" | python3 -c 'import json,sys;u=js
   && pass "admin users list" || fail "admin users list"
 curl -s -b "$JAR" "$BASE_URL/api/admin/apps" | python3 -c 'import json,sys;a=json.load(sys.stdin);assert isinstance(a,list) and all("versions" in x for x in a)' 2>/dev/null \
   && pass "admin apps list" || fail "admin apps list"
+curl -s -b "$JAR" "$BASE_URL/api/admin/reports?status=open" | python3 -c 'import json,sys;assert isinstance(json.load(sys.stdin),list)' 2>/dev/null \
+  && pass "admin reports list" || fail "admin reports list"
+C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"category":"weather"}' "$BASE_URL/api/admin/apps/999999")"
+[ "$C" = 404 ] && pass "PATCH category of unknown app -> 404" || fail "PATCH category of unknown app -> 404 (got $C)"
 C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"replaces_app":null}' "$BASE_URL/api/admin/apps/999999")"
 [ "$C" = 404 ] && pass "PATCH unknown app -> 404" || fail "PATCH unknown app -> 404 (got $C)"
 C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"github","url":"not a repo"}' "$BASE_URL/api/admin/sources")"
@@ -155,6 +159,12 @@ if [ -n "${SMOKE_IPA:-}" ]; then
         python3 -c 'import plistlib,sys;d=plistlib.load(open(sys.argv[1],"rb"));assert d["items"][0]["assets"]' "$TMP/manifest.plist" 2>/dev/null \
           && pass "manifest plist valid" || fail "manifest plist valid"
         [ "$(code -I "$MURL")" = 200 ] && pass "HEAD manifest -> 200" || fail "HEAD manifest -> 200"
+        C="$(code -X PUT -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"rating":5,"text":"smoke"}' "$BASE_URL/api/apps/$APP_ID/review")"
+        [ "$C" = 200 ] && pass "review -> 200" || fail "review -> 200 (got $C)"
+        curl -s -b "$JAR" "$BASE_URL/api/apps/$APP_ID" | python3 -c 'import json,sys;assert json.load(sys.stdin)["rating"]["count"]>=1' 2>/dev/null \
+          && pass "app rating counts the review" || fail "app rating counts the review"
+        C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"other","text":"smoke test report"}' "$BASE_URL/api/apps/$APP_ID/reports")"
+        [ "$C" = 201 ] && pass "report -> 201" || fail "report -> 201 (got $C)"
       else fail "install-link"; fi
     fi
   else
