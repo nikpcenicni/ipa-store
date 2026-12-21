@@ -14,7 +14,9 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ### Upgrading
 From 0.2.0: nothing to do. New tables (`reviews`, `issue_reports`) and columns are created on start-up. From 0.1.0
-or a 0.2.0 release candidate, follow the 0.2.0 *Upgrading* steps below first.
+or a 0.2.0 release candidate, follow the 0.2.0 *Upgrading* steps in
+[CHANGELOG.md](https://github.com/nikpcenicni/ipa-store/blob/v0.3.0/CHANGELOG.md) first (**Re-sign all apps** is now under
+**Sources**).
 
 ### Added
 - Ratings and reviews: users rate apps 1–5 stars with an optional review on the app's page; the Apps list shows the average. Admins can remove reviews (audited). `GET /api/apps/{id}/reviews`, `PUT`/`DELETE /api/apps/{id}/review`, `DELETE /api/admin/reviews/{id}`.
