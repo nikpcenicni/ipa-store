@@ -106,6 +106,9 @@ class AppVersion(Base):
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     released_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # os.stat of the provisioning profile this version was last signed with (never its contents), for "profile changed"
+    signed_profile_mtime_ns: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    signed_profile_size: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     app: Mapped[App] = relationship(back_populates="versions")
     __table_args__ = (UniqueConstraint("app_id", "version", "build_version", name="uq_app_version"),)
 
@@ -158,6 +161,19 @@ class AppleState(Base):
     profile_device_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     last_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class SigningState(Base):
+    """Single row (id=1): operator-entered expiry dates and which expiry notifications were sent."""
+    __tablename__ = "signing_state"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    cert_manual_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    profile_manual_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # the date the last notification was about, and the lowest threshold sent for it (days; 0 = expired)
+    cert_notified_for: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    cert_notified_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    profile_notified_for: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    profile_notified_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
 class Review(Base):

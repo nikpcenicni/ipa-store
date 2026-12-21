@@ -220,6 +220,20 @@ def _pick_certificate(api: Api, st: m.AppleState, log) -> str:
     raise AscError(f"several distribution certificates; set ASC_CERTIFICATE_ID to the one matching your .p12: {listed}")
 
 
+def _record_certificate(api: Api, st: m.AppleState, cert_id: str, log):
+    """Store the expiry date and serial of the certificate going into the profile (for the expiry warning)."""
+    try:
+        a = (api.call("GET", f"/v1/certificates/{cert_id}") or {}).get("data", {}).get("attributes") or {}
+    except AscError as e:
+        log(f"could not read certificate {cert_id} (expiry date not updated): {e}")
+        return
+    expires = _ts(a.get("expirationDate"))
+    if expires:
+        st.cert_expires_at = expires
+    if a.get("serialNumber"):
+        st.cert_serial = a["serialNumber"]
+
+
 def _bundle_id(api: Api) -> str:
     want = settings.asc_bundle_id
     for b in api.all("/v1/bundleIds", {"filter[identifier]": want}):
@@ -272,6 +286,7 @@ def sync(db, log) -> int:
             raise AscError("no approved devices: an Ad Hoc profile needs at least one device")
 
         cert_id = _pick_certificate(api, st, log)
+        _record_certificate(api, st, cert_id, log)
         bundle = _bundle_id(api)
         name = f"{settings.asc_profile_name} {datetime.now(timezone.utc):%Y%m%d-%H%M%S}"
         prof = api.call("POST", "/v1/profiles", json={"data": {

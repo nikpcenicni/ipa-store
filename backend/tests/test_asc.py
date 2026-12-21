@@ -77,6 +77,11 @@ class FakeASC:
             return self.page([{"id": i, "attributes": {"identifier": v}} for i, v in self.bundles.items() if want in v])
         if path == "/v1/certificates" and method == "GET":
             return self.page([{"id": i, "attributes": a} for i, a in self.certs.items()])
+        if path.startswith("/v1/certificates/") and method == "GET":
+            i = path.rsplit("/", 1)[1]
+            if i not in self.certs:
+                return httpx.Response(404, json={"errors": [{"title": "Not found"}]})
+            return httpx.Response(200, json={"data": {"id": i, "type": "certificates", "attributes": self.certs[i]}})
         if path == "/v1/certificates" and method == "POST":
             a = body["data"]["attributes"]
             assert a["certificateType"] == "DISTRIBUTION"

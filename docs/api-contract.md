@@ -54,6 +54,7 @@ backend paths exactly.
 | `SESSION_MAX_AGE` | `43200` | seconds a login lasts (minimum 300). Absolute: activity does not extend it, so admin rights and IdP removals apply within this time |
 | `METRICS_TOKEN` | `` | if set, `/metrics` requires `Authorization: Bearer <token>` |
 | `RATE_LIMIT_PER_MINUTE` | `30` | requests per client IP per rolling minute to `/auth/*`, `/register/profile` and `/register/udid` together (see *Rate limiting*). `0` disables |
+| `EXPIRY_WARN_DAYS` | `30` | the certificate and profile expiry warning starts this many days before the date (1-365; see *Signing health*) |
 | `ASC_ENABLED` | `0` | `1` enables App Store Connect API automation (see below). Off = fully manual portal process |
 | `ASC_KEY_ID` | | App Store Connect API key ID |
 | `ASC_ISSUER_ID` | | issuer ID of a **team** key; leave empty for an **individual** key |
@@ -206,6 +207,9 @@ POST /api/admin/devices/{id}/assign  {"email": str|null} → 200 Device+user_ema
 PATCH /api/admin/devices/{id}       {"name": str} → 200 Device+user_email+claim_email   (same rules as PATCH /api/devices/{id})
 POST /api/admin/devices/assign-bulk   (multipart file=.csv/.txt) → 200 BulkAssignResult
 POST /api/admin/resign-all              → 202 {"job_id": int}
+GET  /api/admin/signing/status          → SigningStatus   (see Signing health)
+PUT  /api/admin/signing/expiry {"certificate_expires_at"?: str|null, "profile_expires_at"?: str|null}
+                                        → 200 SigningStatus
 GET  /api/admin/jobs?limit=20           → [Job]
 GET  /api/admin/jobs/{id}               → Job
 
@@ -430,6 +434,8 @@ POST /api/admin/apple/certificate   → 202 {"job_id": int}   409 if P12_PASSWOR
    generated one nor `P12_PATH` exists), the job fails and says to generate a certificate (Admin → Devices) instead of
    suggesting `ASC_CERTIFICATE_ID`: the team's other certificates' private keys are not in the store. Devices are still
    registered (step 2). Several certificates and a `.p12` present → fails and lists them for `ASC_CERTIFICATE_ID`.
+   The selected certificate's `expirationDate` and `serialNumber` are read (`GET /v1/certificates/{id}`) and stored for
+   the expiry warning; a failure there is logged and does not stop the sync.
 4. Create a new `IOS_APP_ADHOC` profile (`POST /v1/profiles`) for bundle id `ASC_BUNDLE_ID`, the selected certificate
    and every device approved here; write `profileContent` atomically to `{ASC_SIGNING_DIR}/adhoc.mobileprovision` (0600).
 5. Delete the previous store-managed profile (`DELETE /v1/profiles/{id}`). Profiles the store did not create are never touched.
@@ -450,6 +456,43 @@ AppleStatus {"enabled": bool, "auto_sync": bool, "configured": bool, "issues": [
              "profile": {"id": str|null, "name": str|null, "expires_at": str|null, "device_count": int|null, "managed": bool},
              "last_sync_at": str|null, "last_error": str|null}
 ```
+
+## Signing health
+
+Expiry dates of the distribution certificate and the Ad Hoc profile, and whether the profile changed since the
+published apps were signed. Python never reads the certificate or profile files for this: dates come from the App Store
+Connect API or from the operator, and change detection uses `os.stat` only.
+
+```
+SigningStatus {"warn_days": int,                      # EXPIRY_WARN_DAYS
+               "certificate": SigningExpiry, "profile": SigningExpiry,
+               "profile_present": bool,               # the profile the signer uses exists
+               "profile_changed": bool,
+               "last_resign_at": str|null}            # finished_at of the newest succeeded resign_all job
+SigningExpiry {"expires_at": str|null, "source": "apple"|"manual"|null,
+               "apple_expires_at": str|null, "manual_expires_at": str|null,
+               "days_left": int|null, "warning": bool, "expired": bool}
+```
+
+- `apple_expires_at` (only with `ASC_ENABLED=1`): the certificate's `expirationDate` as App Store Connect returned it
+  when the store generated the certificate or when `apple_sync` used it for the profile (`GET /v1/certificates/{id}`),
+  and the profile's `expirationDate` from `POST /v1/profiles`, but only while the store-managed profile file exists
+  (the signer uses it then). Otherwise null.
+- `manual_expires_at`: the date the operator entered with `PUT /api/admin/signing/expiry`. Each key sent is changed:
+  an ISO-8601 date (`2027-03-01`, taken as 00:00 UTC) or date-time (with an offset, else UTC), or `null` to clear it.
+  Keys not sent are kept. Anything else → 400. Recorded in the audit log (`signing.expiry`).
+- `expires_at` = `apple_expires_at` when known, else `manual_expires_at`; `source` says which (`null` when neither).
+- `days_left` = whole days until `expires_at`, rounded down (negative once past); `expired` = `expires_at` is past;
+  `warning` = `days_left <= warn_days` (also true when expired). All null/false without a date.
+- `profile_changed`: every sign records the profile file's `st_mtime_ns` and `st_size` (taken just before zsign runs)
+  on the version. True when at least one **published** version was signed with a profile whose recorded stat differs
+  from the current file's. False when no version is published, when the profile file is missing, and for versions
+  signed before this was recorded (upgrades from 0.3.0 and earlier: the check starts with the next sign or re-sign).
+  A successful **Re-sign all apps** clears it.
+- Notifications (see *Notifications*): a background check runs at start-up and then once a day. For each date it
+  sends one message per threshold reached: `EXPIRY_WARN_DAYS`, 7 and 1 days left (only those ≤ `EXPIRY_WARN_DAYS`),
+  and expired. What was sent is stored per date, so restarts do not repeat a message and a new date (renewal, or
+  a changed manual date) starts again. Nothing is recorded while no notification channel is configured.
 
 ## Shapes
 
@@ -530,5 +573,5 @@ the image at build time (`APP_VERSION` build argument): `X.Y.Z` for releases, `X
 
 Events: device registered (pending), device approved, sign job failed, resign-all finished, new versions detected,
 issue reported for an app, a new version queued for automatic signing, automatically signed, automatically published
-or not published (a newer version is already live).
+or not published (a newer version is already live), certificate or profile expiring or expired (see *Signing health*).
 Fire-and-forget; failures logged, never raise.

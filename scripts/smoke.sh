@@ -133,6 +133,18 @@ C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"
 C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"altstore","url":"https://example.com/s.json","app_id":1}' "$BASE_URL/api/admin/sources")"
 [ "$C" = 400 ] && pass "app_id on an AltStore source -> 400" || fail "app_id on an AltStore source -> 400 (got $C)"
 
+# --- signing health (expiry dates, profile changed) ---
+curl -s -b "$JAR" "$BASE_URL/api/admin/signing/status" | python3 -c 'import json,sys;s=json.load(sys.stdin);assert isinstance(s["warn_days"],int) and isinstance(s["profile_changed"],bool) and all(k in s[x] for x in ("certificate","profile") for k in ("expires_at","source","days_left","warning","expired"))' 2>/dev/null \
+  && pass "signing status" || fail "signing status"
+C="$(code -X PUT -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"profile_expires_at":"not a date"}' "$BASE_URL/api/admin/signing/expiry")"
+[ "$C" = 400 ] && pass "invalid expiry date -> 400" || fail "invalid expiry date -> 400 (got $C)"
+PREV_PROF="$(curl -s -b "$JAR" "$BASE_URL/api/admin/signing/status" | python3 -c 'import json,sys;print(json.dumps(json.load(sys.stdin)["profile"]["manual_expires_at"]))' 2>/dev/null || echo null)"
+curl -s -X PUT -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"profile_expires_at":"2000-01-02"}' \
+  "$BASE_URL/api/admin/signing/expiry" | python3 -c 'import json,sys;p=json.load(sys.stdin)["profile"];assert p["manual_expires_at"]=="2000-01-02T00:00:00Z" and p["expired"] and p["warning"]' 2>/dev/null \
+  && pass "manual expiry date -> expired warning" || fail "manual expiry date -> expired warning"
+curl -s -o /dev/null -X PUT -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d "{\"profile_expires_at\":$PREV_PROF}" \
+  "$BASE_URL/api/admin/signing/expiry" || true
+
 # --- import an existing device and assign it by email ---
 IMP_UDID="00008030-00AB5A0E0000102E"
 printf 'Device ID\tDevice Name\tDevice Platform\n%s\tSmoke Imported\tios\n' "$IMP_UDID" > "$TMP/import.txt"

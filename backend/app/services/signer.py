@@ -149,6 +149,7 @@ def sign_version(db, version: m.AppVersion, log):
             cmd += ["-e", ents_path]
         cmd += ["-o", tmp, raw]
         log("run: " + redact(" ".join(cmd)))
+        prov_stat = os.stat(prov_path)  # metadata only, for "profile changed" (contents are never read)
         try:
             env = {**os.environ, "ZSIGN_ENTITLEMENTS_DIR": ents_dir} if ents_dir else None
             proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=600, env=env)
@@ -161,6 +162,7 @@ def sign_version(db, version: m.AppVersion, log):
         _check_per_bundle((proc.stdout or "") + (proc.stderr or ""), nested, log)
         os.replace(tmp, out)
         version.signed_at = m.utcnow()
+        version.signed_profile_mtime_ns, version.signed_profile_size = prov_stat.st_mtime_ns, prov_stat.st_size
         version.error = None
         if not keep:
             version.status = "signed"

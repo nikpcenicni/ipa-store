@@ -69,6 +69,8 @@ config:
     rpLogout: true
   # Your 10-character Apple team ID (Membership details). Needed for apps to launch with a wildcard profile.
   signingTeamId: ""
+  # Warn (admin banner and notifications) this many days before the certificate or profile expires.
+  expiryWarnDays: 30
   # Hosts that sources AND IPA downloads may be fetched from (comma list). GitHub release sources also need
   # api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
   sourceAllowedHosts: ""
