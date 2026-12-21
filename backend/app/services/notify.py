@@ -23,7 +23,8 @@ def enabled() -> bool:
 
 
 def _send_gotify(title: str, message: str):
-    httpx.post(f"{settings.gotify_url}/message", params={"token": settings.gotify_token},
+    # token in a header, not the query string, so it stays out of proxy and access logs
+    httpx.post(f"{settings.gotify_url}/message", headers={"X-Gotify-Key": settings.gotify_token},
                json={"title": title, "message": message, "priority": 5}, timeout=10)
 
 

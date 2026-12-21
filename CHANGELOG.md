@@ -35,6 +35,7 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
   accounts (assignment by email and claims) and an unverified one could be set to someone else's address. Operator
   action: check that your IdP sends `email_verified: true` (see the OIDC install guides), or set
   `OIDC_REQUIRE_EMAIL_VERIFIED=0` if users cannot change their own email.
+- The Gotify token is sent in the `X-Gotify-Key` header instead of the URL, so it no longer appears in access logs.
 
 ## [0.1.0] - 2026-12-21
 

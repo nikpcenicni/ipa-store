@@ -725,3 +725,13 @@ def test_unverified_email_does_not_apply_device_claim(client, monkeypatch):
     assert client.get("/api/devices/mine").json() == []
     r = oidc_login(client, monkeypatch, {"sub": "victim", "email": "victim@example.com", "email_verified": True})
     assert [d["udid"] for d in client.get("/api/devices/mine").json()] == ["C" * 40]
+
+
+def test_gotify_token_sent_in_header(env, monkeypatch):
+    seen = {}
+    monkeypatch.setenv("GOTIFY_URL", "https://gotify.example.com")
+    monkeypatch.setenv("GOTIFY_TOKEN", "app-token")
+    monkeypatch.setattr(notify.httpx, "post", lambda url, **kw: seen.update(url=url, **kw))
+    notify._send_gotify("t", "m")
+    assert seen["url"] == "https://gotify.example.com/message" and "params" not in seen
+    assert seen["headers"] == {"X-Gotify-Key": "app-token"}
