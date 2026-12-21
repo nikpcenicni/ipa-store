@@ -86,7 +86,22 @@ Each item is implemented but has only been exercised with fakes. Closing this mi
 - [ ] Bulk assignment from a `udid,email` file
 - [ ] Let users see devices assigned to them before their first login (email notification)
 
-### Milestone 3: enhancements (later)
+### Milestone 3: Native iOS/iPadOS store app
+A companion app the store signs and publishes like any other app. After a user registers a device and installs it once from Safari, the app works as the store on the device, with no need for Safari.
+
+- [ ] SwiftUI app for iPhone and iPad, built from this repo and published as a built-in source/app the store signs for every approved device (same Ad Hoc profile and re-sign flow)
+- [ ] Sign-in with OIDC through `ASWebAuthenticationSession`; the session is stored in the Keychain, and new API token auth is needed because session cookies don't fit a native app
+- [ ] Browse, search and filter apps by category; app pages with What's new, ratings and reviews
+- [ ] Install and update through `itms-services://` install links opened from the app, with the same tokens and manifest as the web store
+- [ ] Update badges by comparing installed versions (where iOS allows it) with published versions; otherwise show the "re-signed since you installed" notice from the web store
+- [ ] Write reviews and report problems; see your reports and the admin's reply
+- [ ] Device status (pending/approved) and a link to registration for new devices
+- [ ] Optional push notifications for new versions and replies to reports (needs APNs, which a wildcard Ad Hoc App ID can't grant, so it needs an explicit App ID and profile)
+- [ ] Admin views (approve devices, sign and publish) as a later phase
+
+Constraints: Ad Hoc only (hard rule 1). The app is re-signed like every other app when devices are approved. Installs still go through iOS's OTA installer, because an app can't install other apps directly. The API contract (`docs/api-contract.md`) needs a token-based auth section first.
+
+### Milestone 4: enhancements (later)
 - User notifications: email or Gotify when *my* device is approved or an app I installed has an update
 - Per-app visibility (groups from the OIDC claim)
 - Release notes for users on the Apps page (admins already see them; stored since the admin redesign)

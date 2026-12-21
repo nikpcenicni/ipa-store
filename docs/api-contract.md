@@ -13,7 +13,7 @@ iPhone / browser ──HTTPS──> Caddy (docker/Caddyfile, :443)
 ```
 
 SPA routes (client side, react-router): `/`, `/apps`, `/install/:appId`, `/register`,
-`/admin/users`, `/admin/devices`, `/admin/sources`, `/admin/sources/:sourceKey`,
+`/admin/users`, `/admin/devices`, `/admin/reports`, `/admin/sources`, `/admin/sources/:sourceKey`,
 `/admin/sources/:sourceKey/apps/:appId`, `/admin/sources/:sourceKey/apps/:appId/history`, `/admin/jobs`
 (`:sourceKey` is a source id, `all`, or `uploads` for versions without a source). Note `/register` (SPA page) vs
 `/register/profile` and `/register/udid` (backend) — Caddy matches the two
@@ -122,6 +122,20 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
   manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.sig`, sig = urlsafe-base64 HMAC-SHA256 over `app_id.version_id.exp` with the key
   HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
 
+### Reviews and issue reports
+Any logged-in user, for apps with a published version (else 404). Text is plain text, trimmed; it is shown as text,
+never as HTML.
+- `GET /api/apps/{id}/reviews` → `{"summary": RatingSummary, "mine": Review|null, "reviews": [Review]}` (newest first,
+  at most 200).
+- `PUT /api/apps/{id}/review {"rating": 1-5, "text": str (optional, at most 2000 characters)}` → 200 `Review`.
+  One review per user and app; a second PUT replaces it. It records the published version at that moment.
+  400 for a rating outside 1-5 or text too long.
+- `DELETE /api/apps/{id}/review` → 204 (removes your own review; 404 if none).
+- `POST /api/apps/{id}/reports {"kind": ReportKind, "text": str (10-2000 characters)}` → 201 `Report`. Records the
+  published version. A user may have at most 10 open reports (409 beyond that). Admins are notified (see
+  Notifications).
+- `GET /api/reports/mine` → `[Report]` (newest first).
+
 ## Install (no session — iOS installd does not send cookies, so access is via signed token)
 
 - `GET /manifest/{app_id}.plist?t=<token>` → `200 application/xml` manifest plist (items[0].assets software-package url = `{BASE_URL}/ipas/{version_id}.ipa?t=<token>`, metadata bundle-identifier, bundle-version, kind=software, title). Invalid/expired token → 403. Unknown app → 404.
@@ -158,11 +172,18 @@ POST   /api/admin/sources/github/preview {url, asset_pattern?, include_prereleas
 GET    /api/admin/apps                  → [AdminApp]   (every app that has at least one version, by name)
 GET    /api/admin/apps/{id}/icon        → the cached icon, as `/api/apps/{id}/icon` but also for unpublished apps;
                                           404 if none is cached
-PATCH  /api/admin/apps/{id}  {"replaces_app": str|null}
-                                        → 200 AdminApp (404 unknown app). `replaces_app` names the App Store app this
-                                          build shares its bundle ID with (e.g. "YouTube"); blank or null clears it.
-                                          Trimmed, at most 100 characters (else 400). The install page then tells
-                                          users to delete that app first.
+PATCH  /api/admin/apps/{id}  {"replaces_app"?: str|null, "category"?: Category|null}
+                                        → 200 AdminApp (404 unknown app). Only the keys sent are changed.
+                                          `replaces_app` names the App Store app this build shares its bundle ID with
+                                          (e.g. "YouTube"); blank or null clears it. Trimmed, at most 100 characters
+                                          (else 400). The install page then tells users to delete that app first.
+                                          `category` sets the app's category, overriding the source's; null goes back
+                                          to the source's category. Not a Category → 400.
+GET    /api/admin/reports?status=open   → [Report]  with "user_email" (status optional: open | resolved; newest first)
+POST   /api/admin/reports/{id}/resolve {"note": str|null (at most 1000)} → 200 Report (status resolved; note shown to
+                                          the reporter)
+POST   /api/admin/reports/{id}/reopen   → 200 Report
+DELETE /api/admin/reviews/{id}          → 204 (moderation; recorded in the audit log)
 GET    /api/admin/versions?status=new   → [Version+app_name]   (status optional)
 POST   /api/admin/versions/{id}/sign    → 202 {"job_id": int}  (download if needed, sign; on success version becomes `signed`)
 POST   /api/admin/versions/{id}/publish → 200 Version  (must be `signed`; previous published version of same app → `superseded`)
@@ -183,7 +204,8 @@ and offer a "Re-sign all apps" button for after the profile is replaced.
 
 - **altstore**: `url` is an AltStore-format `source.json`; `name` defaults to the URL. `asset_pattern` and
   `include_prereleases` are ignored. A version's `localizedDescription` becomes `notes` and its `date` (ISO-8601)
-  `released_at`.
+  `released_at`. An app's `category` (AltStore 2 sources) is stored as the source category when it is a Category;
+  anything else is ignored.
 - **github**: for apps published as GitHub release assets without an AltStore source. `url` may be `owner/repo`,
   `github.com/owner/repo` or `https://github.com/owner/repo` (a trailing `.git` or path is dropped); it is stored as
   `https://github.com/{owner}/{repo}` and `name` defaults to `owner/repo`. `api.github.com` must be in
@@ -298,7 +320,18 @@ Quota   {"counted": int, "limit": int, "warn_at": int, "warning": bool, "blocked
 Device  {"id","udid","name","model","os_version","serial","status","user_id","created_at","approved_at"}
         admin list adds "user_email" (null = unowned) and "claim_email" (pending assignment, else null)
 App     {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
-         "published_version": Version|null}
+         "category": Category|null, "published_version": Version|null}
+        category = the admin's category, else the source's, else null
+        App also has "rating": RatingSummary
+RatingSummary {"average": float|null (one decimal), "count": int, "histogram": {"1": int, ..., "5": int}}
+Review  {"id","app_id","rating","text": str|null,"version": str|null,"author": str,"created_at","updated_at","mine": bool}
+        author = the user's name, else the part of their email before "@" (never the full email)
+Report  {"id","app_id","app_name","version": str|null,"kind","text","status","admin_note": str|null,
+         "created_at","resolved_at": str|null}   (admin list adds "user_email")
+ReportKind ∈ wont-install | crashes | feature-broken | outdated | other
+Category ∈ developer | entertainment | games | lifestyle | other | photo-video | social | utilities
+        (AltStore's set; the UI labels them Developer, Entertainment, Games, Lifestyle, Other, Photo & Video,
+        Social, Utilities)
         icon_url = "/api/apps/{id}/icon" when an icon is cached, else null (never the source's URL)
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
@@ -306,7 +339,9 @@ Version also has "notes" (str|null: release notes from the source) and "released
 Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_pattern","include_prereleases","app_id"}
         kind ∈ altstore | github; asset_pattern null and include_prereleases false for altstore; app_id null unless github
 AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
+          "category": Category|null, "source_category": Category|null, "category_override": bool,
           "source_ids": [int|null], "versions": [Version]}
+        category as in App; category_override = the admin set it
         icon_url = "/api/admin/apps/{id}/icon" when cached, else null; versions newest first (see Version ordering);
         source_ids = the distinct source_id values of its versions (null = uploaded)
 UserSummary {"id","email","name","is_admin","created_at","last_login_at",
@@ -346,5 +381,6 @@ the image at build time (`APP_VERSION` build argument): `X.Y.Z` for releases, `X
 
 ## Notifications
 
-Events: device registered (pending), device approved, sign job failed, resign-all finished, new versions detected.
+Events: device registered (pending), device approved, sign job failed, resign-all finished, new versions detected,
+issue reported for an app.
 Fire-and-forget; failures logged, never raise.
