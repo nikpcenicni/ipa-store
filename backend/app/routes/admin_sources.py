@@ -25,6 +25,10 @@ def list_sources(db: Session = Depends(get_db)):
 def add_source(body: schemas.SourceIn, admin: m.User = Depends(require_admin), db: Session = Depends(get_db)):
     if body.auto_publish and not body.auto_sign:
         raise HTTPException(400, "auto_publish needs auto_sign")
+    if body.app_id is not None and body.kind != "github":
+        raise HTTPException(400, "app_id is only valid for GitHub sources")
+    if body.app_id is not None:
+        _check_linkable(db, body.app_id)  # before the host checks, so a wrong app is reported first
     try:
         if body.kind == "github":
             owner, repo = github.parse_repo(body.url)
@@ -41,10 +45,12 @@ def add_source(body: schemas.SourceIn, admin: m.User = Depends(require_admin), d
     if body.kind == "github":
         s.asset_pattern = body.asset_pattern.strip()[:255] or "*.ipa"
         s.include_prereleases = body.include_prereleases
+        s.app_id = body.app_id  # set: the placeholder step is skipped (github._app_for)
     s.auto_sign, s.auto_publish = body.auto_sign, body.auto_publish
     db.add(s)
     db.commit()
-    audit.record(db, admin, "source.add", str(s.id), audit.safe_url(s.url))
+    audit.record(db, admin, "source.add", str(s.id),
+                 audit.safe_url(s.url) + (f" linked to app {s.app_id}" if body.app_id else ""))
     return schemas.source_out(s)
 
 
@@ -67,6 +73,24 @@ def update_source(source_id: int, body: schemas.SourcePatch, admin: m.User = Dep
     db.commit()
     audit.record(db, admin, "source.update", str(s.id), f"auto_sign={sign} auto_publish={pub}")
     return schemas.source_out(s)
+
+
+def _check_linkable(db: Session, app_id: int):
+    """One app, one updating source: refuse placeholders and apps already fed by a source."""
+    app = db.get(m.App, app_id)
+    if app is None:
+        raise HTTPException(404, "app not found")
+    if github.is_placeholder(app):
+        raise HTTPException(400, "this app is a GitHub placeholder; it already belongs to a GitHub source")
+    other = db.scalar(select(m.Source).where(m.Source.kind == "github", m.Source.app_id == app_id))
+    if other is not None:
+        raise HTTPException(409, f"the GitHub source {other.name} already feeds this app")
+    alt = db.scalar(select(m.Source).join(m.AppVersion, m.AppVersion.source_id == m.Source.id)
+                    .where(m.AppVersion.app_id == app_id,
+                           (m.Source.kind.is_(None)) | (m.Source.kind == "altstore")).limit(1))
+    if alt is not None:
+        raise HTTPException(409, f"the AltStore source {alt.name} already updates this app; "
+                                 "an app can only have one updating source")
 
 
 @router.delete("/sources/{source_id}", status_code=204)

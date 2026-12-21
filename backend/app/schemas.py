@@ -20,6 +20,7 @@ class SourceIn(BaseModel):
     include_prereleases: bool = False
     auto_sign: bool = False
     auto_publish: bool = False
+    app_id: int | None = None  # github only: link the repository to this existing app
 
 
 class SourcePatch(BaseModel):

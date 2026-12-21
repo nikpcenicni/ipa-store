@@ -219,11 +219,34 @@ def sync(db, source: m.Source) -> dict:
         raise
 
 
+class NotThisApp(ValueError):
+    """The release asset cannot become a version of the source's (linked or identified) app."""
+
+
+def _check_identified(db, app: m.App, version: m.AppVersion, info: dict):
+    """For an app that is not a placeholder (linked, or identified earlier): the IPA must be that app, and must not
+    repeat a version that came from elsewhere (a manual upload or another source). Changes nothing."""
+    if info["bundle_id"] != app.bundle_id:
+        raise NotThisApp(f"release asset is {info['bundle_id']}, linked app is {app.bundle_id}")
+    same = (m.AppVersion.version == info["version"]) & (m.AppVersion.build_version == info["build_version"])
+    if version.sha256:
+        same = same | (m.AppVersion.sha256 == version.sha256)
+    other = db.scalar(select(m.AppVersion).where(
+        m.AppVersion.app_id == app.id, m.AppVersion.id != version.id, same,
+        m.AppVersion.source_id.is_(None) | (m.AppVersion.source_id != version.source_id)).limit(1))
+    if other is not None:
+        build = f" ({other.build_version})" if other.build_version else ""
+        raise NotThisApp(f"same IPA as version {other.version}{build}, not signed again")
+
+
 def adopt_ipa_info(db, version: m.AppVersion, info: dict, log):
     """After a GitHub version is downloaded: take version numbers from Info.plist and give a placeholder app its
-    real bundle id (merging into an existing app with that id)."""
+    real bundle id (merging into an existing app with that id). For a linked or already identified app, refuse an
+    IPA with another bundle id or one that duplicates a version from elsewhere (NotThisApp); nothing is changed."""
     app = db.get(m.App, version.app_id)
-    if is_placeholder(app):
+    if not is_placeholder(app):
+        _check_identified(db, app, version, info)
+    else:
         existing = db.scalar(select(m.App).where(m.App.bundle_id == info["bundle_id"]))
         if existing is None:
             app.bundle_id, app.name = info["bundle_id"], info["name"] or app.name

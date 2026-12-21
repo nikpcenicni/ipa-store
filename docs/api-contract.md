@@ -218,7 +218,11 @@ GET  /api/admin/users                   → [UserSummary]   (every user, ordered
 
 GET    /api/admin/sources               → [Source]
 POST   /api/admin/sources  SourceIn     → 201 Source   (400 if a host is not in SOURCE_ALLOWED_HOSTS or the
-                                          GitHub repository is not valid; 409 if the source exists)
+                                          GitHub repository is not valid; 409 if the source exists). With
+                                          `app_id` (link a GitHub repository to an existing app, see below): 400 if
+                                          kind is not "github" or the app is a GitHub placeholder, 404 if the app
+                                          does not exist, 409 if another GitHub source already feeds it or an
+                                          AltStore source has versions of it
 PATCH  /api/admin/sources/{id}  {"name"?: str, "auto_sign"?: bool, "auto_publish"?: bool}
                                         → 200 Source (404 unknown source). Only the keys sent are changed; a blank
                                           name is ignored. 400 if the result would have auto_publish without
@@ -289,7 +293,8 @@ AuditEntry {"id": int, "created_at": str, "actor_user_id": int|null, "actor_emai
 
 `SourceIn {"kind": "altstore"|"github" (default "altstore"), "name": str (optional), "url": str,
 "asset_pattern": str (default "*.ipa"), "include_prereleases": bool (default false),
-"auto_sign": bool (default false), "auto_publish": bool (default false)}` (`auto_publish` without `auto_sign` → 400)
+"auto_sign": bool (default false), "auto_publish": bool (default false), "app_id": int|null (default null, github
+only)}` (`auto_publish` without `auto_sign` → 400)
 
 - **altstore**: `url` is an AltStore-format `source.json`; `name` defaults to the URL. `asset_pattern` and
   `include_prereleases` are ignored. A version's `localizedDescription` becomes `notes` and its `date` (ISO-8601)
@@ -316,6 +321,26 @@ name; if an app with that bundle id already exists, the placeholder's versions m
 IPA (see *Icons from IPAs*).
 
 `Authorization` is sent only to `api.github.com`; `open_stream` drops it on a redirect to another host.
+
+**Linking a repository to an existing app** (`SourceIn.app_id`): gives an app uploaded by hand (or left behind by a
+deleted source) updates from a GitHub repository. The source is created with that `app_id` and no placeholder app is
+made; the repository's releases become versions of that app on sync, under the same host requirements as any GitHub
+source. One app has at most one updating source: linking is refused (409) when another GitHub source already has
+that `app_id`, or when versions of the app come from an AltStore source. A placeholder app (`github:…`) cannot be
+linked (400). Rules once linked (they apply to every GitHub source whose app is no longer a placeholder, i.e. linked
+or already identified):
+- When a version is downloaded for signing (and on every sign attempt until it has been signed once), its Info.plist
+  `CFBundleIdentifier` must equal the app's bundle id. Otherwise nothing is moved, renamed or merged: the version is
+  marked `failed` with the error `release asset is <x>, linked app is <y>`, the sign job fails (and notifies), and the
+  app and its other versions are untouched.
+- Duplicates of a version from elsewhere (a manual upload, or another source): sync only knows tags and download URLs,
+  so it adds the release as a version; when it is downloaded and either its sha256 or its Info.plist `version` and
+  `build_version` equal another version of the app that did not come from this source, it is marked `failed` with
+  `same IPA as version <v> (<build>), not signed again` and kept, so the next sync does not add it again. The existing
+  version is not changed. Two releases of the same source keep the behaviour above (tag numbers are kept).
+- Deleting the source (unlinking) keeps the app and every version; versions fed by it get `source_id` null and are
+  listed with the uploads. Linking the same repository again later does not re-add releases whose `download_url` an
+  existing version of the app already has.
 
 ```
 GithubPreview {"repo": "owner/repo", "releases": int, "matching": int,
@@ -456,6 +481,7 @@ Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_p
         kind ∈ altstore | github; asset_pattern null and include_prereleases false for altstore; app_id null unless github
         last_auto_sync_at = the last sync by the scheduler; next_auto_sync_at = when the scheduler's next round is due
         (the same for every source; null when SOURCE_SYNC_HOURS=0 or before the scheduler started)
+        (a GitHub source's app_id is its placeholder app, or the app it was linked to with SourceIn.app_id)
 AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
           "category": Category|null, "source_category": Category|null, "category_override": bool,
           "source_ids": [int|null], "versions": [Version]}

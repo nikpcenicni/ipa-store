@@ -31,6 +31,17 @@ def ensure_raw(db, version: m.AppVersion, log) -> str:
         path = raw_path(version.sha256)
     else:
         path = _download(db, version, log)
+    # GitHub versions are checked against their app until they have been signed once (also on a retry, when the
+    # IPA is already on disk), so a mismatched release asset can never be signed as that app.
+    src = db.get(m.Source, version.source_id) if version.source_id else None
+    if src is not None and src.kind == "github" and version.signed_at is None:
+        from . import github, ipa_info
+        try:
+            github.adopt_ipa_info(db, version, ipa_info.read_info(path), log)
+        except ipa_info.BadIpa as e:
+            raise SignError(f"downloaded file is not a valid IPA: {e}") from e
+        except github.NotThisApp as e:
+            raise SignError(str(e)) from e
     from . import icons
     # apps without an iconURL (uploads, GitHub, source entries without one); a no-op once an icon is cached
     if icons.from_ipa(db, version.app_id, path):
@@ -49,13 +60,6 @@ def _download(db, version: m.AppVersion, log) -> str:
     version.sha256, version.size = sha, size
     db.commit()
     log(f"downloaded {size} bytes sha256={sha}")
-    src = db.get(m.Source, version.source_id) if version.source_id else None
-    if src is not None and src.kind == "github":
-        from . import github, ipa_info
-        try:
-            github.adopt_ipa_info(db, version, ipa_info.read_info(path), log)
-        except ipa_info.BadIpa as e:
-            raise SignError(f"downloaded file is not a valid IPA: {e}") from e
     return path
 
 

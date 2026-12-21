@@ -128,6 +128,10 @@ C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{
 [ "$C" = 404 ] && pass "PATCH unknown source -> 404" || fail "PATCH unknown source -> 404 (got $C)"
 curl -s -b "$JAR" "$BASE_URL/api/admin/sources" | python3 -c 'import json,sys;s=json.load(sys.stdin);assert isinstance(s,list) and all("auto_sign" in x and "next_auto_sync_at" in x for x in s)' 2>/dev/null \
   && pass "sources list has automation fields" || fail "sources list has automation fields"
+C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"github","url":"o/r","app_id":999999}' "$BASE_URL/api/admin/sources")"
+[ "$C" = 404 ] && pass "link GitHub repo to unknown app -> 404" || fail "link GitHub repo to unknown app -> 404 (got $C)"
+C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"altstore","url":"https://example.com/s.json","app_id":1}' "$BASE_URL/api/admin/sources")"
+[ "$C" = 400 ] && pass "app_id on an AltStore source -> 400" || fail "app_id on an AltStore source -> 400 (got $C)"
 
 # --- import an existing device and assign it by email ---
 IMP_UDID="00008030-00AB5A0E0000102E"
