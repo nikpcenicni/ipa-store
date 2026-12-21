@@ -56,6 +56,10 @@ no section for the version, if the tagged commit is not on `main` or a `release/
    python3 scripts/version.py check --tag v0.2.0
    git tag -a v0.2.0 -m "v0.2.0" && git push origin v0.2.0
    ```
+   **Without a local clone**: on GitHub open **Releases → Draft a new release → Choose a tag**, type `v0.2.0`, pick
+   **Create new tag on publish**, target `main`, leave the title and notes empty and click **Publish release**. Check
+   that `main` is at the release merge commit first. The workflow replaces the notes with the changelog section and
+   attaches the chart. If verification fails, delete the release and the tag on GitHub, fix `main` and try again.
 6. **Watch the `release` workflow** (verify → ci → images → chart → github-release), then check:
    ```bash
    docker pull ghcr.io/nikpcenicni/ipa-store-backend:0.2.0
