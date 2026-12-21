@@ -91,6 +91,20 @@ def list_apps(db: Session = Depends(get_db)):
     return [schemas.admin_app_out(a, vsort.newest_first(by_app[a.id])) for a in apps]
 
 
+@router.patch("/apps/{app_id}")
+def update_app(app_id: int, body: schemas.AppPatch, db: Session = Depends(get_db)):
+    a = db.get(m.App, app_id)
+    if a is None:
+        raise HTTPException(404, "app not found")
+    if "replaces_app" in body.model_fields_set:
+        val = (body.replaces_app or "").strip()
+        if len(val) > 100:
+            raise HTTPException(400, "replaces_app is at most 100 characters")
+        a.replaces_app = val or None
+    db.commit()
+    return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)))
+
+
 @router.get("/apps/{app_id}/icon")
 def admin_icon(app_id: int, db: Session = Depends(get_db)):
     from fastapi.responses import FileResponse

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AdminApp, api, Source, Version } from '../api';
 import { useAdminCounts } from '../Shell';
@@ -340,9 +340,42 @@ export function AppDetail() {
             <h2 style={{ marginBottom: 8 }}>Information</h2>
             <dl className="info">{info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </section>
+          <ReplacesApp app={app} reload={reload} setMsg={setMsg} />
         </div>
       </article>
     </div>
+  );
+}
+
+/** Apps that keep an App Store bundle ID (tweaked builds) only install once the official app is deleted. */
+function ReplacesApp({ app, reload, setMsg }: { app: AdminApp; reload: () => Promise<void>; setMsg: (m: Msg) => void }) {
+  const [val, setVal] = useState(app.replaces_app ?? '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setVal(app.replaces_app ?? ''); }, [app.id, app.replaces_app]);
+  const changed = val.trim() !== (app.replaces_app ?? '');
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMsg(null);
+    try {
+      await api.updateApp(app.id, { replaces_app: val.trim() || null });
+      setMsg({ kind: 'ok', text: val.trim() ? `Users are told to delete ${val.trim()} before installing.` : 'App Store warning removed.' });
+      await reload();
+    } catch (e2) { setMsg({ kind: 'err', text: errMsg(e2) }); } finally { setBusy(false); }
+  }
+  return (
+    <section>
+      <h2 style={{ marginBottom: 8 }}>App Store conflict</h2>
+      <form className="row wrap" style={{ alignItems: 'flex-end' }} onSubmit={save}>
+        <label className="field grow">Replaces the App Store app
+          <input type="text" value={val} maxLength={100} onChange={(e) => setVal(e.target.value)} placeholder="e.g. YouTube — leave blank if it installs side by side" />
+        </label>
+        <button type="submit" className="btn" disabled={!changed || busy}>{busy ? 'Saving…' : 'Save'}</button>
+      </form>
+      <p className="xs muted" style={{ margin: '6px 0 0' }}>
+        Set this when the build keeps the official app’s bundle ID (<code>{app.bundle_id}</code>). iOS treats it as an update to the
+        App Store app and the install hangs, blocking other installs too, until the official app is deleted. The install page then says so.
+      </p>
+    </section>
   );
 }
 

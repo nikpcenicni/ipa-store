@@ -9,7 +9,8 @@ The phone does not trust the TLS certificate of `BASE_URL`. Use a publicly trust
 
 ### Profile installs, then Safari shows an error, or the device never appears as pending
 - The callback must reach `POST /register/udid` on `BASE_URL`. `BASE_URL` must be the public URL, not `localhost` or an internal name.
-- `400 invalid or expired token`: the profile is older than `REG_TOKEN_TTL` (15 min) or was already used. Download it again.
+- `400 invalid or expired token`: the profile is older than `REG_TOKEN_TTL` (15 min), or was already used by a *different* device. Download it again. Tapping **Install** a second time on the same phone is fine: the store answers the repeat with the first result.
+- Once the device shows as pending, the profile has done its job: remove it in Settings → General → VPN & Device Management.
 - `400` with a parse error: something between the phone and the backend changed the body (e.g. a WAF). The body is a signed (PKCS#7) plist and must pass through untouched.
 
 ### “Register this device” downloads nothing
@@ -61,12 +62,20 @@ Check, in order:
 4. The app's minimum iOS version is not newer than the phone's.
 5. Device logs, for the exact reason: Mac → Console.app → select the phone → filter `installd` while tapping Install.
 
+### The install sits on “Waiting…” or “Installing…” forever
+- **The app keeps an App Store bundle ID** (tweaked apps such as YouTube builds keep `com.google.ios.youtube`) and the official app is installed or offloaded. iOS treats the build as an update to it. Delete the official app (Settings → General → iPhone Storage → the app → **Delete App**, not *Offload App*), then install again. Admins: set **App Store conflict** on the app's page (Admin → Sources → the app) so its install page warns users first.
+- A stuck install blocks every install after it, so other apps then hang too. Touch and hold the stuck icon → **Cancel Download**, restart the phone, then install again.
+
+### Installed the new build but nothing changed
+Installing over a copy that was signed differently (after **Re-sign all apps**, a new profile or new entitlements) can leave the old binary in place, and the app keeps failing the same way. Delete the app, then install again. The install page shows when the build was last signed, and tells a user who installed the same version from that phone before the re-sign to delete it first.
+
 ### Tapping Install does nothing
 Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): reload the page. The site must be https with a valid certificate.
 
 ### App installs but crashes on launch
 - The IPA is still App Store-encrypted (FairPlay). Only decrypted IPAs can be re-signed, and only distribute what you have the rights to ([ip-responsibility.md](../ip-responsibility.md)).
 - The app needs entitlements a wildcard App ID cannot provide (App Groups, iCloud, Push) ([02 §2.3](02-apple-signing.md#23-create-an-app-id)).
+- Extensions (widgets, share, Safari, notifications) don't load: check the sign job's log. Each extension should have an `entitlements for PlugIns/…: application-identifier=TEAM.<its bundle id>` line. `zsign did not apply per-bundle entitlements` means `ZSIGN_BIN` is a stock zsign; use the backend image's (it carries the patch in `backend/zsign/`).
 
 ## App Store Connect automation
 
@@ -76,7 +85,8 @@ Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): r
 | `-> 401` in the job error | Wrong `ASC_KEY_ID` / `ASC_ISSUER_ID` (a team key needs the issuer; an individual key must have it empty), revoked key, or server clock off by minutes |
 | `-> 403` | The key's access level is too low: use an Admin key |
 | `App ID with bundle identifier '*' not found` | Create the wildcard App ID once ([02 §2.3](02-apple-signing.md#23-create-an-app-id)) or set `ASC_BUNDLE_ID` to the identifier you created |
-| `several distribution certificates; set ASC_CERTIFICATE_ID` | Pick the ID matching your `dist.p12` from the error, or generate a new certificate in the panel |
+| `the store has no .p12 yet …` | The team's certificates were made elsewhere (e.g. by Xcode) and their private keys are not in the store. Click **Generate distribution certificate**; don't set `ASC_CERTIFICATE_ID` to one of them |
+| `several distribution certificates; set ASC_CERTIFICATE_ID` | Only shown when a `.p12` is present (`P12_PATH`): pick the ID matching it from the error, or generate a new certificate in the panel |
 | `no valid distribution certificate` | Click **Generate distribution certificate** |
 | Certificate generation `-> 409` about the maximum number of certificates | Revoke an unused distribution certificate in the portal and retry |
 | `maximum number of devices` | Apple's yearly limit is reached; slots free up only at membership renewal |

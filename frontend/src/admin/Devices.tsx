@@ -45,7 +45,9 @@ export default function Devices() {
         const r = await api.approve(d.id);
         setNext(r.job_id);
         setMsg({ kind: 'ok', text: `Approved ${d.name || d.udid}.${r.job_id
-          ? (auto ? ` Apple sync job #${r.job_id} queued: it registers the device, regenerates the profile, then re-signs.` : ` Re-sign job #${r.job_id} queued.`)
+          ? (auto ? ` Apple sync job #${r.job_id} queued: it registers the device, regenerates the profile, then re-signs.`
+            + (apple?.certificate.p12_present ? '' : ' It cannot build the profile until you generate a distribution certificate (Apple panel below).')
+            : ` Re-sign job #${r.job_id} queued.`)
           : ' No published apps, so no re-sign job was needed.'}` });
       } else {
         await (kind === 'reject' ? api.reject(d.id) : api.disable(d.id));

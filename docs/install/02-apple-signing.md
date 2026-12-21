@@ -59,7 +59,7 @@ One **wildcard** App ID lets a single Ad Hoc profile sign every app, whatever it
 2. Description `ipa-store wildcard`, Bundle ID **Wildcard**, value `*` (or `com.example.*` to limit it).
 3. **Continue** → **Register**.
 
-> **Wildcard limitation:** wildcard App IDs cannot carry capabilities such as Push Notifications, iCloud, App Groups or Sign in with Apple. The store removes those entitlements when it signs (set `SIGNING_TEAM_ID`, see [2.6](#26-put-the-files-on-the-server)), so apps install and launch, but those features will not work. App extensions are signed with the main app's entitlements and may not work either. If one app needs them, create an explicit App ID and a separate Ad Hoc profile for it. The store currently uses one profile for everything (see [ROADMAP](../../ROADMAP.md)).
+> **Wildcard limitation:** wildcard App IDs cannot carry capabilities such as Push Notifications, iCloud, App Groups or Sign in with Apple. The store removes those entitlements when it signs (set `SIGNING_TEAM_ID`, see [2.6](#26-put-the-files-on-the-server)), so apps install and launch, but those features will not work. App extensions are signed with entitlements built from their own binary and bundle ID, with the same limits. If one app needs those capabilities, create an explicit App ID and a separate Ad Hoc profile for it. The store currently uses one profile for everything (see [ROADMAP](../../ROADMAP.md)).
 
 ## 2.4 Register at least one device
 An Ad Hoc profile must contain at least one device. If you don't have a UDID yet, install the store first and register your own phone through it ([06-first-run.md](06-first-run.md)). Then come back here and import the device list it exports ([apple-portal-steps.md](../apple-portal-steps.md#a-register-new-devices)).

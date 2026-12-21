@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { errMsg, useLoad } from '../util';
 import { AppIcon, Icon } from '../admin/ui';
-import { fmtSize } from '../admin/model';
+import { fmtSize, shortDate } from '../admin/model';
+import { readInstalled, rememberInstall, resignedSince } from './installMemory';
 
 export function browserIssue(ua: string): 'non-ios' | 'not-safari' | null {
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
@@ -18,11 +19,14 @@ export default function Install() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const issue = browserIssue(navigator.userAgent);
+  const pv = app?.published_version ?? null;
+  const resigned = !!app && resignedSince(readInstalled(app.id), pv);
 
   async function install() {
     setBusy(true); setErr(null);
     try {
       const r = await api.installLink(appId);
+      if (app && pv) rememberInstall(app.id, pv);
       window.location.href = r.itms_url;
     } catch (e) { setErr(errMsg(e)); }
     finally { setBusy(false); }
@@ -43,12 +47,26 @@ export default function Install() {
               <div className="chips">
                 {app.published_version && <span className="chip"><Icon name="tag" size={13} />{app.published_version.version}</span>}
                 {app.published_version?.size ? <span className="chip"><Icon name="box" size={13} />{fmtSize(app.published_version.size)}</span> : null}
+                {pv?.signed_at && <span className="chip" title="When this build was last signed for the registered devices">Signed {shortDate(pv.signed_at)}</span>}
               </div>
             </div>
           </div>
           <div className="detail-body">
             {issue === 'not-safari' && <div className="banner warn"><strong>Open this page in Safari.</strong> Installing only works from Safari, not from in-app browsers or other browsers.</div>}
             {issue === 'non-ios' && <div className="banner warn">Installation only works on a registered iPhone or iPad. You can still browse here, but the install will not work on this device.</div>}
+            {app.replaces_app && (
+              <div className="banner warn">
+                <strong>Delete the App Store version of {app.replaces_app} first.</strong> This build uses the same identifier, so iOS treats it
+                as an update to the official app and the install stays on “Waiting…” forever, holding up other installs too.
+                Go to Settings → General → iPhone Storage → {app.replaces_app} → <em>Delete App</em> (not <em>Offload App</em>), then install.
+              </div>
+            )}
+            {resigned && (
+              <div className="banner warn">
+                <strong>Delete the app first, then install again.</strong> {app.name} was re-signed on {shortDate(pv?.signed_at)}, after you
+                installed it on this device. Installing over the old copy keeps the old one, which may not open.
+              </div>
+            )}
             {err && <div className="banner err">{err}</div>}
             <button className="btn primary block pill" disabled={busy} onClick={install}>{busy ? 'Preparing…' : `Install ${app.name}`}</button>
             {app.published_version?.notes && (
@@ -59,6 +77,11 @@ export default function Install() {
               Your device must be <Link to="/register">registered</Link> and approved by an admin. After a device is approved, the admin has to add it
               in the Apple Developer Portal and re-sign the apps; installs only work once that is done. If iOS says the app cannot be installed,
               ask the admin whether re-signing is finished.
+            </p>
+            <p className="small muted" style={{ margin: 0 }}>
+              <strong>Already have it?</strong> If the app was re-signed (the “Signed” date is newer than your copy), delete it from your device
+              and install again. If an install is stuck on “Waiting…”, touch and hold the icon, tap <em>Cancel Download</em>, and restart the device
+              before installing anything else.
             </p>
           </div>
         </article>

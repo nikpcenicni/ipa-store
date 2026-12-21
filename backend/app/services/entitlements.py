@@ -12,6 +12,10 @@ read):
 - `get-task-allow` = false
 - only keys a wildcard App ID can grant are kept; everything else (App Groups, push, iCloud, associated
   domains, WeatherKit, hardened-process keys, ...) is dropped and reported.
+
+App extensions (`PlugIns/*.appex`) and nested apps get their own file built the same way from their own
+binary and bundle id. Stock zsign applies one `-e` file to every executable; the store's image carries a
+small zsign patch (backend/zsign/) that picks `<dir>/<bundle id>.plist` per bundle instead.
 """
 import plistlib
 import re
@@ -129,19 +133,57 @@ def read_app(ipa_path: str) -> tuple[str, dict]:
             bundle_id, exe = plist.get("CFBundleIdentifier"), plist.get("CFBundleExecutable")
             if not isinstance(bundle_id, str) or not bundle_id:
                 raise EntitlementsError("Info.plist lacks CFBundleIdentifier")
-            if not isinstance(exe, str) or not exe or "/" in exe or exe in (".", ".."):
-                raise EntitlementsError("Info.plist lacks a valid CFBundleExecutable")
-            name = info.filename.rsplit("/", 1)[0] + "/" + exe
-            try:
-                binfo = zf.getinfo(name)
-            except KeyError as e:
-                raise EntitlementsError(f"main executable {exe!r} not found") from e
-            if binfo.file_size > MAX_EXECUTABLE:
-                raise EntitlementsError("main executable too large")
-            with zf.open(binfo) as f:
-                return bundle_id, entitlements_from_macho(f)
+            return bundle_id, _executable_entitlements(zf, info.filename.rsplit("/", 1)[0], exe)
     except (zipfile.BadZipFile, plistlib.InvalidFileException, struct.error, OSError) as e:
         raise EntitlementsError(f"cannot read app entitlements: {e}") from e
+
+
+_NESTED_RE = re.compile(r"^(Payload/[^/]+\.app/(?:[^/]+/)*?[^/]+\.(?:appex|app))/Info\.plist$")
+# A bundle id becomes a file name for zsign (<dir>/<bundle id>.plist), so it must not be able to name a path.
+BUNDLE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,254}$")
+MAX_NESTED = 64
+
+
+def _executable_entitlements(zf: zipfile.ZipFile, bundle_dir: str, exe) -> dict:
+    if not isinstance(exe, str) or not exe or "/" in exe or exe in (".", ".."):
+        raise EntitlementsError("Info.plist lacks a valid CFBundleExecutable")
+    try:
+        binfo = zf.getinfo(f"{bundle_dir}/{exe}")
+    except KeyError as e:
+        raise EntitlementsError(f"executable {exe!r} not found") from e
+    if binfo.file_size > MAX_EXECUTABLE:
+        raise EntitlementsError("executable too large")
+    with zf.open(binfo) as f:
+        return entitlements_from_macho(f)
+
+
+def read_nested(ipa_path: str) -> list[tuple[str, str, dict | None]]:
+    """(path inside the IPA, bundle id, entitlements or None if unreadable) of every app extension and
+    nested app (e.g. a watch app) in an IPA. zsign signs each of them separately; see services/signer.py."""
+    out = []
+    try:
+        with zipfile.ZipFile(ipa_path) as zf:
+            for info in zf.infolist():
+                mt = _NESTED_RE.match(info.filename)
+                if not mt or info.file_size > MAX_PLIST:
+                    continue
+                if len(out) >= MAX_NESTED:
+                    raise EntitlementsError("too many nested bundles")
+                try:
+                    plist = plistlib.loads(zf.read(info))
+                except Exception:  # noqa: BLE001 - a broken nested Info.plist: zsign will fail on it too
+                    continue
+                bundle_id = plist.get("CFBundleIdentifier") if isinstance(plist, dict) else None
+                if not isinstance(bundle_id, str) or not BUNDLE_ID_RE.match(bundle_id):
+                    continue
+                try:
+                    ents = _executable_entitlements(zf, mt.group(1), plist.get("CFBundleExecutable"))
+                except (EntitlementsError, struct.error, OSError, zipfile.BadZipFile):
+                    ents = None
+                out.append((mt.group(1), bundle_id, ents))
+    except (zipfile.BadZipFile, OSError) as e:
+        raise EntitlementsError(f"cannot read nested bundles: {e}") from e
+    return out
 
 
 def _old_team(ents: dict) -> str | None:

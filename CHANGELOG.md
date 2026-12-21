@@ -16,8 +16,17 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 - GitHub release sources: add `owner/repo` for apps published as release assets without an AltStore `source.json`. Needs `api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com` in `SOURCE_ALLOWED_HOSTS`; optional `GITHUB_TOKEN` (Helm `secrets.githubToken`).
 - API: `GET /api/admin/users`, `GET /api/admin/apps`, `GET /api/admin/apps/{id}/icon`, `POST /api/admin/sources/github/preview`; `kind`, `asset_pattern`, `include_prereleases` on sources; `notes` and `released_at` on versions.
 
+- Per-app **App Store conflict** (`replaces_app`, `PATCH /api/admin/apps/{id}`): for builds that keep the official app's bundle ID, the install page tells users to delete the App Store app first (#12).
+- The install page shows when a build was signed and, on a phone that installed the same version before a re-sign, says to delete the app before installing again (#11).
+
+### Fixed
+- App extensions are signed with their own `application-identifier` (`TEAM.<extension bundle id>`) instead of the main app's. The backend image now builds a pinned zsign with a small patch (`backend/zsign/`); with another `ZSIGN_BIN` the job log warns. **Re-sign all apps** after upgrading, then delete and reinstall apps that have extensions (#8).
+- Tapping **Install** twice on the registration profile no longer ends in "MDM server returned status code 400": a repeat from the same device gets the first result (#9).
+- Apple sync with no `.p12` in the store says to generate a distribution certificate instead of suggesting `ASC_CERTIFICATE_ID` for a certificate the store cannot sign with; the Apple panel shows it as the next step (#10).
+- `HEAD` on `/manifest/*.plist` and `/ipas/*.ipa` (sent by iOS before every OTA download) returns the headers instead of 405 (#13).
+
 ### Changed
-- On start-up the backend adds new nullable columns to existing tables (`sources`, `app_versions`); no manual migration is needed.
+- On start-up the backend adds new nullable columns to existing tables (`sources`, `app_versions`, `apps`, `registration_tokens`); no manual migration is needed.
 - `/admin/sources` and `/admin/devices` moved into the new layout; the old flat versions list is replaced by the per-app view.
 
 ## [0.2.0-rc.1] - 2026-12-21

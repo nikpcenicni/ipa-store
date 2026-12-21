@@ -90,8 +90,12 @@ All state-changing `/api/*` requests (POST/PUT/DELETE) must also send header
   Body: plist with `PayloadType: "Profile Service"`, `PayloadContent: {URL: "{BASE_URL}/register/udid?token=<tok>", DeviceAttributes: [UDID, PRODUCT, VERSION, SERIAL, DEVICE_NAME], Challenge: <tok>}`.
 - `POST /register/udid?token=<tok>` (no session — called by iOS itself)
   → body is a PKCS#7-signed blob containing an XML plist; extract the `<?xml … </plist>` slice and parse with plistlib.
-  → token must exist, be unused and unexpired (else 400). `UDID` must be 40 hex characters or
-    `XXXXXXXX-XXXXXXXXXXXXXXXX` (else 400, token not consumed). Marks token used.
+  → token must exist and be unexpired (else 400). `UDID` must be 40 hex characters or
+    `XXXXXXXX-XXXXXXXXXXXXXXXX` (else 400, token not consumed). Marks token used and records the UDID and
+    the `status` it got.
+  → a token that is already used: if the UDID matches the one it was used for, this is iOS retrying (the user
+    tapped Install again) and the response is the same `301` with the recorded `status`, changing nothing.
+    A different UDID → 400.
   → upsert device by UDID (exact, case-insensitive match) and update name/model/os, except when the device belongs to
     another user. Ownership (see *Linking existing devices*):
 
@@ -121,7 +125,8 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
 ## Install (no session — iOS installd does not send cookies, so access is via signed token)
 
 - `GET /manifest/{app_id}.plist?t=<token>` → `200 application/xml` manifest plist (items[0].assets software-package url = `{BASE_URL}/ipas/{version_id}.ipa?t=<token>`, metadata bundle-identifier, bundle-version, kind=software, title). Invalid/expired token → 403. Unknown app → 404.
-- `GET /ipas/{version_id}.ipa?t=<token>` → signed IPA file (`application/octet-stream`), 403/404 as above.
+- `GET /ipas/{version_id}.ipa?t=<token>` → signed IPA file (`application/octet-stream`, `Accept-Ranges: bytes`), 403/404 as above.
+- Both also answer `HEAD` (iOS sends it before the `GET`): same checks and headers, including `Content-Length`, no body. A `HEAD` of the manifest is not counted in `ipa_store_installs_total`.
 
 ## Admin API
 
@@ -153,6 +158,11 @@ POST   /api/admin/sources/github/preview {url, asset_pattern?, include_prereleas
 GET    /api/admin/apps                  → [AdminApp]   (every app that has at least one version, by name)
 GET    /api/admin/apps/{id}/icon        → the cached icon, as `/api/apps/{id}/icon` but also for unpublished apps;
                                           404 if none is cached
+PATCH  /api/admin/apps/{id}  {"replaces_app": str|null}
+                                        → 200 AdminApp (404 unknown app). `replaces_app` names the App Store app this
+                                          build shares its bundle ID with (e.g. "YouTube"); blank or null clears it.
+                                          Trimmed, at most 100 characters (else 400). The install page then tells
+                                          users to delete that app first.
 GET    /api/admin/versions?status=new   → [Version+app_name]   (status optional)
 POST   /api/admin/versions/{id}/sign    → 202 {"job_id": int}  (download if needed, sign; on success version becomes `signed`)
 POST   /api/admin/versions/{id}/publish → 200 Version  (must be `signed`; previous published version of same app → `superseded`)
@@ -255,10 +265,15 @@ POST /api/admin/apple/certificate   → 202 {"job_id": int}   409 if P12_PASSWOR
 1. List the team's iOS devices (`GET /v1/devices`).
 2. Register approved devices Apple does not know (`POST /v1/devices`, platform `IOS`); re-enable approved ones Apple has `DISABLED`;
    disable in Apple the ones disabled here (`PATCH /v1/devices/{id}`). Apple still counts disabled devices.
-3. Create a new `IOS_APP_ADHOC` profile (`POST /v1/profiles`) for bundle id `ASC_BUNDLE_ID`, the selected certificate
+3. Select the certificate: `ASC_CERTIFICATE_ID`, else the one the store generated, else the team's only valid
+   distribution certificate. With none of the first two and no `.p12` on disk (`p12_present` false: neither the
+   generated one nor `P12_PATH` exists), the job fails and says to generate a certificate (Admin → Devices) instead of
+   suggesting `ASC_CERTIFICATE_ID`: the team's other certificates' private keys are not in the store. Devices are still
+   registered (step 2). Several certificates and a `.p12` present → fails and lists them for `ASC_CERTIFICATE_ID`.
+4. Create a new `IOS_APP_ADHOC` profile (`POST /v1/profiles`) for bundle id `ASC_BUNDLE_ID`, the selected certificate
    and every device approved here; write `profileContent` atomically to `{ASC_SIGNING_DIR}/adhoc.mobileprovision` (0600).
-4. Delete the previous store-managed profile (`DELETE /v1/profiles/{id}`). Profiles the store did not create are never touched.
-5. Chain `resign_all` when any version is published.
+5. Delete the previous store-managed profile (`DELETE /v1/profiles/{id}`). Profiles the store did not create are never touched.
+6. Chain `resign_all` when any version is published.
 
 `apple_certificate` job: generate an RSA-2048 key and CSR in memory → `POST /v1/certificates` (`DISTRIBUTION`) →
 write key + certificate as a `.p12` encrypted with `P12_PASSWORD` to `{ASC_SIGNING_DIR}/dist.p12` (0600) →
@@ -270,7 +285,8 @@ Signing paths: when `ASC_ENABLED=1` and a managed file exists in `ASC_SIGNING_DI
 
 ```
 AppleStatus {"enabled": bool, "auto_sync": bool, "configured": bool, "issues": [str],
-             "certificate": {"id": str|null, "serial": str|null, "expires_at": str|null, "managed": bool},
+             "certificate": {"id": str|null, "serial": str|null, "expires_at": str|null, "managed": bool,
+                             "p12_present": bool},
              "profile": {"id": str|null, "name": str|null, "expires_at": str|null, "device_count": int|null, "managed": bool},
              "last_sync_at": str|null, "last_error": str|null}
 ```
@@ -281,14 +297,16 @@ AppleStatus {"enabled": bool, "auto_sync": bool, "configured": bool, "issues": [
 Quota   {"counted": int, "limit": int, "warn_at": int, "warning": bool, "blocked": bool}
 Device  {"id","udid","name","model","os_version","serial","status","user_id","created_at","approved_at"}
         admin list adds "user_email" (null = unowned) and "claim_email" (pending assignment, else null)
-App     {"id","bundle_id","name","developer","icon_url","description","published_version": Version|null}
+App     {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
+         "published_version": Version|null}
         icon_url = "/api/apps/{id}/icon" when an icon is cached, else null (never the source's URL)
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
 Version also has "notes" (str|null: release notes from the source) and "released_at" (str|null)
 Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_pattern","include_prereleases","app_id"}
         kind ∈ altstore | github; asset_pattern null and include_prereleases false for altstore; app_id null unless github
-AdminApp {"id","bundle_id","name","developer","icon_url","description","source_ids": [int|null], "versions": [Version]}
+AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
+          "source_ids": [int|null], "versions": [Version]}
         icon_url = "/api/admin/apps/{id}/icon" when cached, else null; versions newest first (see Version ordering);
         source_ids = the distinct source_id values of its versions (null = uploaded)
 UserSummary {"id","email","name","is_admin","created_at","last_login_at",
