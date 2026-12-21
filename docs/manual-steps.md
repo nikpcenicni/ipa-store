@@ -8,6 +8,7 @@ These are the steps a human has to do. The detailed walkthroughs are in [install
 3. **Applications → Create with Provider** → OAuth2/OpenID Provider:
    - Client type **Confidential**; copy **Client ID** and **Client Secret**.
    - **Redirect URI (strict):** `{BASE_URL}/auth/callback`, e.g. `https://ipa.example.com/auth/callback`.
+   - Add a second redirect URI for logout, `{BASE_URL}/` ([install/03-oidc-authentik.md §3.3](install/03-oidc-authentik.md#33-create-the-provider-and-application)), or set `OIDC_RP_LOGOUT=0`.
    - Scopes: `openid`, `email`, `profile`, plus a scope mapping that exposes groups. Authentik's default `profile` scope does **not** include `groups` as a claim in all versions: create **Customization → Property Mappings → Scope Mapping** named `groups` with scope name `groups` and expression `return {"groups": [g.name for g in request.user.ak_groups.all()]}`, then add it to the provider's selected scopes.
    - Issuer is `https://auth.example.com/application/o/<app-slug>/` → `OIDC_ISSUER` (with trailing slash).
 4. Put into `docker/.env`: `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_SCOPES=openid email profile groups`, `OIDC_ROLE_CLAIM=groups`, `OIDC_ADMIN_VALUE=ipa-store-admins`.
@@ -22,11 +23,11 @@ These are the steps a human has to do. The detailed walkthroughs are in [install
 Skip this section if App Store Connect automation is enabled: it registers devices, regenerates the profile and re-signs by itself.
 
 1. Admin approves devices in the UI (a re-sign job starts, but it uses the *old* profile — it's not useful yet).
-2. Download `apple-devices.txt` (Admin → Devices → export).
+2. Download `apple-devices.txt` (**Admin → Devices → Download Apple import file**).
 3. Import into the Apple portal (`apple-portal-steps.md` §A).
 4. Regenerate/download the Ad Hoc profile (§B).
 5. Replace the file at `$CERTS_DIR/adhoc.mobileprovision` (same filename).
-6. Click **Re-sign all apps** (or `POST /api/admin/resign-all`). Wait for the job to succeed.
+6. Click **Admin → Sources → Re-sign all apps** (or `POST /api/admin/resign-all`). Wait for the job to succeed.
 7. Tell the new user to reinstall apps.
 
 ## 4. Real-device test (iPhone)

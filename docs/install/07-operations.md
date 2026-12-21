@@ -137,7 +137,7 @@ Suggested alerts:
 ```
 
 ## Notifications
-Admins can be notified on: device registered (pending), device approved, sign job failed, re-sign-all finished, new versions detected, certificate or profile expiring or expired ([expiry warnings](#expiry-warnings)).
+Admins can be notified on: device registered (pending), device approved, device linked by enrolling, or enrolled by someone who doesn't own it, sign job failed, re-sign-all finished, new versions detected, versions signed or published automatically (or not), problem reported by a user, certificate or profile expiring or expired ([expiry warnings](#expiry-warnings)).
 - Gotify: `GOTIFY_URL` + `GOTIFY_TOKEN` (an *application* token). The Compose profile `gotify` runs a server.
 - Email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO`. `SMTP_TLS=starttls`
   (default, port 587) and `ssl` (port 465) verify the server certificate and fail rather than fall back to plain text.

@@ -15,7 +15,7 @@ By default these steps are done by a human. With the opt-in App Store Connect au
 2. Click **Edit**.
 3. In the device list tick **Select All** (or every device you want) → **Save**.
 4. Click **Download** → you get `<name>.mobileprovision`.
-5. Copy it over `PROV_PATH` (e.g. `$CERTS_DIR/adhoc.mobileprovision`), then in the store UI click **Re-sign all apps**.
+5. Copy it over `PROV_PATH` (e.g. `$CERTS_DIR/adhoc.mobileprovision`), then in the store UI click **Admin → Sources → Re-sign all apps**.
 
 ## Limits to remember
 - **100 devices per device type per membership year.** Removing (disabling) a device in the portal does **not** free a slot until membership renewal. A "disabled" device in this app still counts toward the quota, as designed.

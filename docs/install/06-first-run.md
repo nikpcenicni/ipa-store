@@ -3,7 +3,7 @@
 This walks through the complete loop once: admin login → register a phone → Apple portal → sign → install.
 
 ## 5.1 Log in as admin
-Open `https://ipa.example.com/` → you are redirected to your IdP → log in with a user in `ipa-store-admins`. The sidebar (a bar along the top on a phone) should show an **Admin** section with **People**, **Devices**, **Sources** and **Jobs**. If it doesn't, see [troubleshooting](08-troubleshooting.md#admin-pages-say-not-authorized).
+Open `https://ipa.example.com/` → you are redirected to your IdP → log in with a user in `ipa-store-admins`. The sidebar (a bar along the top on a phone) should show an **Admin** section with **People**, **Devices**, **Sources**, **Reports**, **Jobs** and **Audit**. If it doesn't, see [troubleshooting](08-troubleshooting.md#admin-pages-say-not-authorized).
 
 ## 5.2 Register your iPhone
 On the iPhone, **in Safari** (not Chrome or an in-app browser):
@@ -21,7 +21,7 @@ Desktop, **Admin → Devices**:
 2. The quota bar counts it. A `resign_all` job starts automatically, but it still uses the **old** profile, so it is not useful yet. The banner reminds you of the next steps.
 
 ## 5.4 Apple Developer Portal
-**With App Store Connect automation** ([02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api)) this step is automatic: the approval queued an `apple_sync` job that registers the device, regenerates the profile, and is followed by `resign_all`. Wait until both show **succeeded** under *Recent jobs*, then go to 5.5. If you have no distribution certificate yet, click **Generate distribution certificate** first.
+**With App Store Connect automation** ([02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api)) this step is automatic: the approval queued an `apple_sync` job that registers the device, regenerates the profile, and is followed by `resign_all`. Wait until both show **succeeded** under **Admin → Jobs**, then go to 5.5. If you have no distribution certificate yet, click **Generate distribution certificate** first.
 
 **Manual:**
 1. **Admin → Devices → Download Apple import file** (`apple-devices.txt`).
@@ -30,12 +30,13 @@ Desktop, **Admin → Devices**:
 3. Replace the profile on the server:
    - Compose: `sudo install -m 0400 -o 10001 -g 10001 ~/Downloads/new.mobileprovision /srv/ipa-store/certs/adhoc.mobileprovision`
    - Kubernetes: [05-kubernetes.md › Replacing the profile](05-kubernetes.md#replacing-the-profile-after-approving-devices)
-4. **Admin → Devices → Re-sign all apps** → wait for the job to show **succeeded**.
+4. **Admin → Sources → Re-sign all apps** → wait for the job to show **succeeded** under **Admin → Jobs**.
+5. Enter the certificate's and profile's expiry dates under **Admin → Devices → Certificate and profile expiry**, so the store can [warn you in time](07-operations.md#expiry-warnings).
 
 ## 5.5 Add an app
 Read [ip-responsibility.md](../ip-responsibility.md) first: only distribute apps you have the rights to.
 
-Sources work like folders: **Admin → Sources** lists them, a source opens to its apps, and an app opens to its details and **Version history** (every version, highest version number first). Add apps in one of three ways:
+Sources work like folders: **Admin → Sources** lists them, a source opens to its apps, and an app opens to its details and **Version history** (every version, highest version number first). Add apps in any of these ways:
 
 - **Upload:** **Admin → Sources → Upload .ipa** → pick a decrypted `.ipa` → it appears under **Manual uploads**.
 - **AltStore-format source:** add every host it uses to `SOURCE_ALLOWED_HOSTS` (restart the backend), then **Add source → AltStore source** → URL → **Add**. The source is synced once straight away, and then every `SOURCE_SYNC_HOURS` (6 by default; Helm `config.sourceSyncHours`); open it and click **Sync now** to check sooner.
@@ -48,8 +49,12 @@ Then, for the app (the button only ever acts on its newest version):
 
 To skip these clicks for a source you trust, open it and tick **Sign new versions automatically** (and **Publish them once signed**), or tick them in **Add source**. After each sync, manual or automatic, the newest new version of each of its apps is signed (and published, superseding the previous one). Older versions that show up later are left alone, and you are notified of each step if notifications are set up.
 
+If the build keeps the bundle ID of an App Store app, the two can't be installed side by side. On the app's page either name that app under **App Store conflict** (users are told to delete it first), or set a **Bundle ID override** to sign the build under its own ID; see [troubleshooting](08-troubleshooting.md#the-install-sits-on-waiting-or-installing-forever). An override applies at the next sign: the page offers **Re-sign now** while a signed version still has the old ID.
+
+An app without an icon from its source gets the one inside the IPA when it is uploaded or signed.
+
 ## 5.6 Install on the phone
-In Safari on the registered phone: **Apps** → pick the app → **Install** → confirm *“ipa.example.com would like to install …”*. The icon appears on the home screen and fills in as it downloads.
+In Safari on the registered phone: **Apps** → pick the app → **Install** → confirm *“ipa.example.com would like to install …”*. **Install** only shows once you have an approved device; before that the page offers **Register this device** or says it is waiting for approval. The icon appears on the home screen and fills in as it downloads.
 
 Ad Hoc apps need **no** “trust developer” step and no Developer Mode. If the install fails, see [troubleshooting](08-troubleshooting.md#unable-to-install-app).
 
@@ -62,7 +67,7 @@ If your Apple Developer account already lists devices (registered by hand, throu
 1. **Admin → Devices → Import existing devices**, then either:
    - **Import from Apple** (only with App Store Connect automation): every iOS device of the team is imported. *Enabled* devices become **approved**, *disabled* ones **disabled**.
    - **Import file**: a tab- or comma-separated file with the UDID first, then the name and, optionally, the platform. A header row (`Device ID` or `UDID`) is allowed, so the store's own `apple-devices.txt` works. Without automation, copy the UDIDs and names from **Certificates, IDs & Profiles → Devices** in the portal. Non-iOS rows, malformed UDIDs and UDIDs already in the store are skipped and listed.
-2. Imported devices are **approved** but **unassigned**. Link each one to its owner in one of two ways:
+2. Imported devices are **approved** but **unassigned**. Link each one to its owner:
    - **The owner registers the phone** (5.2). Because the UDID is already known, it is linked to their account immediately and they see *“now linked to your account”*. No approval and no re-sign is needed.
    - **Admin → Devices → Assign** with the owner's email. If they have logged in before, the device is linked now; otherwise it is linked the first time someone logs in with that email.
    - For many devices at once: **Admin → Devices → Import existing devices → Assign owners** with a file of `udid,email` rows (one per device, header optional). It works like **Assign** for each row, and skips devices that are not in the store yet or already belong to someone.
@@ -75,5 +80,5 @@ Imported devices count toward the device quota like any other (Apple already cou
 |---|---|
 | New user | They log in and register their phone (5.2). You approve; run 5.4 (automatic with App Store Connect automation). |
 | Phone already in the Apple account | Import it, then assign it or let the owner register it (5.8). No portal steps |
-| New app or version | Upload or sync → Sign → Publish |
-| Profile renewed (yearly) | Replace the file → Re-sign all apps |
+| New app or version | Upload or sync → Sign → Publish (nothing, for a source with automatic signing and publishing) |
+| Profile renewed (yearly) | Replace the file → Re-sign all apps → enter the new expiry dates (automatic with App Store Connect automation) |
