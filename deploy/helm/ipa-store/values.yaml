@@ -64,6 +64,9 @@ config:
     adminValue: ipa-store-admins
     # Only store emails the IdP marks email_verified (they link devices to accounts).
     requireEmailVerified: true
+    # Logging out also ends the IdP session (RP-initiated logout). Register https://<baseUrl>/ as a
+    # post-logout redirect URI at the IdP. false = only the store's session ends.
+    rpLogout: true
   # Your 10-character Apple team ID (Membership details). Needed for apps to launch with a wildcard profile.
   signingTeamId: ""
   # Hosts that sources AND IPA downloads may be fetched from (comma list). GitHub release sources also need

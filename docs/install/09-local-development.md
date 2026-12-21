@@ -37,6 +37,9 @@ Log in without an IdP:
 
 `npm run build` type-checks and builds; `npx vitest run` runs the unit tests.
 
+Install buttons only appear for a user with an approved device (otherwise the pages offer *Register this device*):
+register a fake device (see *Test data*) and approve it in **Admin → Devices**.
+
 ## Test data
 ```bash
 python3 scripts/make-test-source.py --out-dir .dev/src --base-url http://localhost:8001 --version 1.0 --ipa

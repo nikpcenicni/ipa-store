@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { api, App, Category } from '../api';
 import { AppIcon, PageHead, SearchBox, Stars } from '../admin/ui';
 import { AppSort, categoryCounts, categoryLabel, filterApps, isNew, sortApps } from '../catalog';
-import { useLoad } from '../util';
+import { installState, InstallState, useLoad } from '../util';
 
 type CatFilter = Category | 'all' | 'none';
 
@@ -32,6 +32,8 @@ function AppCard({ a }: { a: App }) {
 
 export default function Apps() {
   const { data, error } = useLoad(api.apps);
+  const { data: devices } = useLoad(api.myDevices);
+  const state = devices ? installState(devices) : null;
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
   const cat = (params.get('category') || 'all') as CatFilter;
@@ -51,6 +53,7 @@ export default function Apps() {
   return (
     <div className="stack apps-page">
       <PageHead title="Apps" sub="Apps signed for your registered devices. Open one on your iPhone or iPad to install it." />
+      {state && <DeviceNotice state={state} />}
       {error && <div className="banner err">{error}</div>}
       {!data && !error && <p className="muted">Loading…</p>}
       {data && apps.length === 0 && (
@@ -102,6 +105,26 @@ export default function Apps() {
           })
           : list.length > 0 && <div className="app-grid">{list.map((a) => <AppCard key={a.id} a={a} />)}</div>}
       </>}
+    </div>
+  );
+}
+
+/** Shown instead of Install when the user has no approved device: register it, or wait for the admin. */
+export function DeviceNotice({ state }: { state: InstallState }) {
+  if (state === 'approved') return null;
+  if (state === 'pending') {
+    return (
+      <div className="banner info">
+        <strong>Waiting for approval.</strong> Your device is registered and an admin still has to approve it. After that, the admin adds
+        it in the Apple Developer Portal and re-signs the apps; then you can install. <Link to="/register">My devices</Link>
+      </div>
+    );
+  }
+  return (
+    <div className="card stack tight">
+      <strong>Register this device to install apps</strong>
+      <span className="muted small">Apps can only be installed on a registered iPhone or iPad that an admin has approved. Open this page in Safari on the device.</span>
+      <Link to="/register" className="btn primary block pill">Register this device</Link>
     </div>
   );
 }

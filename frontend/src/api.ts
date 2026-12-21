@@ -124,7 +124,7 @@ const json = (body: unknown): RequestInit => ({
 });
 
 export const api = {
-  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  logout: () => request<{ redirect: string | null }>('/auth/logout', { method: 'POST' }),
   me: () => request<Me>('/api/me'),
   myDevices: () => request<Device[]>('/api/devices/mine'),
   renameMyDevice: (id: number, name: string) =>

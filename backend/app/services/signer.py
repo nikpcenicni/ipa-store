@@ -28,7 +28,17 @@ def signed_path(version_id: int) -> str:
 
 def ensure_raw(db, version: m.AppVersion, log) -> str:
     if version.sha256 and os.path.exists(raw_path(version.sha256)):
-        return raw_path(version.sha256)
+        path = raw_path(version.sha256)
+    else:
+        path = _download(db, version, log)
+    from . import icons
+    # apps without an iconURL (uploads, GitHub, source entries without one); a no-op once an icon is cached
+    if icons.from_ipa(db, version.app_id, path):
+        log("icon taken from the IPA")
+    return path
+
+
+def _download(db, version: m.AppVersion, log) -> str:
     if not version.download_url:
         raise SignError("raw IPA missing and no download_url")
     version.status = "downloading"

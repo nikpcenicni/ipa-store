@@ -1,7 +1,6 @@
 import logging
-from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 from .. import auth
 from ..config import settings
@@ -48,14 +47,17 @@ async def callback(request: Request, db: Session = Depends(get_db)):
     device_links.apply_claims(db, user)
     nxt = auth.safe_next(request.session.get("next"))
     start_session(request, user)
+    auth.remember_login(request.session, token)
     return RedirectResponse(nxt, status_code=302)
 
 
-@router.post("/auth/logout", dependencies=[Depends(csrf_guard)], status_code=204)
-def logout(request: Request):
+@router.post("/auth/logout", dependencies=[Depends(csrf_guard)])
+async def logout(request: Request):
     # POST + CSRF header, so another site cannot log users out with a link or image
+    was_oidc = request.session.get("oidc") == 1 and "uid" in request.session
+    idt = request.session.get("idt")
     request.session.clear()
-    return Response(status_code=204)
+    return {"redirect": await auth.end_session_url(was_oidc, idt if isinstance(idt, str) else None)}
 
 
 @router.get("/auth/dev-login")

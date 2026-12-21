@@ -33,6 +33,7 @@ backend paths exactly.
 | `OIDC_ROLE_CLAIM` | `groups` | Claim holding a string or list of strings |
 | `OIDC_ADMIN_VALUE` | `ipa-store-admins` | Value in role claim that grants admin |
 | `OIDC_REQUIRE_EMAIL_VERIFIED` | `1` | the `email` claim is stored only when `email_verified` is true (else the user's email is empty). Emails link devices to accounts, so an unverified one must not count. `0` trusts every email |
+| `OIDC_RP_LOGOUT` | `1` | `1` = RP-initiated logout: `POST /auth/logout` also ends the IdP session by sending the browser to the IdP's `end_session_endpoint` (from discovery). Register `{BASE_URL}/` as a post-logout redirect URI at the IdP. `0` = only the store's session ends (the next login is silent while the IdP session lasts) |
 | `ALLOW_DEV_LOGIN` | `0` | `1` enables `GET /auth/dev-login` (tests/smoke ONLY; logs a loud warning) |
 | `P12_PATH` | `/certs/dist.p12` | path only — never read by Python |
 | `P12_PASSWORD` | | passed to zsign |
@@ -74,9 +75,16 @@ as logged out.
 
 - `GET /auth/login?next=/path` → 302 to IdP. `next` must be a relative path starting with `/` (open-redirect guard).
 - `GET /auth/callback` → upserts user (`sub`, `email`, `name`, `is_admin` recomputed every login; `email` is empty unless
-  `email_verified` is true, see `OIDC_REQUIRE_EMAIL_VERIFIED`), 302 to `next` (default `/apps`).
-- `POST /auth/logout` (header `X-Requested-With: ipa-store` required, else 403) → clears session, 204. The SPA then
-  navigates to `/`.
+  `email_verified` is true, see `OIDC_REQUIRE_EMAIL_VERIFIED`), 302 to `next` (default `/apps`). The session also records
+  that the login came from the IdP and, when it is at most 1500 characters, the `id_token` (for `id_token_hint` at logout;
+  a larger one is left out so the cookie stays under the browser's 4 KB limit).
+- `POST /auth/logout` (header `X-Requested-With: ipa-store` required, else 403) → clears the session,
+  `200 {"redirect": str|null}`. The SPA navigates to `redirect`, or to `/` when it is null.
+  `redirect` is the IdP's `end_session_endpoint` (from `{OIDC_ISSUER}/.well-known/openid-configuration`; https, or
+  http only when the issuer is http) with `post_logout_redirect_uri={BASE_URL}/`, `client_id={OIDC_CLIENT_ID}` and,
+  when stored, `id_token_hint`. It is null when `OIDC_RP_LOGOUT=0`, the session was not an OIDC login (dev login, or
+  already logged out), the IdP publishes no `end_session_endpoint`, or discovery fails. No other redirect target is ever
+  returned. The operator registers `{BASE_URL}/` as a post-logout redirect URI at the IdP.
 - `GET /auth/dev-login?email=a@b.c&admin=1&next=/apps` → only when `ALLOW_DEV_LOGIN=1`, else 404.
 - `GET /api/me` → `200 {"id":1,"email":"..","name":"..","is_admin":true}` or `401 {"detail":"not authenticated"}`.
 
@@ -139,9 +147,27 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
 - `GET /api/apps/{id}` → `App` (404 if no published version)
 - `GET /api/apps/{id}/icon` → the cached icon (`image/png|jpeg|gif|webp`, `Content-Security-Policy: default-src 'none'; sandbox`); 404 if the app has no published version or no cached icon.
   Icons are fetched from the source's `iconURL` after each successful sync, through the same `SOURCE_ALLOWED_HOSTS` / https / redirect checks as IPAs, capped at 1 MiB, and kept only when the bytes are PNG, JPEG, GIF or WebP. Browsers never contact source hosts.
+  An app without an `iconURL` (uploaded IPAs, GitHub sources, source entries without one) gets its icon from the IPA
+  instead, when it is uploaded or signed (also by *Re-sign all*) and no icon is cached yet (see *Icons from IPAs*).
 - `POST /api/apps/{id}/install-link` → `{"itms_url": "itms-services://?action=download-manifest&url=<urlencoded manifest url>", "manifest_url": "...", "expires_at": "..."}`
+  `409 {"detail": "no approved device"}` when the user has no device with status `approved` (admins included: an admin
+  without an approved device gets 409 too). The SPA checks `GET /api/devices/mine` first: with no approved device it shows
+  *Register this device* (a link to `/register`) instead of Install, and *waiting for approval* when the user only has
+  `pending` devices.
   manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.sig`, sig = urlsafe-base64 HMAC-SHA256 over `app_id.version_id.exp` with the key
   HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
+
+### Icons from IPAs
+Only `Payload/<name>.app/Info.plist` and PNG files directly inside `Payload/<name>.app/` are read, in memory; nothing
+is extracted to disk or executed, and `embedded.mobileprovision` is never opened. Icon names come from
+`CFBundleIcons` and `CFBundleIcons~ipad` (`CFBundlePrimaryIcon` → `CFBundleIconFiles` and `CFBundleIconName`),
+`CFBundleIconFiles` and `CFBundleIconFile`; a file matches a name `N` when it is `N.png`, `N@2x.png`, `N@3x.png`, or one of
+those with `~ipad` / `~iphone` before `.png` (case-insensitive). The largest matching PNG of at most 1024×1024 pixels
+wins. Apple's CgBI PNG variant (as written by Xcode) is converted to a standard PNG: BGRA with premultiplied alpha
+becomes RGBA, and the image is re-encoded with a normal zlib stream and fresh CRCs. Limits: at most 64 candidate files,
+each at most 2 MiB compressed and uncompressed in the zip, decoded pixel data capped by the image size, and a result of at most 1 MiB.
+Anything else (no matching file, interlaced or 16-bit CgBI, broken data) leaves the app without an icon; it never fails
+the upload or the signing.
 
 ### Reviews and issue reports
 Any logged-in user, for apps with a published version (else 404). Text is plain text, trimmed; it is shown as text,
@@ -215,7 +241,8 @@ DELETE /api/admin/reviews/{id}          → 204 (moderation; recorded in the aud
 GET    /api/admin/versions?status=new   → [Version+app_name]   (status optional)
 POST   /api/admin/versions/{id}/sign    → 202 {"job_id": int}  (download if needed, sign; on success version becomes `signed`)
 POST   /api/admin/versions/{id}/publish → 200 Version  (must be `signed`; previous published version of same app → `superseded`)
-POST   /api/admin/apps/upload (multipart file=.ipa) → 201 Version (reads Info.plist from zip; status `new`)
+POST   /api/admin/apps/upload (multipart file=.ipa) → 201 Version (reads Info.plist from zip; status `new`; caches
+                                          the IPA's icon when the app has no iconURL and no cached icon)
 ```
 
 Approve flow: approve device → write audit_log → create `resign_all` sign_job → run in background thread → return 202.
@@ -277,7 +304,8 @@ sync a placeholder app with bundle id `github:{owner}/{repo}` and the repository
 source's `app_id`. When a version is downloaded for signing, its Info.plist is read: `version` and `build_version` are
 set from it (unless that would duplicate another version), and a placeholder app gets the real bundle id and display
 name; if an app with that bundle id already exists, the placeholder's versions move to it, it becomes the source's
-`app_id` and the placeholder is deleted. Repository descriptions and icons are not fetched.
+`app_id` and the placeholder is deleted. Repository descriptions and icons are not fetched; the icon comes from the
+IPA (see *Icons from IPAs*).
 
 `Authorization` is sent only to `api.github.com`; `open_stream` drops it on a redirect to another host.
 

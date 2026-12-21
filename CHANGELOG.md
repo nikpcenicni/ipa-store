@@ -19,9 +19,12 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 - Admin → Audit: the audit log, newest first, filtered by action, actor email, text and date range, with **Load more** and **Download CSV** (`GET /api/admin/audit`, `GET /api/admin/audit.csv`; spreadsheet formulas in cells are neutralised).
 - Rate limiting for `/auth/*`, `/register/profile` and `/register/udid` in the backend, so Compose and Kubernetes get it alike: `RATE_LIMIT_PER_MINUTE` requests per client IP per minute (default 30, Helm `config.rateLimitPerMinute`, `0` off), then `429` with `Retry-After`. New metric `ipa_store_rate_limited_total{route}`.
+- Apps without an `iconURL` (uploaded IPAs, GitHub sources) show the icon from the IPA, converted from Apple's CgBI PNG format, when the IPA is uploaded or signed. Existing apps get theirs at the next sign or **Re-sign all apps**.
 
 ### Changed
 - Audit entries for added sources record the URL without user info or query string.
+- Users without an approved device see **Register this device** (or *waiting for approval*) instead of **Install**, and `POST /api/apps/{id}/install-link` answers `409 {"detail": "no approved device"}` for them, admins included.
+- **Breaking** (operators using OIDC): **Log out** now also ends the IdP session (RP-initiated logout), and `POST /auth/logout` answers `200 {"redirect": url|null}` instead of `204`. Register `https://<store-domain>/` as a post-logout redirect URI at the IdP (Keycloak: *Valid post logout redirect URIs*; Authentik: a second redirect URI), or set `OIDC_RP_LOGOUT=0` (Helm `config.oidc.rpLogout: false`) to keep the old behaviour. Without it, Keycloak shows *Invalid redirect uri* after logout.
 - **Breaking** (Compose `authentik` profile only): Authentik defaults to `2026.11.1` (was `2025.2.4`). Authentik no longer uses Redis, so the `authentik-redis` service and its volume are gone, and Authentik's files now live in the `authentik_data` volume mounted at `/data` (was `authentik_media` at `/media`). If you run this profile: back up the `authentik_db` volume, read Authentik's release notes between your version and 2026.11, and move any custom media into the new volume. Or pin `AUTHENTIK_TAG` to your current version until you are ready.
 
 ## [0.3.0] - 2026-12-21

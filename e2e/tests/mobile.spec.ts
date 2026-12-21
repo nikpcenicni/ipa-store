@@ -22,7 +22,7 @@ test('phone: Apps and My devices do not scroll sideways', async ({ page }) => {
   await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Apps' })).toBeVisible();
   expect(await overflowsHorizontally(page), 'Apps overflows horizontally').toBe(false);
 
-  await page.getByRole('link', { name: 'My devices' }).click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'My devices' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'My devices' })).toBeVisible();
   await expect(page.getByText(`A rather long device name ${run}`)).toBeVisible();
   expect(await overflowsHorizontally(page), 'My devices overflows horizontally').toBe(false);

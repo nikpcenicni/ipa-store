@@ -1,7 +1,8 @@
 """App icons cached in STORAGE_DIR and served by the store, so browsers never contact source hosts.
 
 A source's iconURL is fetched through the same allowlist, https and redirect checks as IPAs, capped in size,
-and kept only when its bytes are a PNG, JPEG, GIF or WebP image (never SVG or HTML).
+and kept only when its bytes are a PNG, JPEG, GIF or WebP image (never SVG or HTML). Apps without an iconURL get the
+icon from their IPA instead (services/ipa_icon.py), when it is uploaded or downloaded.
 """
 import logging
 import os
@@ -69,6 +70,10 @@ def fetch(client: httpx.Client, app_id: int, url: str):
     ext = sniff(bytes(buf))
     if ext is None:
         raise source_sync.SyncError("icon is not a PNG, JPEG, GIF or WebP image")
+    _store(app_id, bytes(buf), ext)
+
+
+def _store(app_id: int, buf: bytes, ext: str):
     os.makedirs(icon_dir(), exist_ok=True)
     tmp = os.path.join(icon_dir(), f".{int(app_id)}.{secrets.token_hex(4)}.tmp")
     try:
@@ -96,3 +101,20 @@ def cache_missing(db) -> int:
             except (source_sync.HostNotAllowed, source_sync.SyncError, httpx.HTTPError, OSError) as e:
                 log.warning("icon for app %s not cached: %s", app_id, e)
     return n
+
+
+def from_ipa(db, app_id: int, ipa_path: str) -> bool:
+    """Cache the icon inside this IPA when the app has no iconURL and no cached icon. Never raises."""
+    from . import ipa_icon
+    app = db.get(m.App, app_id)
+    if app is None or app.icon_url or cached(app_id):
+        return False
+    try:
+        data = ipa_icon.extract(ipa_path)
+        if data is None or sniff(data) != "png" or len(data) > MAX_ICON_BYTES:
+            return False
+        _store(app_id, data, "png")
+        return True
+    except Exception as e:  # noqa: BLE001 - an icon must never fail an upload or a sign job
+        log.warning("icon for app %s not taken from the IPA: %s", app_id, e)
+        return False

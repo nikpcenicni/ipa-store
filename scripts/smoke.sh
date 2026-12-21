@@ -153,7 +153,7 @@ if [ -n "$IMP_ID" ]; then
     && pass "rename device" || fail "rename device"
 fi
 
-# --- optional IPA flow ---
+# --- optional IPA flow (the smoke user's device was approved above, so it gets install links) ---
 if [ -n "${SMOKE_IPA:-}" ]; then
   if [ -f "$SMOKE_IPA" ]; then
     curl -s -b "$JAR" "${H[@]}" -F "file=@$SMOKE_IPA" -o "$TMP/ver.json" "$BASE_URL/api/admin/apps/upload" || true
@@ -170,6 +170,15 @@ if [ -n "${SMOKE_IPA:-}" ]; then
       done
       [ "$ST" = signed ] && pass "version signed" || fail "version signed (status=$ST)"
       [ "$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/versions/$VID/publish")" = 200 ] && pass "publish -> 200" || fail "publish -> 200"
+      C="$(code -b "$JAR" "$BASE_URL/api/apps/$APP_ID/icon")"
+      if [ "$C" = 200 ]; then pass "icon from the IPA -> 200"
+      else echo "INFO: no icon from this IPA (got $C; the IPA made by make-test-source.py has one)"; fi
+      # a user without an approved device gets no install link
+      JAR2="$TMP/jar2"
+      curl -s -c "$JAR2" -b "$JAR2" -o /dev/null "$BASE_URL/auth/dev-login?email=smoke-nodevice@example.com" || true
+      C="$(curl -s -o "$TMP/nolink.json" -w '%{http_code}' -X POST -b "$JAR2" "${H[@]}" "$BASE_URL/api/apps/$APP_ID/install-link" || echo 000)"
+      grep -q 'no approved device' "$TMP/nolink.json" && [ "$C" = 409 ] \
+        && pass "install-link without approved device -> 409" || fail "install-link without approved device -> 409 (got $C)"
       MURL="$(curl -s -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/apps/$APP_ID/install-link" | python3 -c 'import json,sys;print(json.load(sys.stdin)["manifest_url"])' 2>/dev/null || true)"
       if [ -n "$MURL" ]; then
         # manifest URL is built from BASE_URL; rewrite host to the one we are testing
@@ -190,6 +199,12 @@ if [ -n "${SMOKE_IPA:-}" ]; then
     fail "SMOKE_IPA not found: $SMOKE_IPA"
   fi
 fi
+
+# --- logout: dev login has no IdP session, so there is nowhere else to go ---
+C="$(curl -s -o "$TMP/logout.json" -w '%{http_code}' -X POST -b "$JAR" -c "$JAR" "${H[@]}" "$BASE_URL/auth/logout" || echo 000)"
+python3 -c 'import json,sys;assert json.load(open(sys.argv[1])) == {"redirect": None}' "$TMP/logout.json" 2>/dev/null \
+  && [ "$C" = 200 ] && pass "logout -> 200 {redirect: null}" || fail "logout -> 200 {redirect: null} (got $C)"
+[ "$(code -b "$JAR" "$BASE_URL/api/me")" = 401 ] && pass "after logout /api/me -> 401" || fail "after logout /api/me -> 401"
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "$FAILS CHECK(S) FAILED"; exit 1; fi

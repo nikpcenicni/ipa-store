@@ -107,3 +107,18 @@ def fake_udid_body(udid="00008030-001234567890002E", name="Alice's iPhone") -> b
     xml = plistlib.dumps({"UDID": udid, "PRODUCT": "iPhone14,5", "VERSION": "17.4.1",
                           "SERIAL": "F2LXXXXXXXXX", "DEVICE_NAME": name, "CHALLENGE": "x"})
     return b"0\x82\x0b\xff\x06\t*\x86H\x86\xf7\r\x01\x07\x02\xa0\x82" + xml + b"\x30\x82\x01\x0a\x00\xff\xfe"
+
+
+def give_approved_device(email: str, udid: str | None = None, status: str = "approved") -> int:
+    """A device owned by the user with this email (who must have logged in). Install links need an approved one."""
+    import secrets
+    from app import db as dbm, models as m
+    db = dbm.SessionLocal()
+    try:
+        user = db.query(m.User).filter_by(email=email).one()
+        d = m.Device(udid=udid or secrets.token_hex(20), name="Test iPhone", status=status, user_id=user.id)
+        db.add(d)
+        db.commit()
+        return d.id
+    finally:
+        db.close()
