@@ -1,29 +1,35 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { api, Me, Quota } from './api';
+import { api, Me, Quota, SigningStatus } from './api';
 import { Icon, Logo } from './admin/ui';
 import { latestAction, needsAction } from './admin/model';
+import { SigningBanner } from './SigningPanel';
 import { logoutTarget } from './util';
 
-interface Counts { pending: number; toSign: number; users: number; reports: number; quota: Quota | null }
+interface Counts { pending: number; toSign: number; users: number; reports: number; quota: Quota | null; signing: SigningStatus | null }
 const CountsContext = createContext<{ counts: Counts; refresh: () => void }>({
-  counts: { pending: 0, toSign: 0, users: 0, reports: 0, quota: null }, refresh: () => {},
+  counts: { pending: 0, toSign: 0, users: 0, reports: 0, quota: null, signing: null }, refresh: () => {},
 });
-/** Admin pages call refresh() after changing devices or versions so the sidebar badges stay right. */
+/** Admin pages call refresh() after changing devices, versions or signing dates so the badges and banners stay right. */
 export const useAdminCounts = () => useContext(CountsContext);
 
 function useCounts(admin: boolean) {
-  const [counts, setCounts] = useState<Counts>({ pending: 0, toSign: 0, users: 0, reports: 0, quota: null });
+  const [counts, setCounts] = useState<Counts>({ pending: 0, toSign: 0, users: 0, reports: 0, quota: null, signing: null });
+  const refreshSigning = useCallback(() => {
+    if (admin) api.signingStatus().then((signing) => setCounts((c) => ({ ...c, signing }))).catch(() => { /* banner is best effort */ });
+  }, [admin]);
   const refresh = useCallback(() => {
     if (!admin) return;
-    Promise.all([api.adminDevices(), api.adminApps(), api.users(), api.adminReports('open')]).then(([d, apps, users, reports]) => setCounts({
+    Promise.all([api.adminDevices(), api.adminApps(), api.users(), api.adminReports('open')]).then(([d, apps, users, reports]) => setCounts((c) => ({
+      ...c,
       pending: d.devices.filter((x) => x.status === 'pending').length,
       toSign: apps.filter((a) => needsAction(latestAction(a.versions))).length,
       users: users.length, reports: reports.length, quota: d.quota,
-    })).catch(() => { /* badges are best effort */ });
-  }, [admin]);
+    }))).catch(() => { /* badges are best effort */ });
+    refreshSigning();
+  }, [admin, refreshSigning]);
   useEffect(() => { refresh(); }, [refresh]);
-  return { counts, refresh };
+  return { counts, refresh, refreshSigning };
 }
 
 export default function Shell({ me, children }: { me: Me; children: ReactNode }) {
@@ -34,6 +40,9 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
   const [menu, setMenu] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => { setMenu(false); }, [pathname]);
+  const onAdmin = me.is_admin && pathname.startsWith('/admin');
+  const { refresh, refreshSigning } = value;
+  useEffect(() => { if (onAdmin) refreshSigning(); }, [onAdmin, pathname, refreshSigning]);
   useEffect(() => {
     if (!menu) return;
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
@@ -83,7 +92,10 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
             }}>Log out</button>
           </div>
         </aside>
-        <main className="content">{children}</main>
+        <main className="content">
+          {onAdmin && <SigningBanner status={counts.signing} onChanged={refresh} />}
+          {children}
+        </main>
       </div>
     </CountsContext.Provider>
   );
