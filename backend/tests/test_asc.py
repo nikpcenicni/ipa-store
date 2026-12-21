@@ -2,6 +2,7 @@
 import base64
 import datetime as dt
 import json
+import os
 import plistlib
 
 import httpx
@@ -314,3 +315,28 @@ def test_individual_key_uses_sub(asc_env, monkeypatch):
     from app.services import asc
     payload = json.loads(b64url_dec(asc._token().split(".")[1]))
     assert payload["sub"] == "user" and "iss" not in payload
+
+
+def test_without_a_p12_sync_says_generate_a_certificate(asc_env, admin_client):
+    """Issue #10: the team's existing certificates can't sign here, so don't suggest ASC_CERTIFICATE_ID."""
+    fake = asc_env["fake"]
+    fake.certs["C0"] = {"serialNumber": "AA", "expirationDate": "2099-01-01T00:00:00.000+0000"}
+    fake.certs["C9"] = {"serialNumber": "BB", "expirationDate": "2099-01-01T00:00:00.000+0000"}
+    os.unlink(asc_env["tmp"] / "certs" / "dist.p12")  # no P12_PATH and nothing generated yet
+    assert admin_client.get("/api/admin/apple/status").json()["certificate"]["p12_present"] is False
+    register(admin_client, "00008110-000A1B2C3D4E5F70")
+    admin_client.post(f"/api/admin/devices/{device_id(admin_client, '00008110-000A1B2C3D4E5F70')}/approve", headers=H)
+    wait()
+    job = jobs_list(admin_client)["apple_sync"]
+    assert job["status"] == "failed" and "Generate distribution certificate" in job["error"]
+    assert "ASC_CERTIFICATE_ID" not in job["error"]
+    assert len(fake.devices) == 1 and not fake.profiles  # the device is registered, no unusable profile
+    del fake.certs["C9"]  # one certificate: still not one the store can sign with
+    admin_client.post("/api/admin/apple/sync", headers=H)
+    wait()
+    assert "Generate distribution certificate" in admin_client.get("/api/admin/apple/status").json()["last_error"]
+    assert not fake.profiles
+
+
+def test_p12_present_in_status(asc_env, admin_client):
+    assert admin_client.get("/api/admin/apple/status").json()["certificate"]["p12_present"] is True

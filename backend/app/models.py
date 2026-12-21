@@ -47,6 +47,9 @@ class RegistrationToken(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # what the token was used for, so iOS retrying the same enrollment gets the same answer
+    used_udid: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    used_status: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -74,6 +77,8 @@ class App(Base):
     developer: Mapped[str] = mapped_column(String(255), default="")
     icon_url: Mapped[str] = mapped_column(Text, default="")
     description: Mapped[str] = mapped_column(Text, default="")
+    # App Store app with the same bundle ID, which must be deleted before this build installs (set by an admin)
+    replaces_app: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     versions: Mapped[list["AppVersion"]] = relationship(back_populates="app", order_by="AppVersion.id")
 

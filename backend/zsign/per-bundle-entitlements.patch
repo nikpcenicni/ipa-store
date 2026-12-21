@@ -1,0 +1,54 @@
+ipa-store patch for zsign (https://github.com/zhlynn/zsign), applied in backend/Dockerfile at ZSIGN_COMMIT.
+
+zsign applies one -e entitlements file to every executable, so app extensions were signed with the
+main app's application-identifier (issue #8). With this patch, when ZSIGN_ENTITLEMENTS_DIR is set,
+each bundle whose <dir>/<CFBundleIdentifier>.plist exists is signed with that file; other bundles
+keep the -e entitlements. zsign logs '>>> Entitlements: <bundle id> (per bundle)' for each one.
+The backend writes the directory (services/signer.py) and checks for that log line.
+
+diff --git a/src/bundle.cpp b/src/bundle.cpp
+index 0c679a2..9b9f67a 100644
+--- a/src/bundle.cpp
++++ b/src/bundle.cpp
+@@ -309,7 +309,29 @@ static bool IsAppExtensionPath(const string& strPath)
+ 	return (0 == strPath.rfind("PlugIns/", 0) || 0 == strPath.rfind("Extensions/", 0));
+ }
+ 
++// ipa-store patch: per-bundle entitlements. When ZSIGN_ENTITLEMENTS_DIR is set, a bundle whose
++// <dir>/<CFBundleIdentifier>.plist exists is signed with that file instead of the shared -e
++// entitlements, so app extensions keep their own application-identifier.
+ bool ZBundle::SignNode(jvalue& jvNode)
++{
++	ZSignAsset* pAsset = m_pSignAsset;
++	string strSaved = pAsset->m_strEntitleData;
++	const char* szDir = getenv("ZSIGN_ENTITLEMENTS_DIR");
++	string strId = jvNode["bundle_id"];
++	if (NULL != szDir && 0 != *szDir && !strId.empty() && '.' != strId[0] &&
++		string::npos == strId.find('/') && string::npos == strId.find('\\')) {
++		string strData;
++		if (ZFile::ReadFileV(strData, "%s/%s.plist", szDir, strId.c_str()) && !strData.empty()) {
++			pAsset->m_strEntitleData = strData;
++			ZLog::PrintV(">>> Entitlements: \t%s (per bundle)\n", strId.c_str());
++		}
++	}
++	bool bRet = SignNodeImpl(jvNode);
++	pAsset->m_strEntitleData = strSaved;
++	return bRet;
++}
++
++bool ZBundle::SignNodeImpl(jvalue& jvNode)
+ {
+ 	if (jvNode.has("files")) {
+ 		for (size_t i = 0; i < jvNode["files"].size(); i++) {
+diff --git a/src/bundle.h b/src/bundle.h
+index ce16c79..a94126f 100644
+--- a/src/bundle.h
++++ b/src/bundle.h
+@@ -38,6 +38,7 @@ public:
+ 
+ private:
+ 	bool SignNode(jvalue& jvNode);
++	bool SignNodeImpl(jvalue& jvNode);
+ 	void GetNodeChangedFiles(jvalue& jvNode);
+ 	void GetChangedFiles(jvalue& jvNode, vector<string>& arrChangedFiles);
+ 	bool ModifyPluginsBundleId(const string& strOldBundleId, const string& strNewBundleId);

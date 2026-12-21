@@ -35,7 +35,7 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
     if len(body) > 256 * 1024:
         raise HTTPException(413, "body too large")
     rt = db.scalar(select(m.RegistrationToken).where(m.RegistrationToken.token == token)) if token else None
-    if rt is None or rt.used_at is not None or rt.expires_at < m.utcnow():
+    if rt is None or rt.expires_at < m.utcnow():
         raise HTTPException(400, "invalid or expired registration token")
     try:
         data = udid_parse.parse_udid_body(body)
@@ -44,8 +44,15 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
     udid_v = str(data["UDID"]).strip()
     if not device_links.UDID_RE.match(udid_v):
         raise HTTPException(400, "invalid UDID")
+    if rt.used_at is not None:
+        # iOS posts again when the user taps Install a second time. Same device: answer as before.
+        if rt.used_udid and rt.used_status and rt.used_udid.lower() == udid_v.lower():
+            log.info("registration token reused by the same device; repeating status %s", rt.used_status)
+            return _done(rt.used_status)
+        raise HTTPException(400, "invalid or expired registration token")
     # consume token only for a well-formed request
     rt.used_at = m.utcnow()
+    rt.used_udid = udid_v
     fields = dict(name=str(data.get("DEVICE_NAME") or "")[:255], model=str(data.get("PRODUCT") or "")[:64],
                   os_version=str(data.get("VERSION") or "")[:64], serial=str(data.get("SERIAL") or "")[:64])
     # exact, case-insensitive match (never LIKE: user input must not act as a pattern)
@@ -59,6 +66,7 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
         if outcome != "owned-by-other":  # someone else's device: change nothing
             for k, v in fields.items():
                 setattr(dev, k, v)
+    rt.used_status = outcome
     db.commit()
     audit.record(db, rt.user_id, "device.register", udid_v, outcome)
     if new:
@@ -69,4 +77,8 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
     elif outcome == "owned-by-other":
         notify.send("Device enrollment conflict",
                     f"{dev.name or dev.udid} was enrolled by a different account than its owner or claim; nothing changed")
+    return _done(outcome)
+
+
+def _done(outcome: str) -> Response:
     return Response(status_code=301, headers={"Location": f"{settings.base_url}/register?status={outcome}"})

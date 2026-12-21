@@ -2,6 +2,7 @@
 import os
 import plistlib
 import secrets
+import shutil
 import subprocess
 from ..config import settings
 from .. import models as m
@@ -48,14 +49,22 @@ def ensure_raw(db, version: m.AppVersion, log) -> str:
     return path
 
 
-def write_entitlements(raw: str, out_dir: str, log) -> str | None:
-    """Build the entitlements file for this IPA (see services/entitlements.py). None = let zsign use the
-    profile's entitlements, the old behaviour, when SIGNING_TEAM_ID is not set."""
+def _dump(ents: dict, path: str):
+    with open(path, "wb") as f:
+        plistlib.dump(ents, f, fmt=plistlib.FMT_XML)
+
+
+def write_entitlements(raw: str, out_dir: str, log) -> tuple[str | None, str | None, list[str]]:
+    """Build the entitlements for this IPA (see services/entitlements.py).
+
+    Returns (file for zsign -e, directory for ZSIGN_ENTITLEMENTS_DIR, bundle ids of nested bundles written
+    there). (None, None, []) = let zsign use the profile's entitlements, the old behaviour, when
+    SIGNING_TEAM_ID is not set."""
     team = settings.signing_team_id
     if not team:
         log("warning: SIGNING_TEAM_ID is not set, so zsign copies the profile's entitlements; with a wildcard "
             "profile the app installs but will not launch")
-        return None
+        return None, None, []
     try:
         bundle_id, app_ents = entitlements.read_app(raw)
     except entitlements.EntitlementsError as e:
@@ -68,9 +77,38 @@ def write_entitlements(raw: str, out_dir: str, log) -> str | None:
     if dropped:
         log("dropped entitlements a wildcard Ad Hoc profile cannot grant: " + ", ".join(dropped))
     path = os.path.join(out_dir, f".ents-{secrets.token_hex(6)}.plist")
-    with open(path, "wb") as f:
-        plistlib.dump(ents, f, fmt=plistlib.FMT_XML)
-    return path
+    _dump(ents, path)
+
+    try:
+        nested = entitlements.read_nested(raw)
+    except entitlements.EntitlementsError as e:
+        log(f"could not read the app extensions ({e}); they get the main app's entitlements")
+        nested = []
+    if not nested:
+        return path, None, []
+    ents_dir = os.path.join(out_dir, f".ents-{secrets.token_hex(6)}.d")
+    os.mkdir(ents_dir, 0o700)
+    written = []
+    for where, ext_id, ext_ents in nested:
+        if ext_id in written or ext_id == bundle_id:
+            continue
+        if ext_ents is None:
+            log(f"could not read the entitlements of {where.split('/', 2)[-1]}; signing it with the minimal set")
+        built, ext_dropped = entitlements.build(ext_ents or {}, ext_id, team)
+        _dump(built, os.path.join(ents_dir, f"{ext_id}.plist"))
+        written.append(ext_id)
+        log(f"entitlements for {where.split('/', 2)[-1]}: application-identifier={built['application-identifier']}"
+            + (f"; dropped {', '.join(ext_dropped)}" if ext_dropped else ""))
+    return path, ents_dir, written
+
+
+def _check_per_bundle(output: str, expected: list[str], log):
+    """The store's zsign patch logs each bundle it signed with its own entitlements; stock zsign doesn't."""
+    missing = [b for b in expected if f"{b} (per bundle)" not in output]
+    if missing:
+        log("warning: zsign did not apply per-bundle entitlements to " + ", ".join(missing)
+            + "; they were signed with the main app's application-identifier. ZSIGN_BIN must be the store's "
+            "patched zsign (backend/zsign/), as built into the backend image")
 
 
 def sign_version(db, version: m.AppVersion, log):
@@ -88,7 +126,7 @@ def sign_version(db, version: m.AppVersion, log):
         out = signed_path(version.id)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         tmp = os.path.join(os.path.dirname(out), f"{version.id}.{secrets.token_hex(4)}.tmp.ipa")
-        ents_path = write_entitlements(raw, os.path.dirname(out), log)
+        ents_path, ents_dir, nested = write_entitlements(raw, os.path.dirname(out), log)
         cmd = [settings.zsign_bin, "-f", "-k", p12_path]
         if settings.p12_password:
             cmd += ["-p", settings.p12_password]
@@ -98,13 +136,15 @@ def sign_version(db, version: m.AppVersion, log):
         cmd += ["-o", tmp, raw]
         log("run: " + redact(" ".join(cmd)))
         try:
-            proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=600)
+            env = {**os.environ, "ZSIGN_ENTITLEMENTS_DIR": ents_dir} if ents_dir else None
+            proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=600, env=env)
         except (OSError, subprocess.TimeoutExpired) as e:
             raise SignError(redact(f"zsign failed to run: {e}")) from e
         for line in redact((proc.stdout or "") + (proc.stderr or "")).splitlines()[-40:]:
             log("zsign: " + line)
         if proc.returncode != 0 or not os.path.exists(tmp):
             raise SignError(f"zsign exited with {proc.returncode}")
+        _check_per_bundle((proc.stdout or "") + (proc.stderr or ""), nested, log)
         os.replace(tmp, out)
         version.signed_at = m.utcnow()
         version.error = None
@@ -126,5 +166,7 @@ def sign_version(db, version: m.AppVersion, log):
                 os.unlink(tmp)
             if locals().get("ents_path") and os.path.exists(ents_path):
                 os.unlink(ents_path)
+            if locals().get("ents_dir") and os.path.isdir(ents_dir):
+                shutil.rmtree(ents_dir)
         except OSError:
             pass

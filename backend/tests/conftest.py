@@ -26,12 +26,18 @@ def env(tmp_path, monkeypatch):
     argv_log = tmp_path / "zsign-argv.jsonl"
     fake = tmp_path / "fake-zsign"
     fake.write_text(f"""#!{sys.executable}
-import json, shutil, sys
+import json, os, shutil, sys
 a = sys.argv[1:]
 open({str(argv_log)!r}, "a").write(json.dumps(a) + "\\n")
 shutil.copy(a[-1], a[a.index("-o") + 1])
 if "-e" in a:
     shutil.copy(a[a.index("-e") + 1], {str(tmp_path / "zsign-entitlements.plist")!r})
+d = os.environ.get("ZSIGN_ENTITLEMENTS_DIR")
+if d:  # like the store's patched zsign: record the files and log each bundle it used one for
+    shutil.copytree(d, {str(tmp_path / "zsign-ents-dir")!r}, dirs_exist_ok=True)
+    if not os.path.exists({str(tmp_path / "stock-zsign")!r}):
+        for f in sorted(os.listdir(d)):
+            print(">>> Entitlements: \t" + f[:-6] + " (per bundle)")
 """)
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     vals = {

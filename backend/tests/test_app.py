@@ -150,8 +150,15 @@ def test_udid_callback_creates_pending_and_token_single_use(user_client):
     assert d.model == "iPhone14,5" and d.os_version == "17.4.1" and d.name == "Alice's iPhone"
     assert d.user_id is not None
     db.close()
+    # iOS retrying with the same device (the user tapped Install again) gets the first answer (issue #9)
     r = user_client.post(f"/register/udid?token={tok}", content=fake_udid_body())
+    assert r.status_code == 301 and r.headers["location"].endswith("/register?status=pending")
+    # the used token cannot enroll a different device
+    r = user_client.post(f"/register/udid?token={tok}", content=fake_udid_body("00008030-00123456789000FF"))
     assert r.status_code == 400
+    db = db_session()
+    assert db.query(m.Device).count() == 1
+    db.close()
     r = user_client.get("/register/profile")
     assert r.status_code == 200
 

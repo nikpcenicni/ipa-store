@@ -57,6 +57,16 @@ def signing_paths() -> tuple[str, str]:
     return p12, prov
 
 
+def p12_available() -> bool:
+    """Whether the store has a .p12 to sign with (existence only; its contents are never read)."""
+    return os.path.exists(signing_paths()[0])
+
+
+NO_P12 = ("the store has no .p12 yet, so it cannot sign with any of the team's existing distribution "
+          "certificates (their private keys are on the machines that created them). Generate one: "
+          "Admin → Devices → Generate distribution certificate")
+
+
 def config_issues() -> list[str]:
     """Problems that stop automation from working. Checks existence only."""
     if not settings.asc_enabled:
@@ -195,6 +205,10 @@ def _pick_certificate(api: Api, st: m.AppleState, log) -> str:
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     certs = [c for c in api.all("/v1/certificates", {"filter[certificateType]": CERT_TYPES})
              if (_ts(c["attributes"].get("expirationDate")) or now) > now]
+    if not p12_available():
+        # Picking (or pinning with ASC_CERTIFICATE_ID) one of these would build a profile nothing here can sign
+        # for. Devices were registered above; the profile waits for a certificate the store owns.
+        raise AscError(NO_P12)
     if len(certs) == 1:
         log(f"using distribution certificate {certs[0]['id']}")
         return certs[0]["id"]
@@ -340,7 +354,8 @@ def status(db) -> dict:
         "configured": settings.asc_enabled and not [i for i in issues if not i.startswith("P12_PASSWORD")],
         "issues": issues,
         "certificate": {"id": settings.asc_certificate_id or st.cert_id, "serial": st.cert_serial,
-                        "expires_at": schemas.iso(st.cert_expires_at), "managed": managed_p12},
+                        "expires_at": schemas.iso(st.cert_expires_at), "managed": managed_p12,
+                        "p12_present": p12_available()},
         "profile": {"id": st.profile_id, "name": st.profile_name,
                     "expires_at": schemas.iso(st.profile_expires_at),
                     "device_count": st.profile_device_count, "managed": managed_prov},

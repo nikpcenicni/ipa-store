@@ -30,6 +30,10 @@ class AssignIn(BaseModel):
     email: str | None = None
 
 
+class AppPatch(BaseModel):
+    replaces_app: str | None = None
+
+
 def device_out(d: m.Device, with_email=False, claim_email: str | None = None):
     out = {"id": d.id, "udid": d.udid, "name": d.name, "model": d.model,
            "os_version": d.os_version, "serial": d.serial, "status": d.status,
@@ -54,7 +58,7 @@ def version_out(v: m.AppVersion, with_app_name=False):
 def app_out(a: m.App, published: m.AppVersion | None):
     from .services import icons
     return {"id": a.id, "bundle_id": a.bundle_id, "name": a.name, "developer": a.developer,
-            "icon_url": icons.public_url(a.id), "description": a.description,
+            "icon_url": icons.public_url(a.id), "description": a.description, "replaces_app": a.replaces_app or None,
             "published_version": version_out(published) if published else None}
 
 
@@ -72,7 +76,7 @@ def admin_app_out(a: m.App, versions: list):
     from .services import icons
     return {"id": a.id, "bundle_id": a.bundle_id, "name": a.name, "developer": a.developer,
             "icon_url": f"/api/admin/apps/{a.id}/icon" if icons.cached(a.id) else None,
-            "description": a.description,
+            "description": a.description, "replaces_app": a.replaces_app or None,
             "source_ids": sorted({v.source_id for v in versions}, key=lambda x: (x is None, x or 0)),
             "versions": [version_out(v) for v in versions]}
 
