@@ -66,22 +66,14 @@ services:
       interval: 10s
       retries: 5
 
-  authentik-redis:
-    profiles: [authentik]
-    image: docker.io/library/redis:alpine
-    restart: unless-stopped
-    command: --save 60 1 --loglevel warning
-    volumes:
-      - authentik_redis:/data
-
   authentik-server:
     profiles: [authentik]
-    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2025.2.4}
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.11.1}
     restart: unless-stopped
+    shm_size: 512mb
     command: server
     environment: &authentik-env
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?set AUTHENTIK_SECRET_KEY in .env}
-      AUTHENTIK_REDIS__HOST: authentik-redis
       AUTHENTIK_POSTGRESQL__HOST: authentik-db
       AUTHENTIK_POSTGRESQL__USER: authentik
       AUTHENTIK_POSTGRESQL__NAME: authentik
@@ -91,26 +83,23 @@ services:
       - "${AUTHENTIK_PORT_HTTP:-9000}:9000"
       - "${AUTHENTIK_PORT_HTTPS:-9443}:9443"
     volumes:
-      - authentik_media:/media
+      - authentik_data:/data
     depends_on:
       authentik-db:
         condition: service_healthy
-      authentik-redis:
-        condition: service_started
 
   authentik-worker:
     profiles: [authentik]
-    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2025.2.4}
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.11.1}
     restart: unless-stopped
+    shm_size: 512mb
     command: worker
     environment: *authentik-env
     volumes:
-      - authentik_media:/media
+      - authentik_data:/data
     depends_on:
       authentik-db:
         condition: service_healthy
-      authentik-redis:
-        condition: service_started
 
   # ---- optional: push notifications (profile: gotify) ----
   gotify:
@@ -130,6 +119,5 @@ volumes:
   caddy_data:
   caddy_config:
   authentik_db:
-  authentik_redis:
-  authentik_media:
+  authentik_data:
   gotify_data:

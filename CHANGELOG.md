@@ -13,6 +13,9 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 ### Added
 - A website on GitHub Pages (https://pcenicni.dev/ipa-store/): a home page, and the docs rendered from the repo's Markdown with search, built and published by the `pages` workflow (`website/`).
 
+### Changed
+- **Breaking** (Compose `authentik` profile only): Authentik defaults to `2026.11.1` (was `2025.2.4`). Authentik no longer uses Redis, so the `authentik-redis` service and its volume are gone, and Authentik's files now live in the `authentik_data` volume mounted at `/data` (was `authentik_media` at `/media`). If you run this profile: back up the `authentik_db` volume, read Authentik's release notes between your version and 2026.11, and move any custom media into the new volume. Or pin `AUTHENTIK_TAG` to your current version until you are ready.
+
 ## [0.3.0] - 2026-12-21
 
 ### Upgrading
