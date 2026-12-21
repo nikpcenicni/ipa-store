@@ -1,11 +1,22 @@
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../api';
-import { Badge, fmtDate, useLoad } from '../util';
+import { api, Device } from '../api';
+import { askDeviceName, Badge, errMsg, fmtDate, osLabel, useLoad } from '../util';
 import { Icon, PageHead } from '../admin/ui';
 
 export default function Register() {
   const [sp] = useSearchParams();
-  const { data: devices, error } = useLoad(api.myDevices);
+  const { data: devices, error, reload } = useLoad(api.myDevices);
+  const [busy, setBusy] = useState(false);
+  const [renameErr, setRenameErr] = useState<string | null>(null);
+
+  async function rename(d: Device) {
+    const name = askDeviceName(d.name);
+    if (name === null) return;
+    setBusy(true); setRenameErr(null);
+    try { await api.renameMyDevice(d.id, name); await reload(); }
+    catch (e) { setRenameErr(errMsg(e)); } finally { setBusy(false); }
+  }
   return (
     <div className="stack" style={{ maxWidth: 760 }}>
       <PageHead title="My devices" sub="Register the iPhone or iPad you want to install apps on." />
@@ -27,6 +38,7 @@ export default function Register() {
       </section>
       <div className="section-head"><h2>Your devices</h2>{devices && <span className="tag">{devices.length}</span>}</div>
       {error && <div className="banner err">{error}</div>}
+      {renameErr && <div className="banner err">{renameErr}</div>}
       {devices && devices.length === 0 && <p className="muted" style={{ margin: 0 }}>No devices registered yet.</p>}
       {devices && devices.length > 0 && (
         <div className="card flush list">
@@ -36,9 +48,12 @@ export default function Register() {
               <div className="dev-main">
                 <div><strong>{d.name || 'Unnamed device'}</strong> <span className="muted small">{d.model}</span></div>
                 <div className="mono muted">{d.udid}</div>
-                <div className="xs muted">iOS {d.os_version || '?'} · registered {fmtDate(d.created_at)}</div>
+                <div className="xs muted" title={d.os_version ? `Build ${d.os_version}` : undefined}>
+                  {osLabel(d) || 'iOS version unknown'} · registered {fmtDate(d.created_at)}
+                </div>
               </div>
               <Badge status={d.status} />
+              <button type="button" className="btn sm" disabled={busy} onClick={() => rename(d)}>Rename</button>
             </div>
           ))}
         </div>

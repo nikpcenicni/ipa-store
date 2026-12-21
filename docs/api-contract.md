@@ -43,6 +43,8 @@ backend paths exactly.
 | `SOURCE_ALLOW_HTTP` | `0` | `1` also allows `http://` source and download URLs (local development only). Otherwise only `https://` is fetched, on every redirect hop |
 | `SOURCES_CONFIG` | `` | optional path to a JSON list `[{"name":..,"url":..}]` seeded on startup (optional `"kind"`, `"asset_pattern"`, `"include_prereleases"` as in `POST /api/admin/sources`) |
 | `GITHUB_TOKEN` | `` | optional GitHub token sent (as `Authorization: Bearer`) only to `api.github.com` when reading releases of GitHub sources. Raises the API limit from 60 to 5000 requests an hour. Never logged or returned. Public repositories only |
+| `IOS_BUILDS_URL` | `` | optional https URL of an iOS build table (JSON object `{"22C152": "18.2", …}`) downloaded every `IOS_BUILDS_SYNC_HOURS` and merged over the table bundled with the store, so new iOS releases show their version without a store upgrade. Off when empty. The host must be in `SOURCE_ALLOWED_HOSTS` (same https and redirect checks as sources). The repo's own table is `https://raw.githubusercontent.com/nikpcenicni/ipa-store/main/backend/app/data/ios_builds.json` (host `raw.githubusercontent.com`), regenerated weekly from ipsw.me |
+| `IOS_BUILDS_SYNC_HOURS` | `24` | how often `IOS_BUILDS_URL` is downloaded (minimum 1) |
 | `DEVICE_LIMIT` | `100` | hard block |
 | `DEVICE_WARN` | `80` | warning threshold |
 | `INSTALL_TOKEN_TTL` | `3600` | seconds, for manifest/IPA links |
@@ -114,6 +116,7 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
 ## User API
 
 - `GET /api/devices/mine` → `[Device]`
+- `PATCH /api/devices/{id}` `{"name": str}` → `Device` — rename one of your own devices (404 for anyone else's). The name is trimmed, control characters become spaces, 1–50 characters (Apple's limit) else 400. It is only stored in the store: the name in the Apple Developer account does not change.
 - `GET /api/apps` → `[App]` — only apps with a published version.
 - `GET /api/apps/{id}` → `App` (404 if no published version)
 - `GET /api/apps/{id}/icon` → the cached icon (`image/png|jpeg|gif|webp`, `Content-Security-Policy: default-src 'none'; sandbox`); 404 if the app has no published version or no cached icon.
@@ -155,6 +158,7 @@ GET  /api/admin/devices/export.txt      → Apple batch import file (see below)
 POST /api/admin/devices/import          (multipart file=.txt/.csv) → 200 ImportResult
 POST /api/admin/devices/import-apple    → 200 ImportResult   (409 when App Store Connect automation is disabled)
 POST /api/admin/devices/{id}/assign  {"email": str|null} → 200 Device+user_email+claim_email
+PATCH /api/admin/devices/{id}       {"name": str} → 200 Device+user_email+claim_email   (same rules as PATCH /api/devices/{id})
 POST /api/admin/devices/assign-bulk   (multipart file=.csv/.txt) → 200 BulkAssignResult
 POST /api/admin/resign-all              → 202 {"job_id": int}
 GET  /api/admin/jobs?limit=20           → [Job]
@@ -324,7 +328,9 @@ AppleStatus {"enabled": bool, "auto_sync": bool, "configured": bool, "issues": [
 
 ```
 Quota   {"counted": int, "limit": int, "warn_at": int, "warning": bool, "blocked": bool}
-Device  {"id","udid","name","model","os_version","serial","status","user_id","created_at","approved_at"}
+Device  {"id","udid","name","model","os_version","ios_version","serial","status","user_id","created_at","approved_at"}
+        os_version = the build the device reported at enrollment (e.g. "22C152"); ios_version = its version from the
+        build table (e.g. "18.2"), null when the build is unknown or missing
         admin list adds "user_email" (null = unowned) and "claim_email" (pending assignment, else null)
 App     {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
          "category": Category|null, "published_version": Version|null}

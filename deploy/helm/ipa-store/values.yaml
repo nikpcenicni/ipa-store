@@ -69,6 +69,11 @@ config:
   # Hosts that sources AND IPA downloads may be fetched from (comma list). GitHub release sources also need
   # api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
   sourceAllowedHosts: ""
+  # Optional: download a newer iOS build table (build -> version) on a schedule, so new iOS releases show their
+  # version without a store upgrade. Add its host (raw.githubusercontent.com) to sourceAllowedHosts. Empty = off.
+  # iosBuildsUrl: https://raw.githubusercontent.com/nikpcenicni/ipa-store/main/backend/app/data/ios_builds.json
+  iosBuildsUrl: ""
+  iosBuildsSyncHours: 24
   # Also allow http:// source and download URLs. Local development only.
   sourceAllowHttp: false
   deviceLimit: 100

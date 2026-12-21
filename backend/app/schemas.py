@@ -26,6 +26,10 @@ class GithubPreviewIn(BaseModel):
     include_prereleases: bool = False
 
 
+class DeviceRename(BaseModel):
+    name: str
+
+
 class AssignIn(BaseModel):
     email: str | None = None
 
@@ -42,9 +46,16 @@ def category_of(a: m.App) -> str | None:
     return a.category or a.source_category or None
 
 
+def clean_device_name(name: str) -> str | None:
+    """Trimmed, control characters as spaces, 1-50 characters (Apple's device name limit); None if invalid."""
+    name = " ".join("".join(" " if ord(c) < 32 or ord(c) == 127 else c for c in name or "").split())
+    return name if 1 <= len(name) <= 50 else None
+
+
 def device_out(d: m.Device, with_email=False, claim_email: str | None = None):
+    from .services import ios_builds
     out = {"id": d.id, "udid": d.udid, "name": d.name, "model": d.model,
-           "os_version": d.os_version, "serial": d.serial, "status": d.status,
+           "os_version": d.os_version, "ios_version": ios_builds.version_for(d.os_version), "serial": d.serial, "status": d.status,
            "user_id": d.user_id, "created_at": iso(d.created_at), "approved_at": iso(d.approved_at)}
     if with_email:
         out["user_email"] = d.user.email if d.user else None

@@ -8,7 +8,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import api_deps, require_user
 from .. import models as m, schemas
-from ..services import icons, install_tokens
+from ..services import audit, icons, install_tokens
 
 router = APIRouter(prefix="/api", dependencies=api_deps)
 
@@ -23,6 +23,27 @@ def published_version(db, app_id: int):
 def my_devices(user: m.User = Depends(require_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(m.Device).where(m.Device.user_id == user.id).order_by(m.Device.id)).all()
     return [schemas.device_out(d) for d in rows]
+
+
+@router.patch("/devices/{device_id}")
+def rename_my_device(device_id: int, body: schemas.DeviceRename, user: m.User = Depends(require_user),
+                     db: Session = Depends(get_db)):
+    d = db.get(m.Device, device_id)
+    if d is None or d.user_id != user.id:
+        raise HTTPException(404, "device not found")
+    return schemas.device_out(_rename(db, user, d, body.name))
+
+
+def _rename(db, actor, d: m.Device, name: str) -> m.Device:
+    clean = schemas.clean_device_name(name)
+    if clean is None:
+        raise HTTPException(400, "name must be 1 to 50 characters")
+    if clean != d.name:
+        old = d.name
+        d.name = clean
+        db.commit()
+        audit.record(db, actor, "device.rename", d.udid, f"{old!r} -> {clean!r}"[:500])
+    return d
 
 
 @router.get("/apps")

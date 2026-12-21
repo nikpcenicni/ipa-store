@@ -4,7 +4,7 @@ import { api, ApiError, AppleStatus, Device } from '../api';
 import ApplePanel from '../ApplePanel';
 import ImportDevices from '../ImportDevices';
 import { QuotaCard, useAdminCounts } from '../Shell';
-import { Badge, errMsg, NotAuthorized, useLoad } from '../util';
+import { askDeviceName, Badge, errMsg, NotAuthorized, osLabel, useLoad } from '../util';
 import { Facet, facetTest, parseFacet } from './model';
 import { PageHead, SearchBox } from './ui';
 
@@ -56,6 +56,16 @@ export default function Devices() {
       if (e instanceof ApiError && e.status === 409) setMsg({ kind: 'err', text: `Cannot approve: ${e.message}. The device quota is full.` });
       else setMsg({ kind: 'err', text: errMsg(e) });
     } finally { setBusy(false); await changed(); }
+  }
+
+  async function rename(d: Device) {
+    const name = askDeviceName(d.name);
+    if (name === null) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.renameDevice(d.id, name);
+      setMsg({ kind: 'ok', text: `Renamed to ${r.name}.` });
+    } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { setBusy(false); await changed(); }
   }
 
   async function assign(d: Device) {
@@ -144,7 +154,7 @@ export default function Devices() {
                     </div>
                     <span className="dev-owner">{d.user_id !== null ? (d.user_email || nameOf(d.user_id))
                       : d.claim_email ? `Links to ${d.claim_email} at sign-in` : 'No owner'}</span>
-                    <span className="dev-os">{d.os_version ? `iOS ${d.os_version}` : ''}</span>
+                    <span className="dev-os" title={d.os_version ? `Build ${d.os_version}` : undefined}>{osLabel(d)}</span>
                     <Badge status={d.status} />
                     <span className="actions">
                       {(d.status === 'pending' || d.status === 'rejected' || d.status === 'disabled') && (
@@ -153,6 +163,7 @@ export default function Devices() {
                       {d.status === 'pending' && <button type="button" className="btn sm danger" disabled={busy} onClick={() => act('reject', d)}>Reject</button>}
                       <button type="button" className={`btn sm ${d.user_id === null ? 'strong' : ''}`} disabled={busy} onClick={() => assign(d)}>
                         {d.user_id === null ? (d.claim_email ? 'Change claim' : 'Assign') : 'Reassign'}</button>
+                      <button type="button" className="btn sm" disabled={busy} onClick={() => rename(d)}>Rename</button>
                       {d.status === 'approved' && <button type="button" className="btn sm danger" disabled={busy} onClick={() => act('disable', d)}>Disable</button>}
                     </span>
                   </div>

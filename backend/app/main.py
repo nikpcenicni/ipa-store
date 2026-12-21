@@ -10,7 +10,7 @@ from .db import init_db, SessionLocal
 from . import models as m
 from .routes import (auth_routes, register, user_api, install, admin_devices, admin_sources,
                      admin_sign, admin_apple, admin_users, feedback, metrics)
-from .services import jobs, source_sync
+from .services import ios_builds, jobs, source_sync
 
 log = logging.getLogger("ipa_store")
 
@@ -60,9 +60,11 @@ async def lifespan(app: FastAPI):
     os.makedirs(os.path.join(settings.storage_dir, "signed"), exist_ok=True)
     jobs.recover_stuck()
     seed_sources()
+    ios_builds.start_scheduler()
     if settings.allow_dev_login:
         log.warning("ALLOW_DEV_LOGIN=1: /auth/dev-login is ENABLED. Never use this in production.")
     yield
+    ios_builds.stop_scheduler()
 
 
 def create_app() -> FastAPI:

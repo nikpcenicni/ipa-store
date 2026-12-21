@@ -86,6 +86,11 @@ With App Store Connect automation: **Generate distribution certificate** replace
 - **Assign owners** (under *Import existing devices*) takes a `udid,email` file. It never moves a device that already has an owner; use **Assign** on that device instead.
 - Every import, assignment and link is in the audit log (`device.import`, `device.assign`, `device.unassign`, `device.link`).
 
+## Device names and iOS versions
+- Users can rename their own devices on **My devices**, and admins any device with **Rename** in **Admin → Devices**. Names are up to 50 characters (Apple's limit) and only change in the store: the name in the Apple Developer account stays as it is. New names are used in the Apple import file for devices not yet in the portal.
+- Devices report a build number when they register (for example `22C152`). The store shows the matching version (`iOS 18.2`) from a table bundled with each release, and the raw build when it doesn't know it.
+- To pick up new iOS releases between store upgrades, set `IOS_BUILDS_URL` (Helm `config.iosBuildsUrl`) to `https://raw.githubusercontent.com/nikpcenicni/ipa-store/main/backend/app/data/ios_builds.json` and add `raw.githubusercontent.com` to `SOURCE_ALLOWED_HOSTS`. The store downloads it at start-up and every `IOS_BUILDS_SYNC_HOURS` (24 by default) and keeps the last good copy in the storage volume. A weekly GitHub workflow regenerates that file from ipsw.me.
+
 ## Monitoring
 `GET /metrics` (Prometheus text). Caddy only answers it from private addresses. Set `METRICS_TOKEN` to require a bearer token as well.
 

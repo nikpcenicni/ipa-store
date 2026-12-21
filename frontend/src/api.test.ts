@@ -46,6 +46,19 @@ describe('device linking calls', () => {
     expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ email: null });
   });
 
+  it('rename sends PATCH with the CSRF header, for users and admins', async () => {
+    const f = vi.fn().mockImplementation(async () => new Response('{"id":3,"name":"New"}', { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    const { api } = await import('./api');
+    await api.renameMyDevice(3, 'New');
+    await api.renameDevice(4, 'Other');
+    expect(f.mock.calls[0][0]).toBe('/api/devices/3');
+    expect(f.mock.calls[1][0]).toBe('/api/admin/devices/4');
+    expect(f.mock.calls[0][1].method).toBe('PATCH');
+    expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ name: 'Other' });
+    expect(new Headers(f.mock.calls[0][1].headers).get('X-Requested-With')).toBe('ipa-store');
+  });
+
   it('bulk assign uploads the file as multipart', async () => {
     const f = vi.fn().mockImplementation(async () => new Response('{"assigned":1,"claimed":2,"skipped":[]}', { status: 200 }));
     vi.stubGlobal('fetch', f);
