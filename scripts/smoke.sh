@@ -138,6 +138,12 @@ C="$(curl -s -o "$TMP/bulk.json" -w '%{http_code}' -b "$JAR" "${H[@]}" -F "file=
   "$BASE_URL/api/admin/devices/assign-bulk" || echo 000)"
 python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["assigned"]+d["claimed"]+len(d["skipped"])==1' "$TMP/bulk.json" 2>/dev/null \
   && [ "$C" = 200 ] && pass "bulk assign -> 200" || fail "bulk assign -> 200 (got $C)"
+if [ -n "$IMP_ID" ]; then
+  curl -s -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"name":"Smoke Renamed"}' \
+    "$BASE_URL/api/admin/devices/$IMP_ID" -o "$TMP/rename.json" || true
+  python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["name"]=="Smoke Renamed" and "ios_version" in d' "$TMP/rename.json" 2>/dev/null \
+    && pass "rename device" || fail "rename device"
+fi
 
 # --- optional IPA flow ---
 if [ -n "${SMOKE_IPA:-}" ]; then

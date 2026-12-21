@@ -6,6 +6,20 @@ export function errMsg(e: unknown): string {
 }
 export const isForbidden = (e: unknown) => e instanceof ApiError && e.status === 403;
 
+/** "iOS 18.2" when the build is known, else the raw build the device reported. */
+export function osLabel(d: { os_version: string | null; ios_version: string | null }): string {
+  if (d.ios_version) return `iOS ${d.ios_version}`;
+  return d.os_version ? `Build ${d.os_version}` : '';
+}
+
+/** Ask for a new device name; null when cancelled or unchanged. Apple's limit is 50 characters. */
+export function askDeviceName(current: string | null): string | null {
+  const input = prompt('Device name (up to 50 characters). This only changes the name in this store, not in the Apple Developer account.', current || '');
+  if (input === null) return null;
+  const name = input.trim();
+  return name && name !== (current || '') ? name : null;
+}
+
 export function fmtDate(s: string | null | undefined): string {
   if (!s) return '—';
   const d = new Date(s.endsWith('Z') || /[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z');

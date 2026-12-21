@@ -86,8 +86,8 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 - [x] Import devices already registered with Apple, from a file or (with automation) from the App Store Connect API
 - [x] Link imported devices to accounts by registering the phone or by admin assignment by email (claim applied at login)
 - [x] Bulk assignment from a `udid,email` file (devices already in the store; never takes a device from another user)
-- [ ] Let users rename their own devices (and admins any device). The name comes from enrollment or the import file and is only used in the store; renaming does not change the name in the Apple Developer account
-- [ ] Show the iOS version (for example `iOS 18.2`) instead of the build number the enrollment payload reports in `VERSION` (for example `22C152`): map the build to its version from a bundled table, and keep the build as a detail for builds the table doesn't know
+- [x] Let users rename their own devices (and admins any device). The name comes from enrollment or the import file and is only used in the store; renaming does not change the name in the Apple Developer account
+- [x] Show the iOS version (for example `iOS 18.2`) instead of the build number the enrollment payload reports in `VERSION` (for example `22C152`): map the build to its version from a bundled table, and keep the build as a detail for builds the table doesn't know. The table is regenerated weekly from ipsw.me, and deployments can download it on a schedule (`IOS_BUILDS_URL`)
 
 ### Milestone 3: Native iOS/iPadOS store app
 A companion app the store signs and publishes like any other app. After a user registers a device and installs it once from Safari, the app works as the store on the device, with no need for Safari.

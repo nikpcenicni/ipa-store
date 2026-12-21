@@ -2,7 +2,7 @@ export interface Me { id: number; email: string; name: string | null; is_admin: 
 export interface Quota { counted: number; limit: number; warn_at: number; warning: boolean; blocked: boolean }
 export type DeviceStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
 export interface Device {
-  id: number; udid: string; name: string | null; model: string | null; os_version: string | null;
+  id: number; udid: string; name: string | null; model: string | null; os_version: string | null; ios_version: string | null;
   serial: string | null; status: DeviceStatus; user_id: number | null; created_at: string;
   approved_at: string | null; user_email?: string | null; claim_email?: string | null;
 }
@@ -109,6 +109,8 @@ export const api = {
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<Me>('/api/me'),
   myDevices: () => request<Device[]>('/api/devices/mine'),
+  renameMyDevice: (id: number, name: string) =>
+    request<Device>(`/api/devices/${id}`, { method: 'PATCH', ...json({ name }) }),
   apps: () => request<App[]>('/api/apps'),
   app: (id: number | string) => request<App>(`/api/apps/${id}`),
   reviews: (id: number | string) => request<{ summary: RatingSummary; mine: Review | null; reviews: Review[] }>(`/api/apps/${id}/reviews`),
@@ -141,6 +143,8 @@ export const api = {
     fd.append('file', file);
     return request<BulkAssignResult>('/api/admin/devices/assign-bulk', { method: 'POST', body: fd });
   },
+  renameDevice: (id: number, name: string) =>
+    request<Device>(`/api/admin/devices/${id}`, { method: 'PATCH', ...json({ name }) }),
   assignDevice: (id: number, email: string | null) =>
     request<Device>(`/api/admin/devices/${id}/assign`, { method: 'POST', ...json({ email }) }),
   resignAll: () => request<{ job_id: number }>('/api/admin/resign-all', { method: 'POST' }),

@@ -75,6 +75,15 @@ async def assign_bulk(file: UploadFile = File(...), admin: m.User = Depends(requ
     return {"assigned": assigned, "claimed": claimed, "skipped": skipped}
 
 
+@router.patch("/devices/{device_id}")
+def rename(device_id: int, body: schemas.DeviceRename, admin: m.User = Depends(require_admin),
+           db: Session = Depends(get_db)):
+    from .user_api import _rename
+    d = _rename(db, admin, _dev(db, device_id), body.name)
+    c = device_links.claim_for(db, d.id)
+    return schemas.device_out(d, with_email=True, claim_email=c.email if c else None)
+
+
 @router.post("/devices/{device_id}/assign")
 def assign(device_id: int, body: schemas.AssignIn, admin: m.User = Depends(require_admin),
            db: Session = Depends(get_db)):

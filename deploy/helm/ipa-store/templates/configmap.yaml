@@ -21,6 +21,8 @@ data:
   SIGNING_TEAM_ID: {{ $c.signingTeamId | quote }}
   SOURCE_ALLOWED_HOSTS: {{ $c.sourceAllowedHosts | quote }}
   SOURCE_ALLOW_HTTP: {{ ternary "1" "0" $c.sourceAllowHttp | quote }}
+  IOS_BUILDS_URL: {{ $c.iosBuildsUrl | default "" | quote }}
+  IOS_BUILDS_SYNC_HOURS: {{ $c.iosBuildsSyncHours | default 24 | quote }}
   {{- if .Values.sources }}
   SOURCES_CONFIG: "/config/sources.json"
   {{- end }}
