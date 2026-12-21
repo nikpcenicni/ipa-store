@@ -10,6 +10,19 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
+### Upgrading
+0.3.0 is the first stable release since 0.1.0: no final 0.2.0 was published, so it also contains everything in
+the 0.2.0-rc.2 and 0.2.0-rc.1 sections of
+[CHANGELOG.md](https://github.com/nikpcenicni/ipa-store/blob/v0.3.0/CHANGELOG.md).
+- **From 0.1.0:** read the rc.1 *Upgrading* steps first. Set `SIGNING_TEAM_ID`, and check the four **Breaking**
+  entries (`SMTP_TLS`, https-only sources, `email_verified`, `POST /auth/logout`). Everyone is logged out once.
+- **From 0.1.0 or rc.1:** after upgrading, click **Re-sign all apps** (now under **Sources**), then delete and reinstall
+  apps that have extensions. To use GitHub release sources, add the GitHub hosts to `SOURCE_ALLOWED_HOSTS` (rc.2 notes).
+- **From any version:** new tables (`reviews`, `issue_reports`) and columns are created on start-up; no manual
+  migration is needed.
+
 ### Added
 - Ratings and reviews: users rate apps 1–5 stars with an optional review on the app's page; the Apps list shows the average. Admins can remove reviews (audited). `GET /api/apps/{id}/reviews`, `PUT`/`DELETE /api/apps/{id}/review`, `DELETE /api/admin/reviews/{id}`.
 - Issue reports: **Report a problem** on an app's page (won't install, crashes, a feature is broken, outdated, other). Admins are notified and handle them under **Admin → Reports**; a note on resolving is shown to the reporter. `POST /api/apps/{id}/reports`, `GET /api/reports/mine`, `GET /api/admin/reports`, `POST /api/admin/reports/{id}/resolve|reopen`.
@@ -116,7 +129,8 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.2...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.2...v0.3.0
 [0.2.0-rc.2]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.1...v0.2.0-rc.2
 [0.2.0-rc.1]: https://github.com/nikpcenicni/ipa-store/compare/v0.1.0...v0.2.0-rc.1
 [0.1.0]: https://github.com/nikpcenicni/ipa-store/releases/tag/v0.1.0
