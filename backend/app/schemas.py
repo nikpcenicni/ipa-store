@@ -30,8 +30,16 @@ class AssignIn(BaseModel):
     email: str | None = None
 
 
+CATEGORIES = ("developer", "entertainment", "games", "lifestyle", "other", "photo-video", "social", "utilities")
+
+
 class AppPatch(BaseModel):
     replaces_app: str | None = None
+    category: str | None = None
+
+
+def category_of(a: m.App) -> str | None:
+    return a.category or a.source_category or None
 
 
 def device_out(d: m.Device, with_email=False, claim_email: str | None = None):
@@ -55,10 +63,12 @@ def version_out(v: m.AppVersion, with_app_name=False):
     return out
 
 
-def app_out(a: m.App, published: m.AppVersion | None):
+def app_out(a: m.App, published: m.AppVersion | None, rating: dict | None = None):
     from .services import icons
     return {"id": a.id, "bundle_id": a.bundle_id, "name": a.name, "developer": a.developer,
             "icon_url": icons.public_url(a.id), "description": a.description, "replaces_app": a.replaces_app or None,
+            "category": category_of(a),
+            "rating": rating or {"average": None, "count": 0, "histogram": {str(i): 0 for i in range(1, 6)}},
             "published_version": version_out(published) if published else None}
 
 
@@ -77,6 +87,8 @@ def admin_app_out(a: m.App, versions: list):
     return {"id": a.id, "bundle_id": a.bundle_id, "name": a.name, "developer": a.developer,
             "icon_url": f"/api/admin/apps/{a.id}/icon" if icons.cached(a.id) else None,
             "description": a.description, "replaces_app": a.replaces_app or None,
+            "category": category_of(a), "source_category": a.source_category or None,
+            "category_override": bool(a.category),
             "source_ids": sorted({v.source_id for v in versions}, key=lambda x: (x is None, x or 0)),
             "versions": [version_out(v) for v in versions]}
 

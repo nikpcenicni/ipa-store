@@ -11,6 +11,7 @@ import httpx
 from sqlalchemy import select
 from ..config import settings
 from .. import models as m
+from ..schemas import CATEGORIES
 from . import stats, notify
 
 log = logging.getLogger(__name__)
@@ -152,6 +153,9 @@ def _parse_apps(doc: dict, db, source: m.Source) -> int:
             icons.drop(app.id)  # re-fetched from the new URL after this sync
         app.icon_url = icon
         app.description = _s(a.get("localizedDescription")) or app.description or ""
+        cat = _s(a.get("category")).strip().lower()
+        if cat in CATEGORIES:
+            app.source_category = cat
         db.flush()
         versions = [v for v in (a.get("versions") or []) if isinstance(v, dict)]
         if not versions and a.get("version") and a.get("downloadURL"):  # legacy format
