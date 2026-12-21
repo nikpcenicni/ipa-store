@@ -76,7 +76,7 @@ Optional:
 | `SESSION_MAX_AGE` | how long a login lasts, however active (43200 s = 12 h) |
 | `METRICS_TOKEN` | require `Authorization: Bearer` on `/metrics` |
 | `GOTIFY_URL`, `GOTIFY_TOKEN` | push notifications to admins |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO` | email notifications to admins |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO` | email notifications to admins |
 | `SOURCES_CONFIG` | path to a JSON list of sources to seed at start-up |
 | `ASC_ENABLED`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`, `ASC_BUNDLE_ID`, `ASC_CERTIFICATE_ID`, `ASC_AUTO_SYNC` | App Store Connect API automation ([02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api)) |
 

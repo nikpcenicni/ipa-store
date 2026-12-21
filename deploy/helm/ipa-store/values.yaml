@@ -75,6 +75,7 @@ config:
   smtp:
     host: ""
     port: 587
+    tls: starttls            # starttls | ssl (port 465) | none (plain relay, no user)
     user: ""
     from: ""
     notifyEmailTo: ""

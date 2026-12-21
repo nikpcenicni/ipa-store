@@ -74,6 +74,8 @@ class _Settings:
     @property
     def smtp_port(self): return _int("SMTP_PORT", 587)
     @property
+    def smtp_tls(self): return _env("SMTP_TLS", "starttls").strip().lower()  # starttls | ssl | none
+    @property
     def smtp_user(self): return _env("SMTP_USER")
     @property
     def smtp_password(self): return _env("SMTP_PASSWORD")

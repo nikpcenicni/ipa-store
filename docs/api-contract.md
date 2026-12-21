@@ -56,6 +56,7 @@ backend paths exactly.
 | `ASC_API_BASE` | `https://api.appstoreconnect.apple.com` | API origin (tests override it) |
 | `GOTIFY_URL` / `GOTIFY_TOKEN` | | notifications enabled when both set |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASSWORD` `SMTP_FROM` `NOTIFY_EMAIL_TO` | | email enabled when `SMTP_HOST` and `NOTIFY_EMAIL_TO` set |
+| `SMTP_TLS` | `starttls` | `starttls` (required, certificate verified), `ssl` (implicit TLS, usually port 465) or `none` (plain, only without `SMTP_USER`) |
 
 ## Auth
 

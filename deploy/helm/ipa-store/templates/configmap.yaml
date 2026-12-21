@@ -30,6 +30,7 @@ data:
   GOTIFY_URL: {{ $c.gotifyUrl | quote }}
   SMTP_HOST: {{ $c.smtp.host | quote }}
   SMTP_PORT: {{ $c.smtp.port | quote }}
+  SMTP_TLS: {{ $c.smtp.tls | quote }}
   SMTP_USER: {{ $c.smtp.user | quote }}
   SMTP_FROM: {{ $c.smtp.from | quote }}
   NOTIFY_EMAIL_TO: {{ $c.smtp.notifyEmailTo | quote }}

@@ -25,6 +25,9 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 - Logins now expire `SESSION_MAX_AGE` after sign-in (default 12 hours), however active the user is, so removing admin
   rights or a user in the IdP takes effect within that time. Previously an active session lasted indefinitely, and up
   to 14 days when idle. Existing sessions are logged out once on upgrade.
+- **Breaking**: email notifications require TLS. STARTTLS failures used to be ignored and the SMTP password was then
+  sent in plain text, and the server certificate was not verified. New `SMTP_TLS` (`starttls` default, `ssl`, `none`).
+  Operator action: for a plain relay without credentials set `SMTP_TLS=none`; for port 465 set `SMTP_TLS=ssl`.
 
 ## [0.1.0] - 2026-12-21
 

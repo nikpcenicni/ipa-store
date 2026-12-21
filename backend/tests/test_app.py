@@ -598,3 +598,70 @@ def test_session_without_login_time_is_rejected(client):
     login(client)
     client.cookies.set("session", TimestampSigner("test-secret").sign(raw).decode())
     assert client.get("/api/me").status_code == 401
+
+
+# ---------------- SMTP transport security ----------------
+
+class FakeSMTP:
+    instances = []
+
+    def __init__(self, host, port, timeout=None, context=None, starttls_ok=True):
+        self.calls, self.context, self.starttls_ok = [("connect", host, port)], context, starttls_ok
+        FakeSMTP.instances.append(self)
+
+    def __enter__(self): return self
+    def __exit__(self, *a): self.calls.append(("quit",))
+    def close(self): self.calls.append(("close",))
+
+    def starttls(self, context=None):
+        if not self.starttls_ok:
+            import smtplib
+            raise smtplib.SMTPNotSupportedError("STARTTLS extension not supported by server.")
+        assert context is not None and context.verify_mode.name == "CERT_REQUIRED"
+        self.calls.append(("starttls",))
+
+    def login(self, u, p): self.calls.append(("login", u))
+    def send_message(self, msg): self.calls.append(("send", msg["To"]))
+
+
+@pytest.fixture
+def smtp_env(env, monkeypatch):
+    import smtplib
+    FakeSMTP.instances = []
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", lambda *a, **k: FakeSMTP(*a, **k))
+    for k, v in {"SMTP_HOST": "mail.example.com", "NOTIFY_EMAIL_TO": "ops@example.com",
+                 "SMTP_USER": "bot", "SMTP_PASSWORD": "pw"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("SMTP_TLS", raising=False)
+    return monkeypatch
+
+
+def test_smtp_starttls_then_login(smtp_env):
+    notify._send_email("t", "m")
+    assert [c[0] for c in FakeSMTP.instances[0].calls] == ["connect", "starttls", "login", "send", "quit"]
+
+
+def test_smtp_no_login_when_starttls_unavailable(smtp_env, monkeypatch):
+    import smtplib
+    monkeypatch.setattr(smtplib, "SMTP", lambda *a, **k: FakeSMTP(*a, **k, starttls_ok=False))
+    with pytest.raises(smtplib.SMTPNotSupportedError):
+        notify._send_email("t", "m")
+    assert not any(c[0] == "login" for c in FakeSMTP.instances[0].calls)
+
+
+def test_smtp_ssl_mode(smtp_env):
+    smtp_env.setenv("SMTP_TLS", "ssl")
+    notify._send_email("t", "m")
+    s = FakeSMTP.instances[0]
+    assert s.context is not None and [c[0] for c in s.calls] == ["connect", "login", "send", "quit"]
+
+
+def test_smtp_none_refuses_credentials(smtp_env):
+    smtp_env.setenv("SMTP_TLS", "none")
+    with pytest.raises(RuntimeError, match="unencrypted"):
+        notify._send_email("t", "m")
+    assert FakeSMTP.instances == []
+    smtp_env.delenv("SMTP_USER")
+    notify._send_email("t", "m")
+    assert [c[0] for c in FakeSMTP.instances[0].calls] == ["connect", "send", "quit"]
