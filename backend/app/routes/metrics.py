@@ -46,6 +46,10 @@ class _Collector:
             sc.add_metric([r], stats.source_sync.get(r, 0))
         yield sc
         yield CounterMetricFamily("ipa_store_installs", "Manifest hits", value=stats.installs)
+        rl = CounterMetricFamily("ipa_store_rate_limited", "Requests refused by the rate limit", labels=["route"])
+        for r in ("auth", "register"):
+            rl.add_metric([r], stats.rate_limited.get(r, 0))
+        yield rl
 
 
 @router.get("/metrics")

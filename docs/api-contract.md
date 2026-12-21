@@ -51,6 +51,7 @@ backend paths exactly.
 | `REG_TOKEN_TTL` | `900` | seconds, for one-time registration token |
 | `SESSION_MAX_AGE` | `43200` | seconds a login lasts (minimum 300). Absolute: activity does not extend it, so admin rights and IdP removals apply within this time |
 | `METRICS_TOKEN` | `` | if set, `/metrics` requires `Authorization: Bearer <token>` |
+| `RATE_LIMIT_PER_MINUTE` | `30` | requests per client IP per rolling minute to `/auth/*`, `/register/profile` and `/register/udid` together (see *Rate limiting*). `0` disables |
 | `ASC_ENABLED` | `0` | `1` enables App Store Connect API automation (see below). Off = fully manual portal process |
 | `ASC_KEY_ID` | | App Store Connect API key ID |
 | `ASC_ISSUER_ID` | | issuer ID of a **team** key; leave empty for an **individual** key |
@@ -82,6 +83,23 @@ as logged out.
 All `/api/*` routes require a session (401 otherwise). All `/api/admin/*` require admin (403 otherwise).
 All state-changing `/api/*` requests (POST/PUT/DELETE) must also send header
 `X-Requested-With: ipa-store` (CSRF guard; 403 if missing).
+
+### Rate limiting
+
+Requests to `/auth/*` (login, callback, logout, dev-login), `GET /register/profile` and `POST /register/udid` are
+limited in the backend, so it works the same behind Caddy, an ingress or a gateway: at most `RATE_LIMIT_PER_MINUTE`
+requests per client IP in any rolling 60 seconds, all of these paths sharing one budget. Beyond it:
+`429 {"detail":"too many requests"}` with `Retry-After: <seconds>` (whole seconds until the oldest counted request
+leaves the window, at least 1). Rejected requests are not counted and do nothing else. Every other path is unlimited.
+
+The client IP is the **last** (rightmost) `X-Forwarded-For` entry, i.e. the address the proxy in front of the backend
+saw, and the TCP peer when there is no such header. A client cannot spoof it, because a proxy appends to the header (or
+replaces it). This trusts that the backend is reachable only through that proxy (Compose: the backend publishes no
+port; Helm: enable `networkPolicy`). Behind a second proxy, CDN or tunnel, every client shares that hop's address and
+therefore one budget.
+
+State is in memory (one backend replica): it resets on restart, holds at most 10000 client IPs (least recently seen
+dropped first) and forgets an IP a minute after its last request.
 
 ## Device registration
 
@@ -163,6 +181,7 @@ POST /api/admin/devices/assign-bulk   (multipart file=.csv/.txt) → 200 BulkAss
 POST /api/admin/resign-all              → 202 {"job_id": int}
 GET  /api/admin/jobs?limit=20           → [Job]
 GET  /api/admin/jobs/{id}               → Job
+
 
 GET  /api/admin/users                   → [UserSummary]   (every user, ordered by name then email)
 
@@ -390,7 +409,8 @@ the image at build time (`APP_VERSION` build argument): `X.Y.Z` for releases, `X
 ## Metrics (`GET /metrics`, Prometheus text)
 
 `ipa_store_build_info{version="..."} 1`, `ipa_store_devices{status="..."}`, `ipa_store_device_quota_used`, `ipa_store_apps_published`,
-`ipa_store_sign_jobs_total{kind,status}`, `ipa_store_source_sync_total{result}`, `ipa_store_installs_total` (manifest hits).
+`ipa_store_sign_jobs_total{kind,status}`, `ipa_store_source_sync_total{result}`, `ipa_store_installs_total` (manifest hits),
+`ipa_store_rate_limited_total{route}` (requests refused with 429; `route` ∈ `auth` | `register`).
 
 ## Notifications
 

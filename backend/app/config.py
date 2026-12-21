@@ -76,6 +76,8 @@ class _Settings:
     @property
     def metrics_token(self): return _env("METRICS_TOKEN")
     @property
+    def rate_limit_per_minute(self): return max(0, _int("RATE_LIMIT_PER_MINUTE", 30))  # 0 disables
+    @property
     def gotify_url(self): return _env("GOTIFY_URL").rstrip("/")
     @property
     def gotify_token(self): return _env("GOTIFY_TOKEN")

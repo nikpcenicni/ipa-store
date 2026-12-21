@@ -204,6 +204,8 @@ networkPolicy:
     - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
 ```
 Only ingress traffic is restricted. The backend still needs egress to your IdP, SMTP or Gotify, and your source hosts.
+Enable it: the backend's rate limit (`config.rateLimitPerMinute`) trusts that requests come through the ingress or
+gateway ([Operations › Rate limiting](07-operations.md#rate-limiting)).
 
 ## Identity provider and Gotify
 These are not bundled. Install them with their official charts and point `config.oidc.*` and `config.gotifyUrl` at them.
