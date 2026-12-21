@@ -19,6 +19,10 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
   (Helm `config.signingTeamId`), then **Re-sign all apps** and reinstall. App Groups, push and other capabilities
   still do not work with a wildcard profile, and app extensions get the main app's entitlements.
 
+### Security
+- Device enrollment validates the UDID format and matches it exactly. A crafted UDID such as `%` could previously match
+  another user's device and take it over. Enrolling a device owned by another account no longer changes its details.
+
 ## [0.1.0] - 2026-12-21
 
 First tagged release. Installs built from `main` before this release can switch to it without data changes: check out

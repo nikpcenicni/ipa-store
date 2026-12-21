@@ -194,18 +194,18 @@ def test_reregistration_keeps_status_and_owner(client):
     assert client.post(f"/register/udid?token={tok}", content=fake_udid_body(name="Renamed")).status_code == 301
     db = db_session()
     d = db.query(m.Device).one()
-    assert d.status == "approved" and d.name == "Renamed"
+    assert d.status == "approved" and d.name == "Alice's iPhone"  # another account changes nothing
     assert d.user.email == "u@example.com"
     db.close()
 
 
 def test_users_see_only_own_devices(client):
-    new_device(client, udid="AAA")
+    new_device(client, udid="B" * 40)
     login(client, "second@example.com")
     assert client.get("/api/devices/mine").json() == []
     login(client, "u@example.com")
     mine = client.get("/api/devices/mine").json()
-    assert len(mine) == 1 and mine[0]["udid"] == "AAA"
+    assert len(mine) == 1 and mine[0]["udid"] == "B" * 40
 
 
 # ---------------- approve / quota / export ----------------

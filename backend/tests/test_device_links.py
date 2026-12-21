@@ -157,3 +157,37 @@ def test_import_apple_lists_team_devices(asc_env, client):  # noqa: F811
     assert body["quota"]["counted"] == 2
     again = client.post("/api/admin/devices/import-apple", headers=H).json()
     assert again["imported"] == 0 and len(again["skipped"]) == 2
+
+
+def _post_udid(client, email, udid):
+    login(client, email)
+    tok = plistlib.loads(client.get("/register/profile").content)["PayloadContent"]["Challenge"]
+    return client.post(f"/register/udid?token={tok}", content=fake_udid_body(udid, "attacker"))
+
+
+def test_enroll_rejects_wildcard_and_malformed_udids(client):
+    assert enroll(client, "alice@example.com", U1, "Alice's iPhone") == "pending"
+    for bad in ("%", "_" * 40, "00008110%", "not-a-udid", U1 + "0"):
+        assert _post_udid(client, "mallory@example.com", bad).status_code == 400, bad
+    d = devices(client)
+    assert list(d) == [U1]
+    assert d[U1]["user_email"] == "alice@example.com" and d[U1]["name"] == "Alice's iPhone"
+
+
+def test_enroll_matches_udid_case_insensitively(client):
+    assert enroll(client, "alice@example.com", U2) == "pending"
+    assert enroll(client, "alice@example.com", U2.upper(), "Renamed") == "pending"
+    d = devices(client)
+    assert list(d) == [U2] and d[U2]["name"] == "Renamed"
+
+
+def test_enroll_by_other_account_changes_nothing(client):
+    assert enroll(client, "alice@example.com", U1, "Alice's iPhone") == "pending"
+    db = dbm.SessionLocal()
+    dev = db.query(m.Device).one()
+    dev.status = "approved"
+    db.commit()
+    db.close()
+    assert enroll(client, "mallory@example.com", U1, "pwned") == "owned-by-other"
+    d = devices(client)[U1]
+    assert d["name"] == "Alice's iPhone" and d["model"] == "iPhone14,5" and d["user_email"] == "alice@example.com"

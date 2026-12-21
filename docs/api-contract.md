@@ -79,8 +79,10 @@ All state-changing `/api/*` requests (POST/PUT/DELETE) must also send header
   Body: plist with `PayloadType: "Profile Service"`, `PayloadContent: {URL: "{BASE_URL}/register/udid?token=<tok>", DeviceAttributes: [UDID, PRODUCT, VERSION, SERIAL, DEVICE_NAME], Challenge: <tok>}`.
 - `POST /register/udid?token=<tok>` (no session — called by iOS itself)
   → body is a PKCS#7-signed blob containing an XML plist; extract the `<?xml … </plist>` slice and parse with plistlib.
-  → token must exist, be unused and unexpired (else 400). Marks token used.
-  → upsert device by UDID and update name/model/os. Ownership (see *Linking existing devices*):
+  → token must exist, be unused and unexpired (else 400). `UDID` must be 40 hex characters or
+    `XXXXXXXX-XXXXXXXXXXXXXXXX` (else 400, token not consumed). Marks token used.
+  → upsert device by UDID (exact, case-insensitive match) and update name/model/os, except when the device belongs to
+    another user. Ownership (see *Linking existing devices*):
 
   | Existing device | Result | `status` in redirect |
   |---|---|---|
@@ -88,7 +90,7 @@ All state-changing `/api/*` requests (POST/PUT/DELETE) must also send header
   | `pending` / `rejected` | reassigned to the token's user, status unchanged | `pending` |
   | approved/disabled, **no owner**, no claim or a claim for this user's email | linked to the token's user, status unchanged, claim removed | `linked` |
   | already owned by the token's user | unchanged | `already-linked` (`pending` if still pending) |
-  | owned by another user, or claimed for another email | unchanged; admins notified | `owned-by-other` |
+  | owned by another user, or claimed for another email | unchanged (details too); admins notified | `owned-by-other` |
 
   → responds `301` `Location: {BASE_URL}/register?status=<status>` (iOS requires a 301).
 
