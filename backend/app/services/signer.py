@@ -38,6 +38,13 @@ def ensure_raw(db, version: m.AppVersion, log) -> str:
     version.sha256, version.size = sha, size
     db.commit()
     log(f"downloaded {size} bytes sha256={sha}")
+    src = db.get(m.Source, version.source_id) if version.source_id else None
+    if src is not None and src.kind == "github":
+        from . import github, ipa_info
+        try:
+            github.adopt_ipa_info(db, version, ipa_info.read_info(path), log)
+        except ipa_info.BadIpa as e:
+            raise SignError(f"downloaded file is not a valid IPA: {e}") from e
     return path
 
 

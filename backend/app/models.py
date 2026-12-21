@@ -59,6 +59,11 @@ class Source(Base):
     body_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     last_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     last_status: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # added in 0.3: None means "altstore"; GitHub sources map to one app (app_id)
+    kind: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    asset_pattern: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    include_prereleases: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    app_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
 class App(Base):
@@ -87,6 +92,8 @@ class AppVersion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     signed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    released_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     app: Mapped[App] = relationship(back_populates="versions")
     __table_args__ = (UniqueConstraint("app_id", "version", "build_version", name="uq_app_version"),)
 
