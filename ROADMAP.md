@@ -37,6 +37,7 @@ The HTTP contract is in [docs/api-contract.md](docs/api-contract.md).
 - [x] Docker Compose + Caddy (automatic Let's Encrypt), optional Authentik and Gotify profiles
 - [x] Helm chart (Ingress or Gateway API, ServiceMonitor, NetworkPolicy, `helm test`)
 - [x] Smoke test, Apple export validator, pre-launch checklist, operator and install guides
+- [x] End-to-end browser tests in CI: Playwright (Chromium) against the real backend (dev login, fake zsign) and the built frontend, run directly rather than through the compose stack (`e2e/`)
 - [x] Semantic versioning: single `VERSION`, changelog, tag-driven release of images, Helm chart (OCI) and GitHub release
 
 ### Milestone 2: verify against real systems (done)
@@ -71,7 +72,6 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 | The UDID payload's signature is not verified | Someone holding a registration token can submit any UDID, not only their phone's. It still lands as `pending`, and enrollment can no longer change or take over existing devices | Verify the CMS signature against Apple's device CA chain (needs a vetted CA bundle and a CMS library, since `cryptography` cannot verify PKCS#7) |
 | `P12_PASSWORD` is passed to zsign as `-p` | Visible to other processes in the backend container via `/proc/*/cmdline` (redacted in job logs) | zsign has no stdin or file option for the password. Keep the backend container single-purpose; patch zsign to read it from an env var or fd if this matters |
 | Logout does not end the IdP session | Next login is silent | RP-initiated logout (`end_session_endpoint`) |
-| End-to-end browser tests are not in CI | UI regressions are found by hand | Playwright run against the dev compose stack in CI |
 
 ### Milestone 2b: App Store Connect automation (opt-in)
 - [x] Register / enable / disable devices via the App Store Connect API

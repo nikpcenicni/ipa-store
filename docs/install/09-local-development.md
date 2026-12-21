@@ -52,6 +52,19 @@ printf '<?xml version="1.0"?><plist version="1.0"><dict><key>UDID</key><string>0
   | curl -s -o /dev/null -w '%{http_code}\n' --data-binary @- "${URL/localhost:5173/localhost:8000}"    # 301
 ```
 
+## End-to-end tests
+Playwright tests in `e2e/` drive Chromium against the real backend and the built frontend. They need nothing from Apple: the backend runs with dev login, the fake zsign, empty placeholder cert files and a fresh SQLite database in `e2e/.data/` (wiped on every run).
+```bash
+(cd frontend && npm ci)
+cd e2e
+npm ci
+npx playwright install chromium            # once; CI uses --with-deps
+E2E_PYTHON=$PWD/../backend/.venv/bin/python npx playwright test    # E2E_PYTHON defaults to python3
+```
+Playwright starts both servers itself (`e2e/start-backend.sh` and `vite build && vite preview`). Ports **8000** (backend, where `frontend/vite.config.ts` proxies to) and **4173** (frontend) must be free. Run one file with `npx playwright test tests/install.spec.ts`, or watch it with `--headed`. On failure, `npx playwright show-trace test-results/<test>/trace.zip` replays the run; in CI the `e2e` job uploads the report and traces as the `playwright-report` artifact.
+
+The tests seed users and devices through the API (dev login, then the same fake UDID callback as `scripts/smoke.sh`) and find elements by role and visible text, so renaming a button or heading means updating the test.
+
 ## Full stack with Docker Compose
 ```bash
 cd docker
@@ -80,6 +93,7 @@ helm template t deploy/helm/ipa-store --set baseUrl=https://ipa.example.com --se
 (cd backend && python -m pytest -q)
 python3 -m pytest -q tests/
 (cd frontend && npm run build)
+(cd e2e && npx playwright test)
 helm lint deploy/helm/ipa-store --set baseUrl=https://x.example --set certs.existingSecret=c
 ```
 CI runs the same checks (`.github/workflows/ci.yml`).
