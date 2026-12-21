@@ -1,0 +1,47 @@
+# SITE_ADDRESS: real domain in prod (auto Let's Encrypt), ":8080" for plain-HTTP dev.
+{
+	email {$ACME_EMAIL:}
+}
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Content-Security-Policy "frame-ancestors 'none'"
+		X-Frame-Options DENY
+		-Server
+	}
+	# HSTS only when serving HTTPS (domain site address, not plain :8080)
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000"
+
+	# IPA upload (admin) can be large
+	request_body {
+		max_size 4GB
+	}
+
+	# /metrics: private networks only (or set METRICS_TOKEN on the backend)
+	@metrics_public {
+		path /metrics
+		not remote_ip private_ranges 127.0.0.1/8 ::1
+	}
+	respond @metrics_public 403
+
+	@backend path /api/* /auth/* /register/profile /register/udid /manifest/* /ipas/* /metrics /healthz
+	handle @backend {
+		reverse_proxy backend:8000 {
+			transport http {
+				read_timeout 30m
+				write_timeout 30m
+				dial_timeout 10s
+			}
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}

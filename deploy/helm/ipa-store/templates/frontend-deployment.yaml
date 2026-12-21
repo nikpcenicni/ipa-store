@@ -1,0 +1,54 @@
+{{- $f := .Values.frontend -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ipa-store.fullname" . }}-frontend
+  labels:
+    {{- include "ipa-store.labels" . | nindent 4 }}
+    app.kubernetes.io/component: frontend
+spec:
+  replicas: {{ $f.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "ipa-store.frontend.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ipa-store.frontend.selectorLabels" . | nindent 8 }}
+        {{- with $f.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      {{- with $f.podAnnotations }}
+      annotations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "ipa-store.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $f.podSecurityContext | nindent 8 }}
+      containers:
+        - name: frontend
+          image: {{ include "ipa-store.image" (dict "image" $f.image "chart" .Chart) }}
+          imagePullPolicy: {{ $f.image.pullPolicy }}
+          securityContext:
+            {{- toYaml $f.securityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet: {path: /, port: http}
+          livenessProbe:
+            httpGet: {path: /, port: http}
+            periodSeconds: 30
+          resources:
+            {{- toYaml $f.resources | nindent 12 }}
+      {{- with $f.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $f.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $f.affinity }}
+      affinity: {{ toYaml . | nindent 8 }}
+      {{- end }}

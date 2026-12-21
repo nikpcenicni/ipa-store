@@ -1,0 +1,193 @@
+"""AltStore-format source sync + allow-listed, size-capped downloads."""
+import hashlib
+import json
+import logging
+import os
+import tempfile
+from contextlib import contextmanager
+from urllib.parse import urlparse, urljoin
+import httpx
+from sqlalchemy import select
+from ..config import settings
+from .. import models as m
+from . import stats, notify
+
+log = logging.getLogger(__name__)
+MAX_REDIRECTS = 5
+
+
+class HostNotAllowed(ValueError):
+    pass
+
+
+class SyncError(RuntimeError):
+    pass
+
+
+def client_factory() -> httpx.Client:  # tests monkeypatch this
+    return httpx.Client(timeout=httpx.Timeout(30.0, read=120.0), follow_redirects=False)
+
+
+def check_url(url: str):
+    p = urlparse(url)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        raise HostNotAllowed(f"invalid URL: {url}")
+    if p.hostname.lower() not in settings.source_allowed_hosts:
+        raise HostNotAllowed(f"host not allowed: {p.hostname}")
+
+
+@contextmanager
+def open_stream(client: httpx.Client, url: str, headers: dict | None = None):
+    """GET with manual redirect following; every hop must be an allowed host."""
+    for _ in range(MAX_REDIRECTS + 1):
+        check_url(url)
+        cm = client.stream("GET", url, headers=headers or {})
+        resp = cm.__enter__()
+        if resp.is_redirect and resp.headers.get("location"):
+            nxt = urljoin(url, resp.headers["location"])
+            cm.__exit__(None, None, None)
+            url = nxt
+            continue
+        try:
+            yield resp
+        finally:
+            cm.__exit__(None, None, None)
+        return
+    raise SyncError("too many redirects")
+
+
+def download_ipa(url: str, raw_dir: str) -> tuple[str, int, str]:
+    """Stream to disk; returns (sha256, size, path). Reuses identical existing raw file."""
+    os.makedirs(raw_dir, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=raw_dir, suffix=".part")
+    h = hashlib.sha256()
+    size = 0
+    try:
+        with os.fdopen(fd, "wb") as out, client_factory() as client, open_stream(client, url) as r:
+            if r.status_code != 200:
+                raise SyncError(f"download failed: HTTP {r.status_code}")
+            cl = r.headers.get("content-length")
+            if cl and cl.isdigit() and int(cl) > settings.max_download_bytes:
+                raise SyncError("IPA exceeds size limit")
+            for chunk in r.iter_bytes(1024 * 1024):
+                size += len(chunk)
+                if size > settings.max_download_bytes:
+                    raise SyncError("IPA exceeds size limit")
+                h.update(chunk)
+                out.write(chunk)
+        sha = h.hexdigest()
+        final = os.path.join(raw_dir, f"{sha}.ipa")
+        if os.path.exists(final):
+            os.unlink(tmp)
+        else:
+            os.replace(tmp, final)
+        return sha, size, final
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def _fetch_json(client, url, etag):
+    headers = {"Accept": "application/json"}
+    if etag:
+        headers["If-None-Match"] = etag
+    with open_stream(client, url, headers) as r:
+        if r.status_code == 304:
+            return 304, None, None
+        if r.status_code != 200:
+            raise SyncError(f"HTTP {r.status_code}")
+        buf = bytearray()
+        for chunk in r.iter_bytes(65536):
+            buf += chunk
+            if len(buf) > settings.max_source_json_bytes:
+                raise SyncError("source JSON too large")
+        return 200, bytes(buf), r.headers.get("etag")
+
+
+def _s(v) -> str:
+    return v if isinstance(v, str) else ""
+
+
+def _int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_apps(doc: dict, db, source: m.Source) -> int:
+    new = 0
+    for a in doc.get("apps") or []:
+        if not isinstance(a, dict) or not _s(a.get("bundleIdentifier")):
+            continue
+        app = db.scalar(select(m.App).where(m.App.bundle_id == a["bundleIdentifier"]))
+        if app is None:
+            app = m.App(bundle_id=a["bundleIdentifier"])
+            db.add(app)
+        app.name = _s(a.get("name")) or app.name or app.bundle_id
+        app.developer = _s(a.get("developerName")) or app.developer or ""
+        app.icon_url = _s(a.get("iconURL")) or app.icon_url or ""
+        app.description = _s(a.get("localizedDescription")) or app.description or ""
+        db.flush()
+        versions = [v for v in (a.get("versions") or []) if isinstance(v, dict)]
+        if not versions and a.get("version") and a.get("downloadURL"):  # legacy format
+            versions = [{"version": a["version"], "buildVersion": a.get("buildVersion"),
+                         "downloadURL": a["downloadURL"], "size": a.get("size")}]
+        for v in versions:
+            ver, url = _s(v.get("version")), _s(v.get("downloadURL"))
+            if not ver or not url:
+                continue
+            build = _s(v.get("buildVersion"))
+            exists = db.scalar(select(m.AppVersion.id).where(
+                m.AppVersion.app_id == app.id, m.AppVersion.version == ver,
+                m.AppVersion.build_version == build))
+            if exists:
+                continue
+            db.add(m.AppVersion(app_id=app.id, version=ver, build_version=build, status="new",
+                                size=_int(v.get("size")), source_id=source.id, download_url=url))
+            new += 1
+    return new
+
+
+def sync_source(db, source: m.Source) -> dict:
+    """Returns {"new_versions": int, "not_modified": bool}. Raises HostNotAllowed/SyncError."""
+    try:
+        with client_factory() as client:
+            status, body, etag = _fetch_json(client, source.url, source.etag)
+        source.last_synced_at = m.utcnow()
+        if status == 304:
+            source.last_status = "not_modified"
+            db.commit()
+            stats.inc_sync("not_modified")
+            return {"new_versions": 0, "not_modified": True}
+        digest = hashlib.sha256(body).hexdigest()
+        if etag:
+            source.etag = etag
+        if digest == source.body_sha256:
+            source.last_status = "not_modified"
+            db.commit()
+            stats.inc_sync("not_modified")
+            return {"new_versions": 0, "not_modified": True}
+        try:
+            doc = json.loads(body)
+        except ValueError as e:
+            raise SyncError(f"invalid JSON: {e}") from e
+        if not isinstance(doc, dict):
+            raise SyncError("source JSON must be an object")
+        new = _parse_apps(doc, db, source)
+        source.body_sha256 = digest
+        source.last_status = f"ok: {new} new version(s)"
+        db.commit()
+        stats.inc_sync("ok")
+        if new:
+            notify.send("New app versions", f"{new} new version(s) detected from {source.name}")
+        return {"new_versions": new, "not_modified": False}
+    except (HostNotAllowed, SyncError, httpx.HTTPError) as e:
+        db.rollback()
+        source.last_status = f"error: {e}"[:500]
+        source.last_synced_at = m.utcnow()
+        db.commit()
+        stats.inc_sync("error")
+        if isinstance(e, httpx.HTTPError):
+            raise SyncError(str(e)) from e
+        raise

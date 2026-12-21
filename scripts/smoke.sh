@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Smoke test against a running stack. Needs ALLOW_DEV_LOGIN=1 on the backend.
+# Usage: BASE_URL=http://localhost:8080 scripts/smoke.sh   (optional SMOKE_IPA=/path/app.ipa)
+set -euo pipefail
+
+BASE_URL="${BASE_URL:-http://localhost:8080}"
+BASE_URL="${BASE_URL%/}"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+JAR="$TMP/jar"
+H=(-H "X-Requested-With: ipa-store")
+FAILS=0
+
+pass() { echo "PASS: $1"; }
+fail() { echo "FAIL: $1"; FAILS=$((FAILS + 1)); }
+check() { # name, command...
+  local name="$1"; shift
+  if "$@" >/dev/null 2>&1; then pass "$name"; else fail "$name"; fi
+}
+code() { curl -s -o /dev/null -w '%{http_code}' "$@" || echo 000; }
+
+echo "Smoke testing $BASE_URL"
+
+[ "$(code "$BASE_URL/healthz")" = 200 ] && pass "healthz 200" || fail "healthz 200"
+
+curl -s "$BASE_URL/metrics" -o "$TMP/metrics" || true
+grep -q 'ipa_store_' "$TMP/metrics" && pass "metrics contains ipa_store_" || fail "metrics contains ipa_store_"
+
+[ "$(code "$BASE_URL/api/me")" = 401 ] && pass "/api/me unauthenticated -> 401" || fail "/api/me unauthenticated -> 401"
+
+curl -s -c "$JAR" -b "$JAR" -o /dev/null "$BASE_URL/auth/dev-login?email=smoke@example.com&admin=1" || true
+ME="$(curl -s -b "$JAR" -c "$JAR" "$BASE_URL/api/me" || true)"
+echo "$ME" | python3 -c 'import sys,json; sys.exit(0 if json.load(sys.stdin).get("is_admin") is True else 1)' 2>/dev/null \
+  && pass "dev-login -> /api/me is_admin" || { fail "dev-login -> /api/me is_admin (is ALLOW_DEV_LOGIN=1?)"; }
+
+# --- registration profile ---
+curl -s -b "$JAR" -c "$JAR" -D "$TMP/prof.h" -o "$TMP/prof.mobileconfig" "$BASE_URL/register/profile" || true
+grep -qi '^content-type: *application/x-apple-aspen-config' "$TMP/prof.h" \
+  && pass "profile content-type" || fail "profile content-type"
+TOKEN_URL="$(python3 - "$TMP/prof.mobileconfig" <<'PY' 2>/dev/null || true
+import plistlib, sys
+d = plistlib.load(open(sys.argv[1], "rb"))
+u = d["PayloadContent"]["URL"]
+assert "/register/udid?token=" in u
+print(u)
+PY
+)"
+[ -n "$TOKEN_URL" ] && pass "profile is plist with /register/udid?token=" || fail "profile is plist with /register/udid?token="
+
+# --- fake UDID callback ---
+if [ -n "$TOKEN_URL" ]; then
+  TOKEN="${TOKEN_URL##*token=}"
+  python3 - "$TMP/udid.bin" <<'PY'
+import sys
+xml = b'''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>UDID</key><string>00008030-001A2B3C4D5E802E</string>
+<key>PRODUCT</key><string>iPhone14,2</string>
+<key>VERSION</key><string>21A329</string>
+<key>DEVICE_NAME</key><string>Smoke iPhone</string>
+</dict></plist>'''
+open(sys.argv[1], "wb").write(b"\x30\x82\x01\x00\xff\xfe" + xml + b"\x00\x01\x02junk")
+PY
+  C="$(code -X POST --data-binary @"$TMP/udid.bin" -H 'Content-Type: application/pkcs7-signature' "$BASE_URL/register/udid?token=$TOKEN")"
+  [ "$C" = 301 ] && pass "UDID callback -> 301" || fail "UDID callback -> 301 (got $C)"
+else
+  fail "UDID callback skipped (no token)"
+fi
+
+# --- admin device list / approve ---
+curl -s -b "$JAR" "$BASE_URL/api/admin/devices" -o "$TMP/devs.json" || true
+DEV_ID="$(python3 - "$TMP/devs.json" <<'PY' 2>/dev/null || true
+import json, sys
+for d in json.load(open(sys.argv[1]))["devices"]:
+    if d["udid"].upper() == "00008030-001A2B3C4D5E802E":
+        print(d["id"], d["status"]); break
+PY
+)"
+DEV_STATUS="${DEV_ID#* }"; DEV_ID="${DEV_ID%% *}"
+if [ -n "$DEV_ID" ]; then
+  if [ "$DEV_STATUS" = pending ] || [ "$DEV_STATUS" = approved ]; then pass "device listed ($DEV_STATUS)"; else fail "device listed as pending (got $DEV_STATUS)"; fi
+  C="$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/devices/$DEV_ID/approve")"
+  [ "$C" = 202 ] && pass "approve -> 202" || fail "approve -> 202 (got $C)"
+else
+  fail "device listed as pending"; fail "approve -> 202 (no device)"
+fi
+
+curl -s -b "$JAR" -o "$TMP/export.txt" "$BASE_URL/api/admin/devices/export.txt" || true
+grep -q '00008030-001A2B3C4D5E802E' "$TMP/export.txt" && pass "export contains device" || fail "export contains device"
+python3 "$HERE/validate-udid-csv.py" "$TMP/export.txt" >/dev/null && pass "export validates" || fail "export validates"
+
+C="$(code "$BASE_URL/manifest/1.plist?t=bogus")"
+{ [ "$C" = 403 ] || [ "$C" = 404 ]; } && pass "bogus manifest token -> $C" || fail "bogus manifest token -> 403/404 (got $C)"
+
+C="$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/resign-all")"
+[ "$C" = 202 ] && pass "resign-all -> 202" || fail "resign-all -> 202 (got $C)"
+
+# --- optional IPA flow ---
+if [ -n "${SMOKE_IPA:-}" ]; then
+  if [ -f "$SMOKE_IPA" ]; then
+    curl -s -b "$JAR" "${H[@]}" -F "file=@$SMOKE_IPA" -o "$TMP/ver.json" "$BASE_URL/api/admin/apps/upload" || true
+    VID="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(d["id"],d["app_id"])' "$TMP/ver.json" 2>/dev/null || true)"
+    if [ -z "$VID" ]; then fail "ipa upload"; else
+      pass "ipa upload"
+      APP_ID="${VID#* }"; VID="${VID%% *}"
+      [ "$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/versions/$VID/sign")" = 202 ] && pass "sign -> 202" || fail "sign -> 202"
+      ST=""
+      for _ in $(seq 1 60); do
+        ST="$(curl -s -b "$JAR" "$BASE_URL/api/admin/versions" | python3 -c 'import json,sys;v=[x for x in json.load(sys.stdin) if x["id"]==int(sys.argv[1])];print(v[0]["status"] if v else "")' "$VID" 2>/dev/null || true)"
+        [ "$ST" = signed ] || [ "$ST" = failed ] && break
+        sleep 1
+      done
+      [ "$ST" = signed ] && pass "version signed" || fail "version signed (status=$ST)"
+      [ "$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/versions/$VID/publish")" = 200 ] && pass "publish -> 200" || fail "publish -> 200"
+      MURL="$(curl -s -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/apps/$APP_ID/install-link" | python3 -c 'import json,sys;print(json.load(sys.stdin)["manifest_url"])' 2>/dev/null || true)"
+      if [ -n "$MURL" ]; then
+        # manifest URL is built from BASE_URL; rewrite host to the one we are testing
+        MURL="$BASE_URL/${MURL#*://*/}"
+        curl -s "$MURL" -o "$TMP/manifest.plist" || true
+        python3 -c 'import plistlib,sys;d=plistlib.load(open(sys.argv[1],"rb"));assert d["items"][0]["assets"]' "$TMP/manifest.plist" 2>/dev/null \
+          && pass "manifest plist valid" || fail "manifest plist valid"
+      else fail "install-link"; fi
+    fi
+  else
+    fail "SMOKE_IPA not found: $SMOKE_IPA"
+  fi
+fi
+
+echo
+if [ "$FAILS" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "$FAILS CHECK(S) FAILED"; exit 1; fi

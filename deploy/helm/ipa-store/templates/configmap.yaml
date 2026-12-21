@@ -1,0 +1,51 @@
+{{- $c := .Values.config -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ipa-store.fullname" . }}-config
+  labels:
+    {{- include "ipa-store.labels" . | nindent 4 }}
+data:
+  BASE_URL: {{ include "ipa-store.baseUrl" . | quote }}
+  DATABASE_URL: "sqlite:////data/store.db"
+  STORAGE_DIR: "/storage"
+  OIDC_ISSUER: {{ $c.oidc.issuer | quote }}
+  OIDC_CLIENT_ID: {{ $c.oidc.clientId | quote }}
+  OIDC_SCOPES: {{ $c.oidc.scopes | quote }}
+  OIDC_ROLE_CLAIM: {{ $c.oidc.roleClaim | quote }}
+  OIDC_ADMIN_VALUE: {{ $c.oidc.adminValue | quote }}
+  ALLOW_DEV_LOGIN: {{ ternary "1" "0" $c.allowDevLogin | quote }}
+  P12_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.p12Key | quote }}
+  PROV_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.provisioningProfileKey | quote }}
+  SOURCE_ALLOWED_HOSTS: {{ $c.sourceAllowedHosts | quote }}
+  {{- if .Values.sources }}
+  SOURCES_CONFIG: "/config/sources.json"
+  {{- end }}
+  DEVICE_LIMIT: {{ $c.deviceLimit | quote }}
+  DEVICE_WARN: {{ $c.deviceWarn | quote }}
+  INSTALL_TOKEN_TTL: {{ $c.installTokenTtl | quote }}
+  REG_TOKEN_TTL: {{ $c.regTokenTtl | quote }}
+  GOTIFY_URL: {{ $c.gotifyUrl | quote }}
+  SMTP_HOST: {{ $c.smtp.host | quote }}
+  SMTP_PORT: {{ $c.smtp.port | quote }}
+  SMTP_USER: {{ $c.smtp.user | quote }}
+  SMTP_FROM: {{ $c.smtp.from | quote }}
+  NOTIFY_EMAIL_TO: {{ $c.smtp.notifyEmailTo | quote }}
+  ASC_ENABLED: {{ ternary "1" "0" $c.asc.enabled | quote }}
+  {{- if $c.asc.enabled }}
+  ASC_KEY_ID: {{ required "config.asc.keyId is required when config.asc.enabled" $c.asc.keyId | quote }}
+  ASC_ISSUER_ID: {{ $c.asc.issuerId | quote }}
+  ASC_KEY_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.ascKeyKey | quote }}
+  ASC_BUNDLE_ID: {{ $c.asc.bundleId | quote }}
+  ASC_CERTIFICATE_ID: {{ $c.asc.certificateId | quote }}
+  ASC_AUTO_SYNC: {{ ternary "1" "0" $c.asc.autoSync | quote }}
+  ASC_PROFILE_NAME: {{ $c.asc.profileName | quote }}
+  ASC_SIGNING_DIR: "/data/signing"
+  {{- end }}
+  {{- range $k, $v := $c.extraEnv }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+{{- if .Values.sources }}
+  sources.json: |
+    {{- toPrettyJson .Values.sources | nindent 4 }}
+{{- end }}

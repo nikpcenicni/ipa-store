@@ -1,0 +1,108 @@
+"""Settings read lazily from the environment (so tests can change them)."""
+import os
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default)
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, "") or default)
+    except ValueError:
+        return default
+
+
+class _Settings:
+    @property
+    def base_url(self): return _env("BASE_URL", "http://localhost:8080").rstrip("/")
+    @property
+    def database_url(self): return _env("DATABASE_URL", "sqlite:////data/store.db")
+    @property
+    def storage_dir(self): return _env("STORAGE_DIR", "/storage")
+    @property
+    def session_secret(self): return _env("SESSION_SECRET")
+    @property
+    def oidc_issuer(self): return _env("OIDC_ISSUER").rstrip("/")
+    @property
+    def oidc_client_id(self): return _env("OIDC_CLIENT_ID")
+    @property
+    def oidc_client_secret(self): return _env("OIDC_CLIENT_SECRET")
+    @property
+    def oidc_scopes(self): return _env("OIDC_SCOPES", "openid email profile groups")
+    @property
+    def oidc_role_claim(self): return _env("OIDC_ROLE_CLAIM", "groups")
+    @property
+    def oidc_admin_value(self): return _env("OIDC_ADMIN_VALUE", "ipa-store-admins")
+    @property
+    def allow_dev_login(self): return _env("ALLOW_DEV_LOGIN", "0") == "1"
+    @property
+    def p12_path(self): return _env("P12_PATH", "/certs/dist.p12")
+    @property
+    def p12_password(self): return _env("P12_PASSWORD")
+    @property
+    def prov_path(self): return _env("PROV_PATH", "/certs/adhoc.mobileprovision")
+    @property
+    def zsign_bin(self): return _env("ZSIGN_BIN", "zsign")
+    @property
+    def source_allowed_hosts(self):
+        return {h.strip().lower() for h in _env("SOURCE_ALLOWED_HOSTS").split(",") if h.strip()}
+    @property
+    def sources_config(self): return _env("SOURCES_CONFIG")
+    @property
+    def device_limit(self): return _int("DEVICE_LIMIT", 100)
+    @property
+    def device_warn(self): return _int("DEVICE_WARN", 80)
+    @property
+    def install_token_ttl(self): return _int("INSTALL_TOKEN_TTL", 3600)
+    @property
+    def reg_token_ttl(self): return _int("REG_TOKEN_TTL", 900)
+    @property
+    def metrics_token(self): return _env("METRICS_TOKEN")
+    @property
+    def gotify_url(self): return _env("GOTIFY_URL").rstrip("/")
+    @property
+    def gotify_token(self): return _env("GOTIFY_TOKEN")
+    @property
+    def smtp_host(self): return _env("SMTP_HOST")
+    @property
+    def smtp_port(self): return _int("SMTP_PORT", 587)
+    @property
+    def smtp_user(self): return _env("SMTP_USER")
+    @property
+    def smtp_password(self): return _env("SMTP_PASSWORD")
+    @property
+    def smtp_from(self): return _env("SMTP_FROM")
+    @property
+    def notify_email_to(self): return _env("NOTIFY_EMAIL_TO")
+    # --- App Store Connect automation (opt-in) ---
+    @property
+    def asc_enabled(self): return _env("ASC_ENABLED", "0") == "1"
+    @property
+    def asc_key_id(self): return _env("ASC_KEY_ID")
+    @property
+    def asc_issuer_id(self): return _env("ASC_ISSUER_ID")
+    @property
+    def asc_key_path(self): return _env("ASC_KEY_PATH", "/certs/AuthKey.p8")
+    @property
+    def asc_bundle_id(self): return _env("ASC_BUNDLE_ID", "*")
+    @property
+    def asc_certificate_id(self): return _env("ASC_CERTIFICATE_ID")
+    @property
+    def asc_auto_sync(self): return _env("ASC_AUTO_SYNC", "1") == "1"
+    @property
+    def asc_profile_name(self): return _env("ASC_PROFILE_NAME", "ipa-store adhoc")
+    @property
+    def asc_signing_dir(self): return _env("ASC_SIGNING_DIR", "/data/signing")
+    @property
+    def asc_api_base(self): return _env("ASC_API_BASE", "https://api.appstoreconnect.apple.com").rstrip("/")
+
+    @property
+    def https_only(self): return self.base_url.startswith("https://")
+
+    # fixed limits
+    max_download_bytes = 4 * 1024 ** 3
+    max_source_json_bytes = 50 * 1024 ** 2
+
+
+settings = _Settings()

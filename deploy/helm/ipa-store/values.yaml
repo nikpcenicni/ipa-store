@@ -1,0 +1,233 @@
+# Default values for ipa-store.
+#
+# IMPORTANT: the backend uses SQLite and an in-process sign-job runner, so it
+# always runs as exactly ONE replica with a Recreate strategy. This is not
+# configurable on purpose.
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Public HTTPS origin. Used in the mobileconfig callback URL and the
+# itms-services manifest/IPA URLs. Must be https:// with a publicly trusted
+# certificate: iOS refuses self-signed certs for OTA installs.
+baseUrl: ""            # REQUIRED, e.g. https://ipa.example.com
+
+# ---------------------------------------------------------------------------
+# Signing certificates (Ad Hoc only)
+# ---------------------------------------------------------------------------
+# Certificates never go in values files. Create the Secret out of band:
+#
+#   kubectl -n ipa-store create secret generic ipa-store-certs \
+#     --from-file=dist.p12=./dist.p12 \
+#     --from-file=adhoc.mobileprovision=./adhoc.mobileprovision
+#
+# It is mounted read-only at /certs WITHOUT subPath, so after you regenerate
+# the Ad Hoc profile you can update the Secret in place, wait for the kubelet
+# to sync it (usually < 2 min), then press "Re-sign all apps".
+certs:
+  existingSecret: ""   # REQUIRED
+  p12Key: dist.p12
+  provisioningProfileKey: adhoc.mobileprovision
+  # App Store Connect API key (only with config.asc.enabled). With automation on,
+  # the whole Secret is mounted, so dist.p12 / adhoc.mobileprovision may be absent
+  # until the store generates them.
+  ascKeyKey: AuthKey.p8
+  mountPath: /certs
+
+# ---------------------------------------------------------------------------
+# Secret env vars
+# ---------------------------------------------------------------------------
+# Either point at an existing Secret containing any of these keys:
+#   SESSION_SECRET, OIDC_CLIENT_SECRET, P12_PASSWORD, METRICS_TOKEN,
+#   GOTIFY_TOKEN, SMTP_PASSWORD
+# or let the chart create one from the values below. If sessionSecret is
+# empty a random one is generated once and kept across upgrades.
+secrets:
+  existingSecret: ""
+  sessionSecret: ""
+  oidcClientSecret: ""
+  p12Password: ""
+  metricsToken: ""
+  gotifyToken: ""
+  smtpPassword: ""
+
+# ---------------------------------------------------------------------------
+# Non-secret configuration (rendered into a ConfigMap)
+# ---------------------------------------------------------------------------
+config:
+  oidc:
+    issuer: ""                 # e.g. https://auth.example.com/application/o/ipa-store/
+    clientId: ""
+    scopes: "openid email profile groups"
+    roleClaim: groups
+    adminValue: ipa-store-admins
+  # Hosts that sources AND IPA downloads may be fetched from (comma list).
+  sourceAllowedHosts: ""
+  deviceLimit: 100
+  deviceWarn: 80
+  installTokenTtl: 3600
+  regTokenTtl: 900
+  gotifyUrl: ""
+  smtp:
+    host: ""
+    port: 587
+    user: ""
+    from: ""
+    notifyEmailTo: ""
+  # Optional App Store Connect API automation (official API only). Off = manual
+  # portal steps. Generated profile/.p12 go to /data/signing, so keep
+  # persistence.data enabled.
+  asc:
+    enabled: false
+    keyId: ""
+    issuerId: ""             # empty for an individual key
+    bundleId: "*"
+    certificateId: ""        # only if several distribution certificates exist
+    autoSync: true
+    profileName: ipa-store adhoc
+  # NEVER enable in production: allows logging in as anyone without OIDC.
+  allowDevLogin: false
+  # Extra plain env vars for the backend container.
+  extraEnv: {}
+
+# Optional source subscriptions seeded at startup (SOURCES_CONFIG).
+# Hosts must also be listed in config.sourceAllowedHosts.
+sources: []
+#  - name: My source
+#    url: https://example.com/altstore.json
+
+# ---------------------------------------------------------------------------
+# Backend
+# ---------------------------------------------------------------------------
+backend:
+  image:
+    repository: ghcr.io/nikpcenicni/ipa-store-backend
+    tag: ""                    # defaults to .Chart.AppVersion
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  # Scratch space for spooled multipart IPA uploads.
+  tmpSizeLimit: 5Gi
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile: {type: RuntimeDefault}
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: {drop: [ALL]}
+  service:
+    type: ClusterIP
+    port: 8000
+
+# ---------------------------------------------------------------------------
+# Frontend (static SPA on nginx)
+# ---------------------------------------------------------------------------
+frontend:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/nikpcenicni/ipa-store-frontend
+    tag: ""
+    pullPolicy: IfNotPresent
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {memory: 64Mi}
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podSecurityContext:
+    seccompProfile: {type: RuntimeDefault}
+  # The stock nginx image starts as root and drops to the nginx user.
+  securityContext:
+    allowPrivilegeEscalation: false
+  service:
+    type: ClusterIP
+    port: 80
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# ---------------------------------------------------------------------------
+# Persistence (RWO is fine: single backend replica)
+# ---------------------------------------------------------------------------
+persistence:
+  data:                       # SQLite database
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 1Gi
+  storage:                    # raw + signed IPAs
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 20Gi
+
+# ---------------------------------------------------------------------------
+# Routing. Backend paths (everything else goes to the frontend):
+#   Prefix /api /auth /manifest /ipas ; Exact /register/profile /register/udid /healthz
+# /metrics is NOT routed publicly unless exposeMetrics is true.
+# Use either ingress OR httpRoute (Gateway API).
+# ---------------------------------------------------------------------------
+ingress:
+  enabled: false
+  className: ""
+  host: ""                    # defaults to the host of baseUrl
+  exposeMetrics: false
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt
+    # ingress-nginx: allow large IPA uploads/downloads
+    # nginx.ingress.kubernetes.io/proxy-body-size: "4g"
+    # nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    # nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    # nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+  tls:
+    enabled: true
+    secretName: ""            # defaults to <fullname>-tls
+
+httpRoute:
+  enabled: false
+  parentRefs: []
+  #  - name: public-gateway
+  #    namespace: gateway-system
+  #    sectionName: https
+  hostnames: []               # defaults to the host of baseUrl
+  exposeMetrics: false
+  annotations: {}
+
+# ---------------------------------------------------------------------------
+# Observability / hardening
+# ---------------------------------------------------------------------------
+serviceMonitor:
+  enabled: false              # requires prometheus-operator CRDs
+  interval: 60s
+  labels: {}
+  # Uses secrets METRICS_TOKEN as bearer token when set.
+  bearerTokenSecret: {}       # {name: ..., key: METRICS_TOKEN}
+
+networkPolicy:
+  enabled: false
+  # Pods/namespaces allowed to reach the backend and frontend (your ingress
+  # controller / gateway). Example for ingress-nginx:
+  ingressFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+  # Extra sources allowed to reach the backend only (e.g. Prometheus).
+  backendExtraFrom: []

@@ -1,0 +1,111 @@
+# 7. Troubleshooting
+
+Start with the logs: `docker compose logs --tail=200 backend caddy`, or `kubectl -n ipa-store logs deploy/ipa-store-backend`. Job output is under **Admin → Devices → Recent jobs** (expand a job).
+
+## Enrollment
+
+### “Profile installation failed” / “The certificate for this server is invalid”
+The phone does not trust the TLS certificate of `BASE_URL`. Use a publicly trusted certificate (Let's Encrypt). Self-signed and private-CA certificates do not work. Check with `curl -v https://ipa.example.com/healthz` from outside your network.
+
+### Profile installs, then Safari shows an error, or the device never appears as pending
+- The callback must reach `POST /register/udid` on `BASE_URL`. `BASE_URL` must be the public URL, not `localhost` or an internal name.
+- `400 invalid or expired token`: the profile is older than `REG_TOKEN_TTL` (15 min) or was already used. Download it again.
+- `400` with a parse error: something between the phone and the backend changed the body (e.g. a WAF). The body is a signed (PKCS#7) plist and must pass through untouched.
+
+### “Register this device” downloads nothing
+It must be opened in **Safari** on the phone. Chrome, Firefox and in-app browsers (Gmail, Slack, ...) cannot hand profiles to Settings.
+
+## Login
+
+### Redirect loop, or 401 right after logging in
+- `BASE_URL` is https but you are browsing over http (or the reverse): the session cookie is `Secure` when `BASE_URL` is https.
+- Behind another proxy: it must send `X-Forwarded-Proto: https` and `Host`. The backend trusts forwarded headers from its proxy.
+- Server clock far off: check `timedatectl`. ID-token validation is time-sensitive.
+
+### IdP says “redirect_uri mismatch” / “Invalid redirect uri”
+Register exactly `https://<store-domain>/auth/callback` (scheme, host, no trailing slash).
+
+### `/auth/login` returns 503
+OIDC is not configured: `OIDC_ISSUER`, `OIDC_CLIENT_ID` or `OIDC_CLIENT_SECRET` is empty.
+
+### Admin pages say “Not authorized”
+The ID token or userinfo lacks the admin value in `OIDC_ROLE_CLAIM`.
+- Authentik: Provider → **Preview** for your user ([03-oidc-authentik.md §3.4](03-oidc-authentik.md#34-make-sure-the-groups-claim-is-sent)).
+- Keycloak: Client scopes → **Evaluate** ([03-oidc-keycloak.md §3.3](03-oidc-keycloak.md#33-groups-claim)). “Full group path” must be **off**.
+- Admin status is evaluated at login: log out and in again after changing groups.
+
+## Signing
+
+| Job error | Cause | Fix |
+|---|---|---|
+| `P12_PATH not found` / `PROV_PATH not found` | file missing at the path inside the container | Compose: check `CERTS_DIR` and file names; Helm: `certs.p12Key` / `provisioningProfileKey` |
+| `Permission denied` | uid 10001 cannot read the files | `chown 10001:10001`, `chmod 0400` ([02 §2.6](02-apple-signing.md#26-put-the-files-on-the-server)) |
+| zsign cannot open the p12 / wrong password | `P12_PASSWORD` wrong, or a p12 exported with legacy ciphers that OpenSSL 3 refuses | Re-export with modern ciphers (below) |
+| `zsign: not found` | image built without zsign, or `ZSIGN_BIN` points elsewhere | `docker compose exec backend zsign -v`; rebuild the image |
+| timeout | very large IPA | signing is limited to 10 min per app |
+
+Re-export a legacy `.p12` (e.g. from an old Keychain) so OpenSSL 3 can read it:
+```bash
+openssl pkcs12 -legacy -in dist.p12 -nodes -out /dev/shm/dist.pem      # asks for the old password
+openssl pkcs12 -export -in /dev/shm/dist.pem -out dist-new.p12          # asks for the new password
+shred -u /dev/shm/dist.pem
+```
+
+## Installing
+
+### Unable to install “App”
+Check, in order:
+1. The device is **approved**, **and** imported into the Apple portal, **and** the Ad Hoc profile was regenerated with it selected.
+2. The new profile replaced the file on the server (Kubernetes: wait for the Secret to sync), **and** *Re-sign all apps* ran **after** that and succeeded.
+3. The profile and certificate have not expired.
+4. The app's minimum iOS version is not newer than the phone's.
+5. Device logs, for the exact reason: Mac → Console.app → select the phone → filter `installd` while tapping Install.
+
+### Tapping Install does nothing
+Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): reload the page. The site must be https with a valid certificate.
+
+### App installs but crashes on launch
+- The IPA is still App Store-encrypted (FairPlay). Only decrypted IPAs can be re-signed, and only distribute what you have the rights to ([ip-responsibility.md](../ip-responsibility.md)).
+- The app needs entitlements a wildcard App ID cannot provide (App Groups, iCloud, Push) ([02 §2.3](02-apple-signing.md#23-create-an-app-id)).
+
+## App Store Connect automation
+
+| Symptom | Fix |
+|---|---|
+| Panel says *not configured* | Read the listed issues: `ASC_KEY_ID` empty, `ASC_KEY_PATH` missing or unreadable by uid 10001 |
+| `-> 401` in the job error | Wrong `ASC_KEY_ID` / `ASC_ISSUER_ID` (a team key needs the issuer; an individual key must have it empty), revoked key, or server clock off by minutes |
+| `-> 403` | The key's access level is too low: use an Admin key |
+| `App ID with bundle identifier '*' not found` | Create the wildcard App ID once ([02 §2.3](02-apple-signing.md#23-create-an-app-id)) or set `ASC_BUNDLE_ID` to the identifier you created |
+| `several distribution certificates; set ASC_CERTIFICATE_ID` | Pick the ID matching your `dist.p12` from the error, or generate a new certificate in the panel |
+| `no valid distribution certificate` | Click **Generate distribution certificate** |
+| Certificate generation `-> 409` about the maximum number of certificates | Revoke an unused distribution certificate in the portal and retry |
+| `maximum number of devices` | Apple's yearly limit is reached; slots free up only at membership renewal |
+| `no approved devices` | An Ad Hoc profile needs at least one device: approve one first |
+| Sync succeeded but installs still fail | Check that the `resign_all` job after it succeeded; the job log shows `-m /data/signing/adhoc.mobileprovision` |
+
+## Sources
+
+| Symptom | Fix |
+|---|---|
+| `400 host not allowed: <host>` | Add the host to `SOURCE_ALLOWED_HOSTS` and restart the backend. Redirect targets count too: GitHub release downloads redirect to `objects.githubusercontent.com` or `release-assets.githubusercontent.com`. |
+| `502` on sync | Source unreachable or not valid AltStore JSON: `curl -s <url> \| python3 -m json.tool \| head` |
+| Sync says not modified, but the source changed | The server returned `304` for the stored ETag, or the body hash is unchanged. Delete and re-add the source to reset. |
+| Upload fails with `413` | Larger than 4 GiB, or a proxy limit: Caddy `request_body max_size`, ingress-nginx `proxy-body-size` |
+
+## Devices
+
+| Symptom | Fix |
+|---|---|
+| Approve returns `409 device limit reached` | Approved + disabled = `DEVICE_LIMIT`. Free slots only at Apple membership renewal ([07](07-operations.md#device-quota)). |
+| Apple import says some devices are invalid | Already registered UDIDs are skipped, which is fine. Run `scripts/validate-udid-csv.py` on the file. |
+
+## Infrastructure
+
+| Symptom | Fix |
+|---|---|
+| Caddy: `challenge failed` | DNS not pointing at the host, or port 80 closed |
+| `/metrics` returns 403 | Caddy only serves it to private addresses; scrape from inside the network, or set `METRICS_TOKEN` and use the backend directly |
+| Backend exits: `SESSION_SECRET is required` | Set it in `.env` or the Secret |
+| Helm: `baseUrl must start with https://` | Intentional; iOS requires TLS |
+| Kubernetes: new profile not picked up | Wait 1–2 min after `kubectl apply`; check `sha256sum /certs/adhoc.mobileprovision` in the pod. A `subPath` mount would never update, which is why the chart does not use one. |
+| Kubernetes: PVC `Pending` | No default StorageClass: set `persistence.*.storageClass` |

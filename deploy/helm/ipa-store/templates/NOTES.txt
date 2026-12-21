@@ -1,0 +1,24 @@
+ipa-store is deployed at {{ include "ipa-store.baseUrl" . }}
+
+{{- if .Values.config.allowDevLogin }}
+
+!!! WARNING: config.allowDevLogin=true — anyone can log in as any user, including admin.
+!!! Disable it before exposing this release.
+{{- end }}
+{{- if not (or .Values.ingress.enabled .Values.httpRoute.enabled) }}
+
+No ingress/httpRoute enabled. Route these paths to {{ include "ipa-store.fullname" . }}-backend:{{ .Values.backend.service.port }}
+  Prefix /api /auth /manifest /ipas ; Exact /register/profile /register/udid /healthz
+and everything else to {{ include "ipa-store.fullname" . }}-frontend:{{ .Values.frontend.service.port }}.
+{{- end }}
+
+Check it:   helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+After every device-approval batch (manual, see docs/manual-steps.md):
+  1. Download the Apple import file from Admin → Devices and import it in the Apple Developer Portal.
+  2. Regenerate the Ad Hoc profile and replace it in the certs Secret:
+       kubectl -n {{ .Release.Namespace }} create secret generic {{ .Values.certs.existingSecret }} \
+         --from-file={{ .Values.certs.p12Key }}=./dist.p12 \
+         --from-file={{ .Values.certs.provisioningProfileKey }}=./adhoc.mobileprovision \
+         --dry-run=client -o yaml | kubectl apply -f -
+  3. Wait ~2 minutes for the kubelet to sync the mounted Secret, then click "Re-sign all apps".

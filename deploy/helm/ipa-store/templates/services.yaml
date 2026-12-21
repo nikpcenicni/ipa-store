@@ -1,0 +1,20 @@
+{{- range $c := list "backend" "frontend" }}
+{{- $v := index $.Values $c }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ipa-store.fullname" $ }}-{{ $c }}
+  labels:
+    {{- include "ipa-store.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $c }}
+spec:
+  type: {{ $v.service.type }}
+  selector:
+    {{- include "ipa-store.selectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $c }}
+  ports:
+    - name: http
+      port: {{ $v.service.port }}
+      targetPort: http
+{{- end }}
