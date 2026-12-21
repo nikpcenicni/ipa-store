@@ -71,6 +71,6 @@ Create a group `ipa-store-users` with the people allowed in. Then **Applications
 | `OIDC_ROLE_CLAIM` | `groups` |
 | `OIDC_ADMIN_VALUE` | `ipa-store-admins` |
 
-Admin status is recomputed at **every login**. Removing someone from the group takes effect the next time they log in. Log them out by restarting the backend with a new `SESSION_SECRET` if it is urgent.
+Admin status is recomputed at **every login**, and a login lasts `SESSION_MAX_AGE` (12 hours by default) however active the user is. Removing someone from the group, or from the IdP, therefore takes effect within that time. Log everyone out at once by restarting the backend with a new `SESSION_SECRET` if it is urgent.
 
 Next: [4a. Docker Compose](04-docker-compose.md) or [4b. Kubernetes](05-kubernetes.md)

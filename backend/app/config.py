@@ -62,6 +62,8 @@ class _Settings:
     @property
     def reg_token_ttl(self): return _int("REG_TOKEN_TTL", 900)
     @property
+    def session_max_age(self): return max(300, _int("SESSION_MAX_AGE", 12 * 3600))
+    @property
     def metrics_token(self): return _env("METRICS_TOKEN")
     @property
     def gotify_url(self): return _env("GOTIFY_URL").rstrip("/")

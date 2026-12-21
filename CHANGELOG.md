@@ -22,6 +22,9 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 ### Security
 - Device enrollment validates the UDID format and matches it exactly. A crafted UDID such as `%` could previously match
   another user's device and take it over. Enrolling a device owned by another account no longer changes its details.
+- Logins now expire `SESSION_MAX_AGE` after sign-in (default 12 hours), however active the user is, so removing admin
+  rights or a user in the IdP takes effect within that time. Previously an active session lasted indefinitely, and up
+  to 14 days when idle. Existing sessions are logged out once on upgrade.
 
 ## [0.1.0] - 2026-12-21
 

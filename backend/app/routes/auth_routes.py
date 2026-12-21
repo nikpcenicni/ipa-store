@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from .. import auth
 from ..config import settings
 from ..db import get_db
-from ..deps import require_user, api_deps
+from ..deps import require_user, api_deps, start_session
 from .. import models as m
 from ..services import device_links
 
@@ -47,8 +47,7 @@ async def callback(request: Request, db: Session = Depends(get_db)):
                             auth.claim_is_admin(claims))
     device_links.apply_claims(db, user)
     nxt = auth.safe_next(request.session.get("next"))
-    request.session.clear()
-    request.session["uid"] = user.id
+    start_session(request, user)
     return RedirectResponse(nxt, status_code=302)
 
 
@@ -66,8 +65,7 @@ def dev_login(request: Request, email: str = "dev@example.com", admin: int = 0,
     log.warning("DEV LOGIN used for %s (admin=%s) — ALLOW_DEV_LOGIN must never be set in production", email, admin)
     user = auth.upsert_user(db, f"dev:{email}", email, email.split("@")[0], bool(admin))
     device_links.apply_claims(db, user)
-    request.session.clear()
-    request.session["uid"] = user.id
+    start_session(request, user)
     return RedirectResponse(auth.safe_next(next), status_code=302)
 
 

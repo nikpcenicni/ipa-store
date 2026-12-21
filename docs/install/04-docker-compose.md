@@ -73,6 +73,7 @@ Optional:
 |---|---|
 | `DEVICE_LIMIT` / `DEVICE_WARN` | quota (100 / 80) |
 | `INSTALL_TOKEN_TTL` / `REG_TOKEN_TTL` | lifetime of install links (3600 s) / enrollment tokens (900 s) |
+| `SESSION_MAX_AGE` | how long a login lasts, however active (43200 s = 12 h) |
 | `METRICS_TOKEN` | require `Authorization: Bearer` on `/metrics` |
 | `GOTIFY_URL`, `GOTIFY_TOKEN` | push notifications to admins |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO` | email notifications to admins |

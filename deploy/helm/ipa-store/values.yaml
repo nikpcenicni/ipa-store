@@ -69,6 +69,8 @@ config:
   deviceWarn: 80
   installTokenTtl: 3600
   regTokenTtl: 900
+  # Seconds a login lasts, however active the user is. Admin rights are re-read at login.
+  sessionMaxAge: 43200
   gotifyUrl: ""
   smtp:
     host: ""

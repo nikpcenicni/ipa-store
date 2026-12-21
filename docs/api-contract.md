@@ -42,6 +42,7 @@ backend paths exactly.
 | `DEVICE_WARN` | `80` | warning threshold |
 | `INSTALL_TOKEN_TTL` | `3600` | seconds, for manifest/IPA links |
 | `REG_TOKEN_TTL` | `900` | seconds, for one-time registration token |
+| `SESSION_MAX_AGE` | `43200` | seconds a login lasts (minimum 300). Absolute: activity does not extend it, so admin rights and IdP removals apply within this time |
 | `METRICS_TOKEN` | `` | if set, `/metrics` requires `Authorization: Bearer <token>` |
 | `ASC_ENABLED` | `0` | `1` enables App Store Connect API automation (see below). Off = fully manual portal process |
 | `ASC_KEY_ID` | | App Store Connect API key ID |
@@ -58,7 +59,9 @@ backend paths exactly.
 
 ## Auth
 
-Session = signed cookie (Starlette `SessionMiddleware`, `https_only` when BASE_URL is https, SameSite=Lax).
+Session = signed cookie (Starlette `SessionMiddleware`, `https_only` when BASE_URL is https, SameSite=Lax) holding
+`uid` and the login time `auth_at`. A session older than `SESSION_MAX_AGE` (or without `auth_at`) is cleared and treated
+as logged out.
 
 - `GET /auth/login?next=/path` → 302 to IdP. `next` must be a relative path starting with `/` (open-redirect guard).
 - `GET /auth/callback` → upserts user (`sub`, `email`, `name`, `is_admin` recomputed every login), 302 to `next` (default `/apps`).

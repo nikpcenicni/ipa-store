@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
+from ..deps import session_user
 from .. import models as m
 from ..services import mobileconfig, udid_parse, notify, audit, device_links
 
@@ -16,8 +17,7 @@ router = APIRouter()
 
 @router.get("/register/profile")
 def profile(request: Request, db: Session = Depends(get_db)):
-    uid = request.session.get("uid")
-    user = db.get(m.User, uid) if isinstance(uid, int) else None
+    user = session_user(request, db)
     if user is None:
         return RedirectResponse("/auth/login?next=/register", status_code=302)
     tok = secrets.token_urlsafe(32)

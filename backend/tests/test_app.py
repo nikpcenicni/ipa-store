@@ -571,3 +571,30 @@ def test_notify_failure_never_raises(env, monkeypatch):
     def boom(*a): raise RuntimeError("down")
     monkeypatch.setattr(notify, "_send_gotify", boom)
     notify._run("t", "m")
+
+
+# ---------------- session lifetime ----------------
+
+def test_session_expires_after_max_age_even_when_active(user_client, monkeypatch):
+    import types
+    import app.deps as deps
+    now = time.time()
+    clock = types.SimpleNamespace(time=lambda: now + 11 * 3600)
+    monkeypatch.setattr(deps, "time", clock)  # only the app's clock: the cookie signature stays valid
+    assert user_client.get("/api/me").status_code == 200  # activity does not extend the lifetime
+    clock.time = lambda: now + 12 * 3600 + 1
+    assert user_client.get("/api/me").status_code == 401
+    clock.time = lambda: now
+    assert user_client.get("/api/me").status_code == 401  # the expired session was cleared
+    login(user_client)
+    clock.time = lambda: now + 12 * 3600 + 1
+    assert user_client.get("/register/profile").status_code == 302
+
+
+def test_session_without_login_time_is_rejected(client):
+    from itsdangerous import TimestampSigner
+    import base64, json
+    raw = base64.b64encode(json.dumps({"uid": 1}).encode())
+    login(client)
+    client.cookies.set("session", TimestampSigner("test-secret").sign(raw).decode())
+    assert client.get("/api/me").status_code == 401
