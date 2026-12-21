@@ -3,7 +3,7 @@
 This walks through the complete loop once: admin login → register a phone → Apple portal → sign → install.
 
 ## 5.1 Log in as admin
-Open `https://ipa.example.com/` → you are redirected to your IdP → log in with a user in `ipa-store-admins`. The top bar should show **Devices** and **Sources**. If it doesn't, see [troubleshooting](08-troubleshooting.md#admin-pages-say-not-authorized).
+Open `https://ipa.example.com/` → you are redirected to your IdP → log in with a user in `ipa-store-admins`. The sidebar (a bar along the top on a phone) should show an **Admin** section with **People**, **Devices**, **Sources** and **Jobs**. If it doesn't, see [troubleshooting](08-troubleshooting.md#admin-pages-say-not-authorized).
 
 ## 5.2 Register your iPhone
 On the iPhone, **in Safari** (not Chrome or an in-app browser):
@@ -35,11 +35,13 @@ Desktop, **Admin → Devices**:
 ## 5.5 Add an app
 Read [ip-responsibility.md](../ip-responsibility.md) first: only distribute apps you have the rights to.
 
-**Upload:** **Admin → Sources → Upload IPA** → pick a decrypted `.ipa` → it appears under *Versions → new*.
+Sources work like folders: **Admin → Sources** lists them, a source opens to its apps, and an app opens to its details and **Version history** (every version, highest version number first). Add apps in one of three ways:
 
-**Or subscribe to an AltStore-format source:** add every host it uses to `SOURCE_ALLOWED_HOSTS` (restart the backend), then **Add source** → name + URL → **Sync now**. New versions appear under *Versions → new*.
+- **Upload:** **Admin → Sources → Upload .ipa** → pick a decrypted `.ipa` → it appears under **Manual uploads**.
+- **AltStore-format source:** add every host it uses to `SOURCE_ALLOWED_HOSTS` (restart the backend), then **Add source → AltStore source** → URL → **Add**. The source is synced once straight away; later, open it and click **Sync now**.
+- **GitHub releases** (an app published as a release asset, with no AltStore source): add `api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com` to `SOURCE_ALLOWED_HOSTS`, then **Add source → GitHub releases** → `owner/repo` → **Check** to see which releases have an `.ipa` → **Add**. Every release with a file matching the asset pattern (default `*.ipa`) becomes a version and its release notes become *What's new*. The app's name and bundle ID are read from the IPA when it is first signed. Optionally set `GITHUB_TOKEN` (public repositories only) to raise GitHub's limit of 60 API requests an hour.
 
-Then, for the version:
+Then, for the app (the button only ever acts on its newest version):
 1. **Sign** → a `sign` job runs (seconds to a minute) → status **signed**.
 2. **Publish** → status **published**; any previously published version of the same app becomes **superseded**.
 

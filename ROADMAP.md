@@ -32,6 +32,8 @@ The HTTP contract is in [docs/api-contract.md](docs/api-contract.md).
 - [x] Install: signed, expiring manifest and IPA links, `itms-services://` install page
 - [x] Observability: Prometheus `/metrics`, Gotify and SMTP notifications
 - [x] Frontend: Register, Apps, Install, Admin Devices, Admin Sources (mobile-first, dark mode)
+- [x] Admin redesign: sidebar with People, Devices (filters, unassigned section) and Sources as folders (apps with all versions, newest first; sign the newest)
+- [x] GitHub release sources for apps without an AltStore source.json (optional `GITHUB_TOKEN`)
 - [x] Docker Compose + Caddy (automatic Let's Encrypt), optional Authentik and Gotify profiles
 - [x] Helm chart (Ingress or Gateway API, ServiceMonitor, NetworkPolicy, `helm test`)
 - [x] Smoke test, Apple export validator, pre-launch checklist, operator and install guides
@@ -86,7 +88,8 @@ Each item is implemented but has only been exercised with fakes. Closing this mi
 ### Milestone 3: enhancements (later)
 - User notifications: email or Gotify when *my* device is approved or an app I installed has an update
 - Per-app visibility (groups from the OIDC claim)
-- Release notes from the source's `localizedDescription` and `versionDescription`
+- Release notes for users on the Apps page (admins already see them; stored since the admin redesign)
+- GitHub sources for private repositories (release asset API with a token)
 - Backup job (SQLite `.backup` to S3-compatible storage) as an optional compose service and CronJob
 - Multi-arch images (amd64 and arm64) for Raspberry Pi and Apple Silicon hosts
 - Signed releases: cosign signatures and SBOMs for images and the Helm chart (already published via OCI)
