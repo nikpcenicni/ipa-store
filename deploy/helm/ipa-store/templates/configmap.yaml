@@ -24,6 +24,7 @@ data:
   SOURCE_ALLOW_HTTP: {{ ternary "1" "0" $c.sourceAllowHttp | quote }}
   IOS_BUILDS_URL: {{ $c.iosBuildsUrl | default "" | quote }}
   IOS_BUILDS_SYNC_HOURS: {{ $c.iosBuildsSyncHours | default 24 | quote }}
+  SOURCE_SYNC_HOURS: {{ ternary $c.sourceSyncHours 6 (hasKey $c "sourceSyncHours") | quote }}
   {{- if .Values.sources }}
   SOURCES_CONFIG: "/config/sources.json"
   {{- end }}

@@ -38,12 +38,14 @@ Read [ip-responsibility.md](../ip-responsibility.md) first: only distribute apps
 Sources work like folders: **Admin → Sources** lists them, a source opens to its apps, and an app opens to its details and **Version history** (every version, highest version number first). Add apps in one of three ways:
 
 - **Upload:** **Admin → Sources → Upload .ipa** → pick a decrypted `.ipa` → it appears under **Manual uploads**.
-- **AltStore-format source:** add every host it uses to `SOURCE_ALLOWED_HOSTS` (restart the backend), then **Add source → AltStore source** → URL → **Add**. The source is synced once straight away; later, open it and click **Sync now**.
+- **AltStore-format source:** add every host it uses to `SOURCE_ALLOWED_HOSTS` (restart the backend), then **Add source → AltStore source** → URL → **Add**. The source is synced once straight away, and then every `SOURCE_SYNC_HOURS` (6 by default; Helm `config.sourceSyncHours`); open it and click **Sync now** to check sooner.
 - **GitHub releases** (an app published as a release asset, with no AltStore source): add `api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com` to `SOURCE_ALLOWED_HOSTS`, then **Add source → GitHub releases** → `owner/repo` → **Check** to see which releases have an `.ipa` → **Add**. Every release with a file matching the asset pattern (default `*.ipa`) becomes a version and its release notes become *What's new*. The app's name and bundle ID are read from the IPA when it is first signed. Optionally set `GITHUB_TOKEN` (public repositories only) to raise GitHub's limit of 60 API requests an hour.
 
 Then, for the app (the button only ever acts on its newest version):
 1. **Sign** → a `sign` job runs (seconds to a minute) → status **signed**.
 2. **Publish** → status **published**; any previously published version of the same app becomes **superseded**.
+
+To skip these clicks for a source you trust, open it and tick **Sign new versions automatically** (and **Publish them once signed**), or tick them in **Add source**. After each sync, manual or automatic, the newest new version of each of its apps is signed (and published, superseding the previous one). Older versions that show up later are left alone, and you are notified of each step if notifications are set up.
 
 ## 5.6 Install on the phone
 In Safari on the registered phone: **Apps** → pick the app → **Install** → confirm *“ipa.example.com would like to install …”*. The icon appears on the home screen and fills in as it downloads.

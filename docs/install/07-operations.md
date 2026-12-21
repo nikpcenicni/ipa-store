@@ -86,6 +86,10 @@ With App Store Connect automation: **Generate distribution certificate** replace
 - **Assign owners** (under *Import existing devices*) takes a `udid,email` file. It never moves a device that already has an owner; use **Assign** on that device instead.
 - Every import, assignment and link is in the audit log (`device.import`, `device.assign`, `device.unassign`, `device.link`).
 
+## Automatic source sync
+- Every source is synced 5 minutes after start-up and then every `SOURCE_SYNC_HOURS` (Helm `config.sourceSyncHours`, 6 by default). A round is skipped while any job is queued or running and tried again 10 minutes later. `0` turns it off; **Sync now** always works. The source page shows the last automatic sync and when the next one is due.
+- Sources with **Sign new versions automatically** queue a sign job for the newest new version of each app after a sync; with **Publish them once signed** too, the version goes live when signing succeeds, exactly like **Publish**. Failed jobs are notified as usual.
+
 ## Device names and iOS versions
 - Users can rename their own devices on **My devices**, and admins any device with **Rename** in **Admin → Devices**. Names are up to 50 characters (Apple's limit) and only change in the store: the name in the Apple Developer account stays as it is. New names are used in the Apple import file for devices not yet in the portal.
 - Devices report a build number when they register (for example `22C152`). The store shows the matching version (`iOS 18.2`) from a table bundled with each release, and the raw build when it doesn't know it.
