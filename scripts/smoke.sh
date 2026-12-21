@@ -110,6 +110,14 @@ curl -s -b "$JAR" "$BASE_URL/api/admin/apps" | python3 -c 'import json,sys;a=jso
   && pass "admin apps list" || fail "admin apps list"
 curl -s -b "$JAR" "$BASE_URL/api/admin/reports?status=open" | python3 -c 'import json,sys;assert isinstance(json.load(sys.stdin),list)' 2>/dev/null \
   && pass "admin reports list" || fail "admin reports list"
+curl -s -b "$JAR" "$BASE_URL/api/admin/audit?action=device.approve&actor=smoke@example.com&limit=5" \
+  | python3 -c 'import json,sys;d=json.load(sys.stdin);assert d["items"] and all(e["action"]=="device.approve" and e["actor_email"]=="smoke@example.com" for e in d["items"]) and "next_before" in d' 2>/dev/null \
+  && pass "audit list shows the approval" || fail "audit list shows the approval"
+curl -s -b "$JAR" -D "$TMP/audit.h" -o "$TMP/audit.csv" "$BASE_URL/api/admin/audit.csv?action=device." || true
+grep -qi '^content-type: *text/csv' "$TMP/audit.h" && head -1 "$TMP/audit.csv" | grep -q '^"id","created_at","actor_email"' \
+  && grep -q 'device.approve' "$TMP/audit.csv" && pass "audit CSV export" || fail "audit CSV export"
+C="$(code -b "$JAR" "$BASE_URL/api/admin/audit?since=not-a-date")"
+[ "$C" = 400 ] && pass "audit bad date -> 400" || fail "audit bad date -> 400 (got $C)"
 C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"category":"weather"}' "$BASE_URL/api/admin/apps/999999")"
 [ "$C" = 404 ] && pass "PATCH category of unknown app -> 404" || fail "PATCH category of unknown app -> 404 (got $C)"
 C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"replaces_app":null}' "$BASE_URL/api/admin/apps/999999")"

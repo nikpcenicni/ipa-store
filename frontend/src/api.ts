@@ -58,6 +58,24 @@ export interface Job {
   target_version_id: number | null; created_at: string; started_at: string | null;
   finished_at: string | null; log: string | null; error: string | null;
 }
+export interface AuditEntry {
+  id: number; created_at: string; actor_user_id: number | null; actor_email: string | null; actor_name: string | null;
+  action: string; target: string | null; detail: string | null;
+}
+export interface AuditPage { items: AuditEntry[]; next_before: number | null }
+/** Audit filters as in docs/api-contract.md › Audit log; empty values are left out. */
+export interface AuditFilters { action?: string; actor?: string; q?: string; since?: string; until?: string }
+export const AUDIT_FILTER_KEYS = ['action', 'actor', 'q', 'since', 'until'] as const;
+
+export function auditQuery(f: AuditFilters, extra: Record<string, string | number | null | undefined> = {}): string {
+  const p = new URLSearchParams();
+  for (const k of AUDIT_FILTER_KEYS) { const v = (f[k] ?? '').trim(); if (v) p.set(k, v); }
+  for (const [k, v] of Object.entries(extra)) if (v !== null && v !== undefined && v !== '') p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}
+/** A backend route: use it as a plain <a href>, never a router link. */
+export const auditCsvUrl = (f: AuditFilters) => `/api/admin/audit.csv${auditQuery(f)}`;
 
 export class ApiError extends Error {
   status: number;
@@ -152,6 +170,8 @@ export const api = {
   appleSync: () => request<{ job_id: number }>('/api/admin/apple/sync', { method: 'POST' }),
   appleCertificate: () => request<{ job_id: number }>('/api/admin/apple/certificate', { method: 'POST' }),
   jobs: (limit = 20) => request<Job[]>(`/api/admin/jobs?limit=${limit}`),
+  audit: (f: AuditFilters, before?: number | null, limit = 50) =>
+    request<AuditPage>(`/api/admin/audit${auditQuery(f, { before, limit })}`),
   sources: () => request<Source[]>('/api/admin/sources'),
   addSource: (body: SourceIn) => request<Source>('/api/admin/sources', { method: 'POST', ...json(body) }),
   githubPreview: (url: string, asset_pattern: string, include_prereleases: boolean) =>

@@ -70,6 +70,7 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
               <NavLink to="/admin/reports" className={link}><Icon name="flag" /><span className="nl">Reports</span>
                 {counts.reports > 0 && <span className="count warn" title={`${counts.reports} open`}>{counts.reports}<span className="count-word"> open</span></span>}</NavLink>
               <NavLink to="/admin/jobs" className={link}><Icon name="jobs" /><span className="nl">Jobs</span></NavLink>
+              <NavLink to="/admin/audit" className={link}><Icon name="audit" /><span className="nl">Audit</span></NavLink>
             </>}
           </nav>
           <div className="side-foot">

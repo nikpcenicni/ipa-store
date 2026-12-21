@@ -9,8 +9,9 @@ from .config import settings
 from .db import init_db, SessionLocal
 from . import models as m
 from .routes import (auth_routes, register, user_api, install, admin_devices, admin_sources,
-                     admin_sign, admin_apple, admin_users, feedback, metrics)
+                     admin_sign, admin_apple, admin_users, admin_audit, feedback, metrics)
 from .services import ios_builds, jobs, source_sync
+from .services.ratelimit import RateLimitMiddleware
 
 log = logging.getLogger("ipa_store")
 
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="IPA Store", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(SessionMiddleware, secret_key=settings.session_secret, same_site="lax",
                        https_only=settings.https_only, max_age=settings.session_max_age)
+    app.add_middleware(RateLimitMiddleware)  # outermost: refused requests never reach the session or a route
 
     @app.get("/healthz")
     def healthz():
@@ -80,6 +82,7 @@ def create_app() -> FastAPI:
 
     for r in (auth_routes.router, auth_routes.api_router, register.router, user_api.router,
               install.router, admin_devices.router, admin_sources.router, admin_sign.router, admin_apple.router, admin_users.router,
+              admin_audit.router,
               feedback.router, feedback.admin_router, metrics.router):
         app.include_router(r)
     return app

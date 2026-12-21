@@ -17,6 +17,7 @@ Legend: **AUTO** = runnable command, **MANUAL** = human step.
 | 11 | docs/manual-steps.md, docs/ip-responsibility.md exist | AUTO `test -f docs/manual-steps.md && test -f docs/ip-responsibility.md` |
 | 12 | App Store Connect automation (optional) | AUTO `cd backend && python -m pytest -q tests/test_asc.py` (fake API). MANUAL: with a real key, approve a device → `apple_sync` registers it and creates a profile → `resign_all` → app installs |
 | 13 | Existing devices: import and link | AUTO `cd backend && python -m pytest -q tests/test_device_links.py`; `smoke.sh` (import + assign). MANUAL: import the team's devices, register one from its phone → *linked*, apps install without a re-sign |
+| 14 | Audit log page and CSV; rate limit on login and enrollment | AUTO `cd backend && python -m pytest -q tests/test_audit.py tests/test_ratelimit.py`; `smoke.sh` (audit list, CSV, bad date). MANUAL: Admin → Audit on an iPhone, filter, Load more, Download CSV opens in a spreadsheet without running formulas |
 
 ## Pre-launch (MANUAL)
 - [ ] DNS + HTTPS valid (`docs/https.md`), `BASE_URL` is https, `ALLOW_DEV_LOGIN=0`, `SESSION_SECRET` random.

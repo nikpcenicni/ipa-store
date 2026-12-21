@@ -46,6 +46,7 @@ if d:  # like the store's patched zsign: record the files and log each bundle it
         "ALLOW_DEV_LOGIN": "1", "P12_PATH": str(certs / "dist.p12"), "P12_PASSWORD": "hunter2-secret",
         "PROV_PATH": str(certs / "adhoc.mobileprovision"), "ZSIGN_BIN": str(fake),
         "SOURCE_ALLOWED_HOSTS": "example.com,cdn.example.com",
+        "RATE_LIMIT_PER_MINUTE": "0",  # many logins per test; test_ratelimit.py turns it on
     }
     for k in ("GOTIFY_URL", "GOTIFY_TOKEN", "SMTP_HOST", "NOTIFY_EMAIL_TO", "METRICS_TOKEN",
               "DEVICE_LIMIT", "DEVICE_WARN", "SOURCES_CONFIG", "OIDC_ISSUER", "APP_VERSION",
@@ -59,6 +60,7 @@ if d:  # like the store's patched zsign: record the files and log each bundle it
     from app.services import stats
     stats.source_sync.clear()
     stats.installs = 0
+    stats.rate_limited.clear()
     yield {"argv_log": argv_log, "tmp": tmp_path}
     from app.services import jobs
     jobs.wait_all(10)

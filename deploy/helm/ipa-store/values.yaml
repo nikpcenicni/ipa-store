@@ -82,6 +82,10 @@ config:
   regTokenTtl: 900
   # Seconds a login lasts, however active the user is. Admin rights are re-read at login.
   sessionMaxAge: 43200
+  # Requests per client IP per minute to /auth/* and /register/profile|udid, enforced by the backend (429 beyond).
+  # 0 = off. The client IP is the address the ingress/gateway saw (last X-Forwarded-For entry), so enable
+  # networkPolicy to keep the backend reachable only through it.
+  rateLimitPerMinute: 30
   gotifyUrl: ""
   smtp:
     host: ""
@@ -213,6 +217,10 @@ ingress:
     # nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
     # nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
     # nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    # Optional extra layer in front of the backend's own rate limit (config.rateLimitPerMinute). It applies to
+    # every path of this Ingress, so keep it generous: IPA downloads and the SPA's assets count too.
+    # nginx.ingress.kubernetes.io/limit-rpm: "300"
+    # nginx.ingress.kubernetes.io/limit-burst-multiplier: "3"
   tls:
     enabled: true
     secretName: ""            # defaults to <fullname>-tls

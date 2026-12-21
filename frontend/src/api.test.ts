@@ -1,5 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, loginUrl, request } from './api';
+import { api, auditCsvUrl, auditQuery, loginUrl, request } from './api';
+
+describe('audit query', () => {
+  it('drops empty filters and encodes the rest', () => {
+    expect(auditQuery({})).toBe('');
+    expect(auditQuery({ action: ' device. ', actor: '', q: 'a&b', since: '2026-01-01' }, { before: null, limit: 50 }))
+      .toBe('?action=device.&q=a%26b&since=2026-01-01&limit=50');
+    expect(auditQuery({}, { before: 12, limit: 50 })).toBe('?before=12&limit=50');
+  });
+  it('builds the CSV link without paging', () => {
+    expect(auditCsvUrl({ actor: 'bob@example.com', until: '2026-02-01' }))
+      .toBe('/api/admin/audit.csv?actor=bob%40example.com&until=2026-02-01');
+    expect(auditCsvUrl({})).toBe('/api/admin/audit.csv');
+  });
+});
 
 describe('api.request', () => {
   const loc = { pathname: '/admin/devices', search: '?x=1', href: '' };

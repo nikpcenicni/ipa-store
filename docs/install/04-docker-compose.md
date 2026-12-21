@@ -75,6 +75,7 @@ Optional:
 | `INSTALL_TOKEN_TTL` / `REG_TOKEN_TTL` | lifetime of install links (3600 s) / enrollment tokens (900 s) |
 | `SESSION_MAX_AGE` | how long a login lasts, however active (43200 s = 12 h) |
 | `METRICS_TOKEN` | require `Authorization: Bearer` on `/metrics` |
+| `RATE_LIMIT_PER_MINUTE` | requests per client IP per minute to `/auth/*` and `/register/*` (30; `0` off). See [Operations › Rate limiting](07-operations.md#rate-limiting) |
 | `GOTIFY_URL`, `GOTIFY_TOKEN` | push notifications to admins |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO` | email notifications to admins |
 | `SOURCES_CONFIG` | path to a JSON list of sources to seed at start-up |

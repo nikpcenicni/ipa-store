@@ -31,6 +31,7 @@ data:
   INSTALL_TOKEN_TTL: {{ $c.installTokenTtl | quote }}
   REG_TOKEN_TTL: {{ $c.regTokenTtl | quote }}
   SESSION_MAX_AGE: {{ $c.sessionMaxAge | quote }}
+  RATE_LIMIT_PER_MINUTE: {{ ternary 30 $c.rateLimitPerMinute (kindIs "invalid" $c.rateLimitPerMinute) | quote }}
   GOTIFY_URL: {{ $c.gotifyUrl | quote }}
   SMTP_HOST: {{ $c.smtp.host | quote }}
   SMTP_PORT: {{ $c.smtp.port | quote }}

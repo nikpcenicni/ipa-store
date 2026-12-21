@@ -112,6 +112,7 @@ With App Store Connect automation: **Generate distribution certificate** replace
 | `ipa_store_sign_jobs_total{kind,status}` | sign / resign_all jobs |
 | `ipa_store_source_sync_total{result}` | ok / not_modified / error (in-memory, resets on restart) |
 | `ipa_store_installs_total` | manifest downloads (in-memory) |
+| `ipa_store_rate_limited_total{route}` | requests to `/auth/*` (`auth`) or `/register/*` (`register`) refused with 429 (in-memory) |
 
 Suggested alerts:
 ```yaml
@@ -135,10 +136,29 @@ Failures to notify are logged and never block the action.
 
 ## Logs and audit
 - `docker compose logs backend` / `kubectl logs deploy/ipa-store-backend`: the `P12_PASSWORD` value is always redacted.
-- Approvals, rejections, disables, re-signs and source changes are written to the `audit_log` table:
-  ```bash
-  docker compose exec backend python -c "import sqlite3;[print(r) for r in sqlite3.connect('/data/store.db').execute('select * from audit_log order by id desc limit 20')]"
-  ```
+- Enrollments, approvals, rejections, disables, renames, imports and assignments, signing, publishing, re-signs,
+  source changes, App Store Connect jobs and report moderation are written to the audit log. **Admin → Audit** lists
+  them newest first, with filters for the action (`device.` for every device action, `device.approve` for one), the
+  actor's email, text in the target or detail (a UDID, an id, a URL) and a date range in UTC, and **Load more** for older
+  entries. **Download CSV** exports every entry matching the filters (`GET /api/admin/audit.csv`); cells that a
+  spreadsheet would run as a formula start with `'`.
+- Entries never hold tokens, passwords, keys, certificates or profiles. Source URLs are recorded without user info
+  or query string.
+
+## Rate limiting
+The backend limits `/auth/*` (login and callback), `/register/profile` and `/register/udid` to `RATE_LIMIT_PER_MINUTE`
+requests per client IP per rolling minute (default 30, Helm `config.rateLimitPerMinute`; `0` turns it off). Beyond it
+the client gets `429 Too Many Requests` with `Retry-After`, and `ipa_store_rate_limited_total{route}` goes up. A login
+is two requests and an enrollment two or three, so people are not affected; it slows down scripted guessing.
+
+- It works the same with Compose and Kubernetes, because the backend does it, not the proxy.
+- The client IP is the last `X-Forwarded-For` entry, the address Caddy or your ingress saw. That is only right while
+  nothing else can reach the backend: with Compose the backend publishes no port; with Helm enable `networkPolicy`.
+- Behind a second proxy, CDN or tunnel (Cloudflare, a load balancer that is not your ingress), every user shares the
+  address of that hop, and so one budget. Raise the limit if logins start to fail with 429 there.
+- The counts are in memory: a restart resets them.
+- With ingress-nginx you can add a coarse limit for all paths too (`ingress.annotations`, see the commented example
+  in `values.yaml`).
 
 ## Security checklist
 - [ ] `ALLOW_DEV_LOGIN=0` (Helm: `config.allowDevLogin: false`)
@@ -146,4 +166,6 @@ Failures to notify are logged and never block the action.
 - [ ] `.env` is `chmod 600`; the certs directory is `0700`, owned by uid 10001
 - [ ] Only intended users can log in at the IdP (group or flow restriction)
 - [ ] `/metrics` not reachable from the internet
+- [ ] `RATE_LIMIT_PER_MINUTE` is not `0`, and the backend is reachable only through the proxy (Helm: `networkPolicy.enabled`)
+- [ ] Look through Admin → Audit now and then for approvals, assignments and sources you do not recognise
 - [ ] Backups are taken **and** a restore has been tested
