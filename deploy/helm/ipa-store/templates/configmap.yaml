@@ -17,6 +17,7 @@ data:
   ALLOW_DEV_LOGIN: {{ ternary "1" "0" $c.allowDevLogin | quote }}
   P12_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.p12Key | quote }}
   PROV_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.provisioningProfileKey | quote }}
+  SIGNING_TEAM_ID: {{ $c.signingTeamId | quote }}
   SOURCE_ALLOWED_HOSTS: {{ $c.sourceAllowedHosts | quote }}
   {{- if .Values.sources }}
   SOURCES_CONFIG: "/config/sources.json"

@@ -10,6 +10,15 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Fixed
+- Apps signed with a wildcard Ad Hoc profile installed but did not launch: zsign copied the profile's entitlements
+  (`application-identifier` = `TEAMID.*`, iOS 26 `hardened-process` keys) into the app. With the new
+  `SIGNING_TEAM_ID` the store builds an entitlements file from the app's own entitlements (own
+  `application-identifier`, keychain groups moved to your team, `get-task-allow` false, capabilities a wildcard App ID
+  cannot grant removed and listed in the job log) and passes it with `-e`. Operator action: set `SIGNING_TEAM_ID`
+  (Helm `config.signingTeamId`), then **Re-sign all apps** and reinstall. App Groups, push and other capabilities
+  still do not work with a wildcard profile, and app extensions get the main app's entitlements.
+
 ## [0.1.0] - 2026-12-21
 
 First tagged release. Installs built from `main` before this release can switch to it without data changes: check out

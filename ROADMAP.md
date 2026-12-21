@@ -54,6 +54,7 @@ Each item is implemented but has only been exercised with fakes. Closing this mi
 ### Known gaps
 | Gap | Impact | Proposed fix |
 |---|---|---|
+| App extensions get the main app's entitlements | zsign applies one entitlements file to every executable, so share, Safari and widget extensions may not work | Sign each `PlugIns/*.appex` first with entitlements built from its own binary, then the outer app without touching the extensions |
 | Sources only sync on "Sync now" | New upstream versions are not noticed automatically | Background scheduler with `SOURCE_SYNC_INTERVAL` (default 6h), skipped while a sign job runs |
 | No automatic sign or publish of new versions | Admin has to click Sign, then Publish | Per-source `auto_sign` / `auto_publish` flags |
 | Install links are issued to any logged-in user, even one with no approved device | Harmless, because iOS refuses the install, but the error is confusing | Only show Install when the user has an approved device, otherwise link to /register |

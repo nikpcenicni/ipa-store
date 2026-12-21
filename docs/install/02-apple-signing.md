@@ -59,7 +59,7 @@ One **wildcard** App ID lets a single Ad Hoc profile sign every app, whatever it
 2. Description `ipa-store wildcard`, Bundle ID **Wildcard**, value `*` (or `com.example.*` to limit it).
 3. **Continue** → **Register**.
 
-> **Wildcard limitation:** wildcard App IDs cannot carry capabilities such as Push Notifications, iCloud, App Groups or Sign in with Apple. Apps that depend on them install and launch, but those features will not work. If one app needs them, create an explicit App ID and a separate Ad Hoc profile for it. The store currently uses one profile for everything (see [ROADMAP](../../ROADMAP.md)).
+> **Wildcard limitation:** wildcard App IDs cannot carry capabilities such as Push Notifications, iCloud, App Groups or Sign in with Apple. The store removes those entitlements when it signs (set `SIGNING_TEAM_ID`, see [2.6](#26-put-the-files-on-the-server)), so apps install and launch, but those features will not work. App extensions are signed with the main app's entitlements and may not work either. If one app needs them, create an explicit App ID and a separate Ad Hoc profile for it. The store currently uses one profile for everything (see [ROADMAP](../../ROADMAP.md)).
 
 ## 2.4 Register at least one device
 An Ad Hoc profile must contain at least one device. If you don't have a UDID yet, install the store first and register your own phone through it ([06-first-run.md](06-first-run.md)). Then come back here and import the device list it exports ([apple-portal-steps.md](../apple-portal-steps.md#a-register-new-devices)).
@@ -83,6 +83,8 @@ sudo install -m 0400 -o 10001 -g 10001 dist.p12               /srv/ipa-store/cer
 sudo install -m 0400 -o 10001 -g 10001 adhoc.mobileprovision  /srv/ipa-store/certs/adhoc.mobileprovision
 ```
 Kubernetes: create a Secret instead. See [05-kubernetes.md](05-kubernetes.md#3-create-the-secrets).
+
+Also note your **Team ID** (developer.apple.com → **Membership details**, 10 characters) and set it as `SIGNING_TEAM_ID` (Helm: `config.signingTeamId`). The store needs it to give each app its own `application-identifier`; without it a wildcard profile's `TEAMID.*` is copied into the app, which then installs but does not launch.
 
 Keep an offline backup of `dist.p12` and its password (a password manager is fine). If you lose the private key you must revoke the certificate and create a new one, then regenerate the profile.
 

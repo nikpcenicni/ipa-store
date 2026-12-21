@@ -30,6 +30,8 @@ import json, shutil, sys
 a = sys.argv[1:]
 open({str(argv_log)!r}, "a").write(json.dumps(a) + "\\n")
 shutil.copy(a[-1], a[a.index("-o") + 1])
+if "-e" in a:
+    shutil.copy(a[a.index("-e") + 1], {str(tmp_path / "zsign-entitlements.plist")!r})
 """)
     fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
     vals = {
@@ -40,7 +42,8 @@ shutil.copy(a[-1], a[a.index("-o") + 1])
         "SOURCE_ALLOWED_HOSTS": "example.com,cdn.example.com",
     }
     for k in ("GOTIFY_URL", "GOTIFY_TOKEN", "SMTP_HOST", "NOTIFY_EMAIL_TO", "METRICS_TOKEN",
-              "DEVICE_LIMIT", "DEVICE_WARN", "SOURCES_CONFIG", "OIDC_ISSUER", "APP_VERSION"):
+              "DEVICE_LIMIT", "DEVICE_WARN", "SOURCES_CONFIG", "OIDC_ISSUER", "APP_VERSION",
+              "SIGNING_TEAM_ID"):
         monkeypatch.delenv(k, raising=False)
     for k, v in vals.items():
         monkeypatch.setenv(k, v)
