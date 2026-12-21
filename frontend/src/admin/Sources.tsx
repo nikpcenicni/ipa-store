@@ -7,8 +7,9 @@ import { Badge, errMsg, fmtDate, isForbidden, NotAuthorized } from '../util';
 import AddSourceDialog from './AddSource';
 import {
   appsIn, fmtSize, latestAction, LatestAction, needsAction, newestFirst, shortDate, SortKey, sortApps, SourceEntry,
-  sourceEntries,
+  sourceEntries, updateFeed,
 } from './model';
+import LinkGithubDialog from './LinkGithub';
 import { AppIcon, GithubMark, Icon, PageHead, SearchBox } from './ui';
 
 type Msg = { kind: 'ok' | 'err'; text: string } | null;
@@ -98,7 +99,7 @@ export function SourcesList() {
   if (forbidden) return <NotAuthorized />;
   const entries = sources && apps ? sourceEntries(sources, apps) : [];
   const shown = entries.filter((e) => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const pending = (key: string) => appsIn(key, apps ?? []).filter((a) => needsAction(latestAction(a.versions))).length;
+  const pending = (key: string) => appsIn(key, apps ?? [], sources ?? []).filter((a) => needsAction(latestAction(a.versions))).length;
 
   async function upload(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
@@ -212,7 +213,7 @@ export function SourceApps() {
   if (sourceKey !== 'all' && !entry) return <><Back to="/admin/sources" label="Sources" /><div className="banner err">Source not found.</div></>;
   const srcName = (id: number | null) => (id === null ? 'Manual uploads' : sources.find((s) => s.id === id)?.name ?? '?');
   const needle = q.trim().toLowerCase();
-  const list = sortApps(appsIn(sourceKey, apps).filter((a) => !needle || `${a.name} ${a.bundle_id} ${a.description ?? ''}`.toLowerCase().includes(needle)), sort, asc);
+  const list = sortApps(appsIn(sourceKey, apps, sources).filter((a) => !needle || `${a.name} ${a.bundle_id} ${a.description ?? ''}`.toLowerCase().includes(needle)), sort, asc);
   const s = entry?.source ?? null;
 
   async function sync() {
@@ -388,11 +389,52 @@ export function AppDetail() {
             <h2 style={{ marginBottom: 8 }}>Information</h2>
             <dl className="info">{info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </section>
+          {sources && <UpdatesFrom app={app} sources={sources} reload={reload} setMsg={setMsg} />}
           <CategoryField app={app} reload={reload} setMsg={setMsg} />
           <ReplacesApp app={app} reload={reload} setMsg={setMsg} />
         </div>
       </article>
     </div>
+  );
+}
+
+/** Where the app's new versions come from; a manually uploaded app can be linked to a GitHub repository. */
+function UpdatesFrom({ app, sources, reload, setMsg }: {
+  app: AdminApp; sources: Source[]; reload: () => Promise<void>; setMsg: (m: Msg) => void;
+}) {
+  const [linking, setLinking] = useState(false);
+  const feed = updateFeed(app, sources);
+  return (
+    <section>
+      <h2 style={{ marginBottom: 8 }}>Updates</h2>
+      {feed.kind === 'github' && (
+        <p className="small" style={{ margin: 0 }}>
+          New releases of <Link to={`/admin/sources/${feed.source.id}`}><strong>{feed.source.name}</strong></Link> on GitHub become
+          versions of this app (assets matching <code>{feed.source.asset_pattern}</code>{feed.source.include_prereleases ? ', pre-releases included' : ''}).
+          Deleting that source unlinks it and keeps every version.
+        </p>
+      )}
+      {feed.kind === 'altstore' && (
+        <p className="small muted" style={{ margin: 0 }}>Updated by the AltStore source <strong>{feed.source.name}</strong>. An app has one updating source.</p>
+      )}
+      {feed.kind === 'placeholder' && (
+        <p className="small muted" style={{ margin: 0 }}>Fed by its GitHub source; the bundle ID is read from the IPA when it is first signed.</p>
+      )}
+      {feed.kind === 'none' && <>
+        <div className="row wrap">
+          <span className="small grow">Uploaded by hand: no source checks for new versions.</span>
+          <button type="button" className="btn sm" onClick={() => setLinking(true)}><GithubMark />Link GitHub repo</button>
+        </div>
+        <p className="xs muted" style={{ margin: '6px 0 0' }}>
+          Releases of the repository become new versions of this app. Their IPA must have the bundle ID <code>{app.bundle_id}</code>.
+        </p>
+      </>}
+      {linking && <LinkGithubDialog app={app} onClose={() => setLinking(false)} onLinked={(s, note) => {
+        setLinking(false);
+        setMsg({ kind: 'ok', text: `Linked ${s.name} to ${app.name}.${note}` });
+        reload();
+      }} />}
+    </section>
   );
 }
 

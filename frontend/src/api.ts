@@ -44,6 +44,8 @@ export interface Source {
 export interface SourceIn {
   kind: SourceKind; name?: string; url: string; asset_pattern?: string; include_prereleases?: boolean;
   auto_sign?: boolean; auto_publish?: boolean;
+  /** github only: link the repository to this existing app instead of creating a placeholder app */
+  app_id?: number | null;
 }
 export interface SourcePatch { name?: string; auto_sign?: boolean; auto_publish?: boolean }
 export interface GithubPreview {
@@ -183,6 +185,9 @@ export const api = {
     request<AuditPage>(`/api/admin/audit${auditQuery(f, { before, limit })}`),
   sources: () => request<Source[]>('/api/admin/sources'),
   addSource: (body: SourceIn) => request<Source>('/api/admin/sources', { method: 'POST', ...json(body) }),
+  /** A GitHub source bound to an existing app: its releases become versions of that app. */
+  linkGithub: (app_id: number, url: string, asset_pattern: string, include_prereleases: boolean) =>
+    request<Source>('/api/admin/sources', { method: 'POST', ...json({ kind: 'github', url, asset_pattern, include_prereleases, app_id }) }),
   githubPreview: (url: string, asset_pattern: string, include_prereleases: boolean) =>
     request<GithubPreview>('/api/admin/sources/github/preview', { method: 'POST', ...json({ url, asset_pattern, include_prereleases }) }),
   adminApps: () => request<AdminApp[]>('/api/admin/apps'),

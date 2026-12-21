@@ -62,11 +62,33 @@ export function sourceEntries(sources: Source[], apps: AdminApp[]): SourceEntry[
   return list;
 }
 
-/** Apps shown under a source key ('all', 'uploads' or a source id). */
-export function appsIn(key: string, apps: AdminApp[]): AdminApp[] {
+/** Apps shown under a source key ('all', 'uploads' or a source id). A GitHub source also shows the app it feeds
+ *  (sources' app_id) before its first release arrives, e.g. right after linking. */
+export function appsIn(key: string, apps: AdminApp[], sources: Source[] = []): AdminApp[] {
   if (key === 'all') return apps;
   const id = key === 'uploads' ? null : Number(key);
-  return apps.filter((a) => a.source_ids.includes(id));
+  const fed = id === null ? null : sources.find((s) => s.id === id)?.app_id ?? null;
+  return apps.filter((a) => a.source_ids.includes(id) || a.id === fed);
+}
+
+/** Where an app's updates come from, for the "Link GitHub repo" action (one app, one updating source). */
+export type UpdateFeed =
+  | { kind: 'github' | 'altstore'; source: Source }
+  | { kind: 'placeholder' }
+  | { kind: 'none' };
+export function updateFeed(app: AdminApp, sources: Source[]): UpdateFeed {
+  const gh = sources.find((s) => s.kind === 'github' && s.app_id === app.id);
+  if (gh) return { kind: 'github', source: gh };
+  if (app.bundle_id.startsWith('github:')) return { kind: 'placeholder' };
+  const alt = sources.find((s) => s.kind === 'altstore' && app.source_ids.includes(s.id));
+  return alt ? { kind: 'altstore', source: alt } : { kind: 'none' };
+}
+
+/** The app's newest version when a release version is not newer than it (same ordering rules), else null. */
+export function notNewer(releaseVersion: string, versions: Version[]): Version | null {
+  const top = newestFirst(versions)[0];
+  if (!top) return null;
+  return cmpKey(key(releaseVersion), key(top.version)) <= 0 ? top : null;
 }
 
 export type SortKey = 'default' | 'name' | 'date';

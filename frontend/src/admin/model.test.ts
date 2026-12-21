@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { AdminApp, Version } from '../api';
-import { appsIn, compareVersions, facetTest, latestAction, newestFirst, parseFacet, sortApps, sourceEntries } from './model';
+import type { AdminApp, Source, Version } from '../api';
+import {
+  appsIn, compareVersions, facetTest, latestAction, newestFirst, notNewer, parseFacet, sortApps, sourceEntries, updateFeed,
+} from './model';
 
 const v = (id: number, version: string, status: Version['status'] = 'superseded', extra: Partial<Version> = {}): Version => ({
   id, app_id: 1, version, build_version: null, status, size: null, sha256: null, source_id: 1, download_url: null,
@@ -57,5 +59,31 @@ describe('device facets', () => {
     const d = { user_id: null, status: 'approved' } as never;
     expect(facetTest('unassigned')(d)).toBe(true);
     expect(facetTest('user:1')(d)).toBe(false);
+  });
+});
+
+describe('linking a GitHub repository', () => {
+  const src = (id: number, kind: Source['kind'], app_id: number | null = null): Source => ({
+    id, name: `s${id}`, url: '', last_synced_at: null, last_status: null, etag: null, kind,
+    asset_pattern: kind === 'github' ? '*.ipa' : null, include_prereleases: false, app_id,
+  });
+  it('tells where an app gets updates from', () => {
+    const manual = app(1, 'M', [v(1, '1.0')], [null]);
+    expect(updateFeed(manual, [src(1, 'altstore')]).kind).toBe('none');
+    expect(updateFeed(manual, [src(2, 'github', 1)])).toMatchObject({ kind: 'github', source: { id: 2 } });
+    expect(updateFeed(app(2, 'A', [v(2, '1.0')], [1]), [src(1, 'altstore')]).kind).toBe('altstore');
+    expect(updateFeed({ ...manual, bundle_id: 'github:o/r' }, []).kind).toBe('placeholder');
+  });
+  it('shows a linked app under its source before the first release', () => {
+    const apps = [app(1, 'M', [v(1, '1.0')], [null])];
+    expect(appsIn('2', apps, [src(2, 'github', 1)]).map((a) => a.id)).toEqual([1]);
+    expect(appsIn('2', apps, [src(2, 'github', null)])).toEqual([]);
+  });
+  it('warns when the newest release is not newer than the app', () => {
+    const vs = [v(1, '1.10.0'), v(2, '1.9')];
+    expect(notNewer('1.9.5', vs)?.version).toBe('1.10.0');
+    expect(notNewer('1.10.0', vs)?.version).toBe('1.10.0');
+    expect(notNewer('1.11', vs)).toBeNull();
+    expect(notNewer('1.0', [])).toBeNull();
   });
 });
