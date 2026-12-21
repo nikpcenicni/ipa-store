@@ -39,19 +39,20 @@ The HTTP contract is in [docs/api-contract.md](docs/api-contract.md).
 - [x] Smoke test, Apple export validator, pre-launch checklist, operator and install guides
 - [x] Semantic versioning: single `VERSION`, changelog, tag-driven release of images, Helm chart (OCI) and GitHub release
 
-### Milestone 2: verify against real systems (next)
-Each item is implemented but has only been exercised with fakes. Closing this milestone is the condition for **1.0.0** ([versioning](CONTRIBUTING.md#versioning)).
+### Milestone 2: verify against real systems (done)
+Each item was implemented and first exercised only with fakes. Closing this milestone is the condition for **1.0.0** ([versioning](CONTRIBUTING.md#versioning)). The items were verified against the v0.3.0 Helm deployment on a homelab Kubernetes cluster. The App Store Connect certificate limit error (Milestone 2b) is still pending validation and does not block 1.0.0.
 
-| Item | How to close it |
-|---|---|
-| Real zsign build in `backend/Dockerfile` | Build the image; run `zsign -v`; sign a real IPA |
-| Real signing with an Apple Distribution certificate | Sign, install on a registered iPhone |
-| OIDC login against a live IdP | Authentik and Keycloak walkthroughs in [docs/install](docs/install/) |
-| Apple batch-import file format | Compare `apple-devices.txt` with the sample file the portal offers, then import once |
-| Authentik image tag in compose | Set `AUTHENTIK_TAG` to the current release |
-| Container images and chart on GHCR | Tag the first release (`v0.1.0`); the `release` workflow publishes both images and the OCI chart. Make the packages public |
-| Helm chart on a real cluster | `helm install` on k3s or kind with ingress-nginx and cert-manager; run `helm test` |
-| Full real-device run | [tests/checklist.md](tests/checklist.md) manual section |
+| Status | Item | How to close it |
+|---|---|---|
+| [x] | Real zsign build in `backend/Dockerfile` | Build the image; run `zsign -v`; sign a real IPA |
+| [x] | Real signing with an Apple Distribution certificate | Sign, install on a registered iPhone |
+| [x] | OIDC login against a live IdP | Authentik and Keycloak walkthroughs in [docs/install](docs/install/); admin and non-admin user |
+| [x] | Apple batch-import file format | Compare `apple-devices.txt` with the sample file the portal offers, then import once |
+| [x] | Authentik image tag in compose | `AUTHENTIK_TAG` defaults to `2026.11.1` (Redis service removed; current Authentik no longer uses it) |
+| [x] | Container images and chart on GHCR | Published by the `release` workflow since `v0.1.0`; packages are public (anonymous pull of `0.3.0` works) |
+| [x] | Helm chart on a real cluster | Running on a homelab cluster |
+| [x] | Full real-device run | [tests/checklist.md](tests/checklist.md) manual section |
+| [x] | GitHub release source against real GitHub | Add a public repo, sync, sign the newest asset |
 
 ### Known gaps
 | Gap | Impact | Proposed fix |
@@ -76,7 +77,8 @@ Each item is implemented but has only been exercised with fakes. Closing this mi
 - [x] Register / enable / disable devices via the App Store Connect API
 - [x] Regenerate the Ad Hoc profile and re-sign automatically after approvals
 - [x] Generate an Apple Distribution certificate and `.p12` on demand
-- [ ] Verify against a real team: key permissions, wildcard bundle id lookup, certificate limit errors
+- [x] Verify against a real team: key permissions, wildcard bundle id lookup
+- [ ] Verify the certificate limit error against a real team (pending validation; does not block 1.0.0)
 - [ ] Expiry warnings driven by the certificate and profile expiry dates the API returns
 - [ ] Optional revocation of the previous store-generated certificate
 
