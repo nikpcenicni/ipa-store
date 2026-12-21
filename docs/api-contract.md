@@ -79,8 +79,17 @@ All state-changing `/api/*` requests (POST/PUT/DELETE) must also send header
 - `POST /register/udid?token=<tok>` (no session — called by iOS itself)
   → body is a PKCS#7-signed blob containing an XML plist; extract the `<?xml … </plist>` slice and parse with plistlib.
   → token must exist, be unused and unexpired (else 400). Marks token used.
-  → upsert device by UDID: new → `pending`; existing → keep status, update name/model/os, reassign user only if the existing device is `pending`/`rejected`.
-  → responds `301` `Location: {BASE_URL}/register?status=pending` (iOS requires a 301).
+  → upsert device by UDID and update name/model/os. Ownership (see *Linking existing devices*):
+
+  | Existing device | Result | `status` in redirect |
+  |---|---|---|
+  | none | new device, `pending`, owned by the token's user | `pending` |
+  | `pending` / `rejected` | reassigned to the token's user, status unchanged | `pending` |
+  | approved/disabled, **no owner**, no claim or a claim for this user's email | linked to the token's user, status unchanged, claim removed | `linked` |
+  | already owned by the token's user | unchanged | `already-linked` (`pending` if still pending) |
+  | owned by another user, or claimed for another email | unchanged; admins notified | `owned-by-other` |
+
+  → responds `301` `Location: {BASE_URL}/register?status=<status>` (iOS requires a 301).
 
 Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `disabled` count toward the quota** (Apple counts a device for the whole membership year).
 
@@ -107,6 +116,9 @@ POST /api/admin/devices/{id}/approve    → 202 {"device":Device,"job_id":int|nu
 POST /api/admin/devices/{id}/reject     → 200 Device
 POST /api/admin/devices/{id}/disable    → 200 Device
 GET  /api/admin/devices/export.txt      → Apple batch import file (see below)
+POST /api/admin/devices/import          (multipart file=.txt/.csv) → 200 ImportResult
+POST /api/admin/devices/import-apple    → 200 ImportResult   (409 when App Store Connect automation is disabled)
+POST /api/admin/devices/{id}/assign  {"email": str|null} → 200 Device+user_email+claim_email
 POST /api/admin/resign-all              → 202 {"job_id": int}
 GET  /api/admin/jobs?limit=20           → [Job]
 GET  /api/admin/jobs/{id}               → Job
@@ -127,6 +139,29 @@ job when it finishes (also when it fails), so every approval still ends in a re-
 device also queues `apple_sync`, which, like every sync, ends in a re-sign.
 Operator still must import the export into Apple Portal and replace `PROV_PATH` BEFORE that job is useful; the UI must say so
 and offer a "Re-sign all apps" button for after the profile is replaced.
+
+### Linking existing devices
+
+Devices registered in the Apple Developer account before the store existed can be imported and then linked to accounts.
+
+- **Import from a file** (`/devices/import`): the export format below (tab-separated) or comma-separated, with or
+  without the header row. Columns: UDID, name, optional platform (rows with a platform other than `ios` are skipped).
+  UDIDs must be 40 hex characters or `XXXXXXXX-XXXXXXXXXXXXXXXX`. Imported devices are `approved`, unowned.
+- **Import from Apple** (`/devices/import-apple`, needs `ASC_ENABLED=1`): every iOS device of the team;
+  Apple `ENABLED` → `approved`, `DISABLED` → `disabled`, unowned.
+- UDIDs already in the store are skipped (never changed). Imported devices count toward the quota like any other
+  (Apple already counts them); import is not blocked by the limit.
+- When at least one device was imported as `approved`, the same follow-up as an approval runs (`apple_sync` with
+  automatic sync, else `resign_all` when apps are published) and its id is returned.
+- **Link by possession**: the owner registers the phone through `/register` (table above): an unowned device is linked
+  to them without another approval.
+- **Assign by email** (`/devices/{id}/assign`): if a user with that email (case-insensitive) exists, the device is linked
+  now; otherwise a claim is stored and applied when a user with that email next logs in (OIDC or dev login).
+  `{"email": null}` removes the owner and any claim. Assigning never changes the device status.
+
+```
+ImportResult {"imported": int, "skipped": [{"udid": str, "reason": str}], "job_id": int|null, "quota": Quota}
+```
 
 ### Apple export format (`export.txt`)
 
@@ -180,6 +215,7 @@ AppleStatus {"enabled": bool, "auto_sync": bool, "configured": bool, "issues": [
 ```
 Quota   {"counted": int, "limit": int, "warn_at": int, "warning": bool, "blocked": bool}
 Device  {"id","udid","name","model","os_version","serial","status","user_id","created_at","approved_at"}
+        admin list adds "user_email" (null = unowned) and "claim_email" (pending assignment, else null)
 App     {"id","bundle_id","name","developer","icon_url","description","published_version": Version|null}
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
