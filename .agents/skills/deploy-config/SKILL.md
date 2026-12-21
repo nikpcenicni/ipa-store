@@ -12,7 +12,8 @@ metadata:
 |---|---|---|---|
 | Backend paths | `@backend` matcher in `docker/Caddyfile` | `ipa-store.backendPaths` in `_helpers.tpl` | `docs/install/05-kubernetes.md › Routing`, contract topology |
 | Env vars | `docker/.env.example` | `configmap.yaml` / `secret.yaml`, `values.yaml` | `docs/install/04-docker-compose.md`, contract |
-| Certs | `${CERTS_DIR}:/certs:ro` bind mount | `certs.existingSecret`, no `subPath` | `docs/install/02-apple-signing.md` |
+| Certs | `${CERTS_DIR}:/certs:ro` bind mount | `certs.existingSecret`, no `subPath`; whole Secret mounted when `config.asc.enabled` | `docs/install/02-apple-signing.md` |
+| App Store Connect | `ASC_*` in `.env.example` | `config.asc.*`, `certs.ascKeyKey` | `docs/install/02-apple-signing.md §2.7` |
 | Body size / timeouts | `request_body max_size`, transport timeouts | ingress annotations, HTTPRoute timeouts | troubleshooting |
 
 ## Rules

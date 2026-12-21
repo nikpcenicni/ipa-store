@@ -7,7 +7,9 @@ metadata:
 
 # Device approval batch
 
-The agent may use the store's admin API or UI. The agent **must not** operate the Apple Developer Portal, App Store Connect, or touch signing files. Those steps are handed to the human verbatim.
+The agent may use the store's admin API or UI. The agent **must not** operate the Apple Developer Portal in a browser or touch signing files.
+
+First check `GET /api/admin/apple/status`. If `enabled` and `configured` are true, steps 4–7 are replaced by the store's own `apple_sync` job (queued by each approval): poll `GET /api/admin/jobs` until `apple_sync` and the following `resign_all` succeed, then go to step 8. Otherwise use the manual table below and hand steps 5–6 to the human verbatim.
 
 | # | Step | Who |
 |---|---|---|
