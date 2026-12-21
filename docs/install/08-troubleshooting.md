@@ -69,7 +69,7 @@ Check, in order:
 5. Device logs, for the exact reason: Mac → Console.app → select the phone → filter `installd` while tapping Install.
 
 ### The install sits on “Waiting…” or “Installing…” forever
-- **The app keeps an App Store bundle ID** (tweaked apps such as YouTube builds keep `com.google.ios.youtube`) and the official app is installed or offloaded. iOS treats the build as an update to it. Delete the official app (Settings → General → iPhone Storage → the app → **Delete App**, not *Offload App*), then install again. Admins: set **App Store conflict** on the app's page (Admin → Sources → the app) so its install page warns users first.
+- **The app keeps an App Store bundle ID** (tweaked apps such as YouTube builds keep `com.google.ios.youtube`) and the official app is installed or offloaded. iOS treats the build as an update to it. Delete the official app (Settings → General → iPhone Storage → the app → **Delete App**, not *Offload App*), then install again. Admins: set **App Store conflict** on the app's page (Admin → Sources → the app) so its install page warns users first. Or set **Bundle ID override** on the same page to sign the build under its own ID, so it installs next to the official app (Google sign-in, keychain sharing, push, App Groups and universal links may then stop working).
 - A stuck install blocks every install after it, so other apps then hang too. Touch and hold the stuck icon → **Cancel Download**, restart the phone, then install again.
 
 ### Installed the new build but nothing changed
