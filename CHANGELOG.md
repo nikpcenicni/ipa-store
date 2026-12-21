@@ -40,6 +40,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
   before the upgrade stop working; users tap **Install** again.
 - **Breaking**: logging out is `POST /auth/logout` with the `X-Requested-With: ipa-store` header (204) instead of
   `GET`, so another site cannot log users out with a link. Operator action: update any script that called the GET.
+- Caddy checks `/metrics` against the client address (`client_ip`) instead of the peer address, and the docs explain
+  that behind another proxy or tunnel you must set `METRICS_TOKEN` or `trusted_proxies`.
 
 ## [0.1.0] - 2026-12-21
 

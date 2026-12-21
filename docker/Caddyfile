@@ -22,10 +22,13 @@
 		max_size 4GB
 	}
 
-	# /metrics: private networks only (or set METRICS_TOKEN on the backend)
+	# /metrics: private networks only (or set METRICS_TOKEN on the backend).
+	# Behind another proxy or tunnel every request comes from a private address, so this check alone lets
+	# the internet in: set METRICS_TOKEN, or declare that proxy in a global `servers { trusted_proxies ... }`
+	# block so client_ip is the real client.
 	@metrics_public {
 		path /metrics
-		not remote_ip private_ranges 127.0.0.1/8 ::1
+		not client_ip private_ranges 127.0.0.1/8 ::1
 	}
 	respond @metrics_public 403
 

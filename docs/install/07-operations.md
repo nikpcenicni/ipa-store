@@ -88,6 +88,16 @@ With App Store Connect automation: **Generate distribution certificate** replace
 ## Monitoring
 `GET /metrics` (Prometheus text). Caddy only answers it from private addresses. Set `METRICS_TOKEN` to require a bearer token as well.
 
+> **Behind another proxy or tunnel** (a second reverse proxy, Cloudflare Tunnel, a load balancer), every request reaches Caddy from a private address, so the address check lets everyone through. Set `METRICS_TOKEN`, or tell Caddy which proxy to trust so it sees the real client address:
+>
+> ```caddyfile
+> {
+> 	servers {
+> 		trusted_proxies static 10.0.0.0/8   # your proxy's addresses
+> 	}
+> }
+> ```
+
 | Metric | Meaning |
 |---|---|
 | `ipa_store_devices{status}` | devices by status |
