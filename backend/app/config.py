@@ -47,6 +47,8 @@ class _Settings:
     @property
     def zsign_bin(self): return _env("ZSIGN_BIN", "zsign")
     @property
+    def signing_team_id(self): return _env("SIGNING_TEAM_ID").strip().upper()
+    @property
     def source_allowed_hosts(self):
         return {h.strip().lower() for h in _env("SOURCE_ALLOWED_HOSTS").split(",") if h.strip()}
     @property

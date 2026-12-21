@@ -35,6 +35,7 @@ backend paths exactly.
 | `P12_PASSWORD` | | passed to zsign |
 | `PROV_PATH` | `/certs/adhoc.mobileprovision` | path only — never read by Python |
 | `ZSIGN_BIN` | `zsign` | binary path (tests use a fake script) |
+| `SIGNING_TEAM_ID` | | 10-character Apple team ID of the signing certificate. When set, every app is signed with an entitlements file built from its own entitlements (see *Signing*). When empty, zsign copies the profile's entitlements, which with a wildcard profile gives apps that install but do not launch |
 | `SOURCE_ALLOWED_HOSTS` | `` | comma list of hostnames sources AND IPA downloads may be fetched from; anything else is refused |
 | `SOURCES_CONFIG` | `` | optional path to a JSON list `[{"name":..,"url":..}]` seeded on startup |
 | `DEVICE_LIMIT` | `100` | hard block |
@@ -228,8 +229,17 @@ Timestamps are ISO-8601 UTC strings.
 
 ## Signing
 
-`{ZSIGN_BIN} -f -k $P12_PATH -p $P12_PASSWORD -m $PROV_PATH -o <storage>/signed/<version_id>.ipa <storage>/raw/<sha256>.ipa`
-via `subprocess.run([...], shell=False, timeout=600)`. Password is never logged (redact in job log).
+`{ZSIGN_BIN} -f -k $P12_PATH -p $P12_PASSWORD -m $PROV_PATH [-e <entitlements.plist>] -o <storage>/signed/<version_id>.ipa <storage>/raw/<sha256>.ipa`
+via `subprocess.run([...], shell=False, timeout=600)`.
+
+`-e` is passed when `SIGNING_TEAM_ID` is set. The file is built from the entitlements in the code signature of the
+app's main executable (`CFBundleExecutable`, arm64 slice of a fat binary), never from the profile:
+`application-identifier` = `TEAMID.<bundle id>`, `com.apple.developer.team-identifier` = `TEAMID`,
+`keychain-access-groups` moved from the original team to `TEAMID` (plus `com.apple.token` if the app had it; default
+`TEAMID.<bundle id>`), `get-task-allow` = false. Every other key (App Groups, push, iCloud, associated domains,
+WeatherKit, `com.apple.security.hardened-process.*`, ...) is dropped, because a wildcard App ID cannot grant it; the
+job log lists what was dropped. An unreadable binary falls back to this minimal set. zsign applies the file to every
+executable in the bundle, so app extensions get the main app's entitlements. Password is never logged (redact in job log).
 Python checks only `os.path.exists` on cert paths. Re-sign of a published version replaces the signed file
 atomically (write to temp, `os.replace`).
 
