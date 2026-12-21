@@ -1,0 +1,142 @@
+name: release
+
+# Push a tag vX.Y.Z (or vX.Y.Z-rc.N) on main or a release/X.Y branch to publish:
+#   images  ghcr.io/<owner>/ipa-store-{backend,frontend}:X.Y.Z, :X.Y, :X (from 1.0.0), :latest (final releases only)
+#   chart   oci://ghcr.io/<owner>/charts/ipa-store --version X.Y.Z
+#   a GitHub release with the CHANGELOG.md section as notes and the packaged chart attached
+# See docs/releasing.md.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      latest: ${{ steps.v.outputs.latest }}
+      major_tag: ${{ steps.v.outputs.major_tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - id: v
+        name: tag matches VERSION, Chart.yaml, package.json and CHANGELOG.md
+        run: |
+          python3 scripts/version.py check --tag "$GITHUB_REF_NAME"
+          v="${GITHUB_REF_NAME#v}"
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ "$v" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
+          # :latest and the GitHub "latest release" only move for the highest final version
+          # (a patch on an older release/X.Y line must not take them)
+          newest="$(git tag -l 'v[0-9]*' | grep -v -- - | sort -V | tail -n1)"
+          if [ "$newest" = "$GITHUB_REF_NAME" ]; then echo "latest=true"; else echo "latest=false"; fi >> "$GITHUB_OUTPUT"
+          # :X moves only for the highest final X.y.z, and not at all before 1.0.0
+          major="${v%%.*}"
+          newest_major="$(git tag -l "v${major}.*" | grep -v -- - | sort -V | tail -n1)"
+          if [ "$major" != 0 ] && [ "$newest_major" = "$GITHUB_REF_NAME" ]; then echo "major_tag=true"; else echo "major_tag=false"; fi >> "$GITHUB_OUTPUT"
+      - name: tagged commit is on main or a release branch
+        run: |
+          git branch -r --contains "$GITHUB_SHA" | grep -Eq '^\s*origin/(main|release/[0-9]+\.[0-9]+)$' \
+            || { echo "::error::$GITHUB_REF_NAME is not on main or a release/X.Y branch"; exit 1; }
+
+  ci:
+    needs: verify
+    uses: ./.github/workflows/ci.yml
+
+  images:
+    needs: [verify, ci]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        component: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/ipa-store-${{ matrix.component }}
+          # pre-releases only get the exact X.Y.Z-rc.N tag; latest follows the newest final release
+          flavor: latest=${{ needs.verify.outputs.latest }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ needs.verify.outputs.major_tag == 'true' }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.component }}
+          push: true
+          build-args: APP_VERSION=${{ needs.verify.outputs.version }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  chart:
+    needs: [verify, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: package and push to oci://ghcr.io/<owner>/charts
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          helm package deploy/helm/ipa-store --destination dist
+          echo "$TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push "dist/ipa-store-${VERSION}.tgz" "oci://ghcr.io/${owner}/charts"
+      - uses: actions/upload-artifact@v4
+        with: {name: chart, path: dist/*.tgz}
+
+  github-release:
+    needs: [verify, chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: chart, path: dist}
+      - name: create the GitHub release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          PRERELEASE: ${{ needs.verify.outputs.prerelease }}
+          LATEST: ${{ needs.verify.outputs.latest }}
+        run: |
+          python3 scripts/version.py notes "$VERSION" > notes.md
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          cat >> notes.md <<EOF
+
+          ## Install
+          - Images: \`ghcr.io/${owner}/ipa-store-backend:${VERSION}\`, \`ghcr.io/${owner}/ipa-store-frontend:${VERSION}\`
+          - Helm: \`helm install ipa-store oci://ghcr.io/${owner}/charts/ipa-store --version ${VERSION} -f my-values.yaml\`
+          - Docker Compose: set \`IPA_STORE_VERSION=${VERSION}\` in \`docker/.env\`, then \`docker compose pull && docker compose up -d\`
+
+          Read the upgrade notes above before upgrading; back up first (docs/install/07-operations.md).
+          EOF
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          flags+=(--latest="$LATEST")
+          gh release create "$GITHUB_REF_NAME" dist/*.tgz --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md "${flags[@]}"
