@@ -9,6 +9,7 @@ export interface Device {
 export interface ImportResult {
   imported: number; skipped: { udid: string; reason: string }[]; job_id: number | null; quota: Quota;
 }
+export interface BulkAssignResult { assigned: number; claimed: number; skipped: { udid: string; reason: string }[] }
 export type VersionStatus = 'new' | 'downloading' | 'signing' | 'signed' | 'published' | 'superseded' | 'failed';
 export interface Version {
   id: number; app_id: number; version: string; build_version: string | null; status: VersionStatus;
@@ -135,6 +136,11 @@ export const api = {
     return request<ImportResult>('/api/admin/devices/import', { method: 'POST', body: fd });
   },
   importAppleDevices: () => request<ImportResult>('/api/admin/devices/import-apple', { method: 'POST' }),
+  assignDevices: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return request<BulkAssignResult>('/api/admin/devices/assign-bulk', { method: 'POST', body: fd });
+  },
   assignDevice: (id: number, email: string | null) =>
     request<Device>(`/api/admin/devices/${id}/assign`, { method: 'POST', ...json({ email }) }),
   resignAll: () => request<{ job_id: number }>('/api/admin/resign-all', { method: 'POST' }),

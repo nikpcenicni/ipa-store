@@ -46,6 +46,17 @@ describe('device linking calls', () => {
     expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ email: null });
   });
 
+  it('bulk assign uploads the file as multipart', async () => {
+    const f = vi.fn().mockImplementation(async () => new Response('{"assigned":1,"claimed":2,"skipped":[]}', { status: 200 }));
+    vi.stubGlobal('fetch', f);
+    const { api } = await import('./api');
+    const r = await api.assignDevices(new File(['x'], 'a.csv'));
+    expect(r.claimed).toBe(2);
+    expect(f.mock.calls[0][0]).toBe('/api/admin/devices/assign-bulk');
+    expect(f.mock.calls[0][1].body).toBeInstanceOf(FormData);
+    expect(new Headers(f.mock.calls[0][1].headers).get('X-Requested-With')).toBe('ipa-store');
+  });
+
   it('import uploads the file as multipart', async () => {
     const f = vi.fn().mockImplementation(async () => new Response('{"imported":1,"skipped":[],"job_id":null}', { status: 200 }));
     vi.stubGlobal('fetch', f);

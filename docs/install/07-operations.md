@@ -83,6 +83,7 @@ With App Store Connect automation: **Generate distribution certificate** replace
 ## Device ownership
 - **Admin → Devices** shows *Unassigned* for devices with no owner and *will link to …* for a pending email assignment.
 - **Assign** moves a device to another account or, with an empty email, unassigns it. It never changes the device's status, so no re-sign is needed.
+- **Assign owners** (under *Import existing devices*) takes a `udid,email` file. It never moves a device that already has an owner; use **Assign** on that device instead.
 - Every import, assignment and link is in the audit log (`device.import`, `device.assign`, `device.unassign`, `device.link`).
 
 ## Monitoring

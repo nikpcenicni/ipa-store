@@ -85,7 +85,7 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 ### Milestone 2c: existing devices
 - [x] Import devices already registered with Apple, from a file or (with automation) from the App Store Connect API
 - [x] Link imported devices to accounts by registering the phone or by admin assignment by email (claim applied at login)
-- [ ] Bulk assignment from a `udid,email` file
+- [x] Bulk assignment from a `udid,email` file (devices already in the store; never takes a device from another user)
 - [ ] Let users see devices assigned to them before their first login (email notification)
 
 ### Milestone 3: Native iOS/iPadOS store app
