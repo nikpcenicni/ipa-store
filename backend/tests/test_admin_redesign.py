@@ -168,7 +168,7 @@ def test_github_preview(admin_client, gh):
 def test_github_sync_sign_adopts_bundle_id(admin_client, gh):
     sid = add_gh(admin_client).json()["id"]
     r = admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
-    assert r.json() == {"new_versions": 2, "not_modified": False}
+    assert r.json() == {"new_versions": 2, "not_modified": False, "auto_sign_jobs": []}
     src = admin_client.get("/api/admin/sources").json()[0]
     assert src["app_id"] and src["etag"] == '"gh1"' and src["last_status"].startswith("ok")
     apps = admin_client.get("/api/admin/apps").json()

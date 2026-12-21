@@ -77,6 +77,8 @@ config:
   # iosBuildsUrl: https://raw.githubusercontent.com/nikpcenicni/ipa-store/main/backend/app/data/ios_builds.json
   iosBuildsUrl: ""
   iosBuildsSyncHours: 24
+  # Sync every source automatically every N hours (a round is skipped while a sign job runs). 0 = only "Sync now".
+  sourceSyncHours: 6
   # Also allow http:// source and download URLs. Local development only.
   sourceAllowHttp: false
   deviceLimit: 100
@@ -118,6 +120,8 @@ config:
 sources: []
 #  - name: My source
 #    url: https://example.com/altstore.json
+#    auto_sign: true      # sign a new newest version after each sync
+#    auto_publish: true   # and publish it once signed (needs auto_sign)
 
 # ---------------------------------------------------------------------------
 # Backend

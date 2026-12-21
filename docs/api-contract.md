@@ -42,10 +42,11 @@ backend paths exactly.
 | `SIGNING_TEAM_ID` | | 10-character Apple team ID of the signing certificate. When set, every app is signed with an entitlements file built from its own entitlements (see *Signing*). When empty, zsign copies the profile's entitlements, which with a wildcard profile gives apps that install but do not launch |
 | `SOURCE_ALLOWED_HOSTS` | `` | comma list of hostnames sources AND IPA downloads may be fetched from; anything else is refused |
 | `SOURCE_ALLOW_HTTP` | `0` | `1` also allows `http://` source and download URLs (local development only). Otherwise only `https://` is fetched, on every redirect hop |
-| `SOURCES_CONFIG` | `` | optional path to a JSON list `[{"name":..,"url":..}]` seeded on startup (optional `"kind"`, `"asset_pattern"`, `"include_prereleases"` as in `POST /api/admin/sources`) |
+| `SOURCES_CONFIG` | `` | optional path to a JSON list `[{"name":..,"url":..}]` seeded on startup (optional `"kind"`, `"asset_pattern"`, `"include_prereleases"`, `"auto_sign"`, `"auto_publish"` as in `POST /api/admin/sources`) |
 | `GITHUB_TOKEN` | `` | optional GitHub token sent (as `Authorization: Bearer`) only to `api.github.com` when reading releases of GitHub sources. Raises the API limit from 60 to 5000 requests an hour. Never logged or returned. Public repositories only |
 | `IOS_BUILDS_URL` | `` | optional https URL of an iOS build table (JSON object `{"22C152": "18.2", …}`) downloaded every `IOS_BUILDS_SYNC_HOURS` and merged over the table bundled with the store, so new iOS releases show their version without a store upgrade. Off when empty. The host must be in `SOURCE_ALLOWED_HOSTS` (same https and redirect checks as sources). The repo's own table is `https://raw.githubusercontent.com/nikpcenicni/ipa-store/main/backend/app/data/ios_builds.json` (host `raw.githubusercontent.com`), regenerated weekly from ipsw.me |
 | `IOS_BUILDS_SYNC_HOURS` | `24` | how often `IOS_BUILDS_URL` is downloaded (minimum 1) |
+| `SOURCE_SYNC_HOURS` | `6` | sync every source automatically every this many hours (see Sources › Automatic sync); `0` turns automatic sync off ("Sync now" still works) |
 | `DEVICE_LIMIT` | `100` | hard block |
 | `DEVICE_WARN` | `80` | warning threshold |
 | `INSTALL_TOKEN_TTL` | `3600` | seconds, for manifest/IPA links |
@@ -218,8 +219,14 @@ GET  /api/admin/users                   → [UserSummary]   (every user, ordered
 GET    /api/admin/sources               → [Source]
 POST   /api/admin/sources  SourceIn     → 201 Source   (400 if a host is not in SOURCE_ALLOWED_HOSTS or the
                                           GitHub repository is not valid; 409 if the source exists)
+PATCH  /api/admin/sources/{id}  {"name"?: str, "auto_sign"?: bool, "auto_publish"?: bool}
+                                        → 200 Source (404 unknown source). Only the keys sent are changed; a blank
+                                          name is ignored. 400 if the result would have auto_publish without
+                                          auto_sign, unless only auto_sign was turned off: that turns auto_publish
+                                          off too
 DELETE /api/admin/sources/{id}          → 204
-POST   /api/admin/sources/{id}/sync     → 200 {"new_versions": int, "not_modified": bool}
+POST   /api/admin/sources/{id}/sync     → 200 {"new_versions": int, "not_modified": bool, "auto_sign_jobs": [int]}
+                                          auto_sign_jobs = sign jobs queued by the source's auto_sign (else [])
 POST   /api/admin/sources/github/preview {url, asset_pattern?, include_prereleases?}
                                         → 200 GithubPreview  (400 invalid repository or host, 404 repository not
                                           found, 502 GitHub error or rate limit). Reads releases, stores nothing
@@ -281,7 +288,8 @@ AuditEntry {"id": int, "created_at": str, "actor_user_id": int|null, "actor_emai
 ### Sources
 
 `SourceIn {"kind": "altstore"|"github" (default "altstore"), "name": str (optional), "url": str,
-"asset_pattern": str (default "*.ipa"), "include_prereleases": bool (default false)}`
+"asset_pattern": str (default "*.ipa"), "include_prereleases": bool (default false),
+"auto_sign": bool (default false), "auto_publish": bool (default false)}` (`auto_publish` without `auto_sign` → 400)
 
 - **altstore**: `url` is an AltStore-format `source.json`; `name` defaults to the URL. `asset_pattern` and
   `include_prereleases` are ignored. A version's `localizedDescription` becomes `notes` and its `date` (ISO-8601)
@@ -314,6 +322,23 @@ GithubPreview {"repo": "owner/repo", "releases": int, "matching": int,
                "items": [{"tag": str, "version": str, "asset": str, "size": int|null, "published_at": str|null,
                           "prerelease": bool}]}   (newest 5 matching releases, in GitHub's order)
 ```
+
+#### Automatic sync
+With `SOURCE_SYNC_HOURS` > 0 a background thread syncs every source, one after the other, 5 minutes after start-up and
+then every `SOURCE_SYNC_HOURS` hours. A round is skipped while any job is `queued` or `running` and tried again 10
+minutes later (or after `SOURCE_SYNC_HOURS`, if that is shorter). Each sync is the same as `POST /sources/{id}/sync`
+(it sets `last_synced_at` and `last_status`); it also sets `last_auto_sync_at`. Errors are recorded in `last_status`
+and never stop the scheduler.
+
+#### Automatic sign and publish
+After every sync, manual or automatic, of a source with `auto_sign`: for each app that got new versions in that sync,
+if the app's newest version (see Version ordering) is one of them and is `new`, a `sign` job with `auto` = `"sign"`
+(or `"publish"` when the source also has `auto_publish`) is queued for it, unless a sign job for that version is
+already queued or running. Older new versions are left alone. An `"publish"` job publishes the version once it is
+signed, exactly as `POST /versions/{id}/publish` (the previous published version becomes `superseded`; an app's
+`replaces_app` does not block it, as it does not block a manual publish), but not when a published version of the app
+already sorts above it. Each queued, signed, published, skipped or failed automatic step is notified (see
+Notifications) and recorded in the audit log with no actor. `auto_publish` requires `auto_sign`.
 
 Version ordering: wherever the API returns versions of one app "newest first", they are sorted by version number,
 highest first, comparing dot- or dash-separated parts numerically when both are numbers (so `2.10.0` > `2.9.3`) and as
@@ -426,8 +451,11 @@ Category ∈ developer | entertainment | games | lifestyle | other | photo-video
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
 Version also has "notes" (str|null: release notes from the source) and "released_at" (str|null)
-Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_pattern","include_prereleases","app_id"}
+Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_pattern","include_prereleases","app_id",
+         "auto_sign": bool, "auto_publish": bool, "last_auto_sync_at": str|null, "next_auto_sync_at": str|null}
         kind ∈ altstore | github; asset_pattern null and include_prereleases false for altstore; app_id null unless github
+        last_auto_sync_at = the last sync by the scheduler; next_auto_sync_at = when the scheduler's next round is due
+        (the same for every source; null when SOURCE_SYNC_HOURS=0 or before the scheduler started)
 AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
           "category": Category|null, "source_category": Category|null, "category_override": bool,
           "source_ids": [int|null], "versions": [Version]}
@@ -436,8 +464,10 @@ AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces
         source_ids = the distinct source_id values of its versions (null = uploaded)
 UserSummary {"id","email","name","is_admin","created_at","last_login_at",
              "devices": {"pending": int, "approved": int, "rejected": int, "disabled": int}}
-Job     {"id","kind","status","target_version_id","created_at","started_at","finished_at","log","error"}
+Job     {"id","kind","status","target_version_id","created_at","started_at","finished_at","log","error",
+         "auto": "sign"|"publish"|null}
         kind ∈ sign | resign_all | apple_sync | apple_certificate ; status ∈ queued | running | succeeded | failed
+        auto = queued by source automation (see Automatic sign and publish), null when started by an admin
 ```
 
 Timestamps are ISO-8601 UTC strings.
@@ -473,5 +503,6 @@ the image at build time (`APP_VERSION` build argument): `X.Y.Z` for releases, `X
 ## Notifications
 
 Events: device registered (pending), device approved, sign job failed, resign-all finished, new versions detected,
-issue reported for an app.
+issue reported for an app, a new version queued for automatic signing, automatically signed, automatically published
+or not published (a newer version is already live).
 Fire-and-forget; failures logged, never raise.

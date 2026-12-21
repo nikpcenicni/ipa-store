@@ -98,9 +98,20 @@ def _run(job_id: int):
                 job.status, job.error = "failed", signer.redact(str(e))[:2000]
             job.finished_at = m.utcnow()
             db.commit()
+            if job.kind == "sign" and job.auto:
+                try:
+                    from . import autosync
+                    autosync.after_sign(db, job, logf)
+                except Exception as e:  # noqa: BLE001  (signing succeeded; only the follow-up failed)
+                    db.rollback()
+                    log.exception("automatic follow-up of job %s failed", job_id)
+                    job = db.get(m.SignJob, job_id)
+                    logf(f"automatic publish failed: {e}")
+                    notify.send("Automatic publish failed", f"Job {job.id}: {signer.redact(str(e))[:500]}")
             _chain(db, job, logf)
             if job.status == "failed":
-                notify.send("Sign job failed", f"Job {job.id} ({job.kind}) failed: {job.error}")
+                auto = " (queued automatically after a source sync)" if job.auto else ""
+                notify.send("Sign job failed", f"Job {job.id} ({job.kind}){auto} failed: {job.error}")
             elif job.kind == "resign_all":
                 notify.send("Re-sign finished", f"Job {job.id}: all published apps re-signed")
         except Exception:  # noqa: BLE001

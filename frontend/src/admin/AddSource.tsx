@@ -14,6 +14,8 @@ export default function AddSourceDialog({ onClose, onAdded }: { onClose: () => v
   const [repo, setRepo] = useState('');
   const [pattern, setPattern] = useState('*.ipa');
   const [pre, setPre] = useState(false);
+  const [autoSign, setAutoSign] = useState(false);
+  const [autoPublish, setAutoPublish] = useState(false);
   const [preview, setPreview] = useState<GithubPreview | null>(null);
   const [checking, setChecking] = useState(false);
   const [paste, setPaste] = useState('');
@@ -40,7 +42,8 @@ export default function AddSourceDialog({ onClose, onAdded }: { onClose: () => v
     const s = await api.addSource(body);
     try {
       const r = await api.syncSource(s.id);
-      return { s, note: ` First sync: ${r.new_versions} version${r.new_versions === 1 ? '' : 's'} found.` };
+      const queued = r.auto_sign_jobs?.length ? ` ${r.auto_sign_jobs.length} queued for automatic signing.` : '';
+      return { s, note: ` First sync: ${r.new_versions} version${r.new_versions === 1 ? '' : 's'} found.${queued}` };
     } catch (e) { return { s, note: ` The first sync failed: ${errMsg(e)}` }; }
   }
 
@@ -63,9 +66,10 @@ export default function AddSourceDialog({ onClose, onAdded }: { onClose: () => v
         if (last && out.every((l) => l.startsWith('Added'))) onAdded(last.s, ` ${out.length} source${out.length === 1 ? '' : 's'} added.`);
         return;
       }
+      const auto = { auto_sign: autoSign, auto_publish: autoSign && autoPublish };
       const r = mode === 'github'
-        ? await addAndSync({ kind: 'github', url: repo.trim(), name: name.trim(), asset_pattern: pattern.trim() || '*.ipa', include_prereleases: pre })
-        : await addAndSync({ kind: 'altstore', url: url.trim(), name: name.trim() });
+        ? await addAndSync({ kind: 'github', url: repo.trim(), name: name.trim(), asset_pattern: pattern.trim() || '*.ipa', include_prereleases: pre, ...auto })
+        : await addAndSync({ kind: 'altstore', url: url.trim(), name: name.trim(), ...auto });
       onAdded(r.s, r.note);
     } catch (e2) { setErr(errMsg(e2)); } finally { setBusy(false); }
   }
@@ -145,6 +149,12 @@ export default function AddSourceDialog({ onClose, onAdded }: { onClose: () => v
                 placeholder={'https://example.com/source.json\nhttps://github.com/owner/repo'} />
             </label>
             <p className="xs muted" style={{ margin: 0 }}>AltStore URLs and GitHub repository URLs can be mixed. Each one is added and synced; failures are listed here.</p>
+          </>}
+
+          {mode !== 'list' && <>
+            <label className="check"><input type="checkbox" checked={autoSign} onChange={(e) => setAutoSign(e.target.checked)} />Sign new versions automatically</label>
+            <label className="check"><input type="checkbox" checked={autoSign && autoPublish} disabled={!autoSign} onChange={(e) => setAutoPublish(e.target.checked)} />Publish them once signed</label>
+            <p className="xs muted" style={{ margin: 0 }}>After each sync, including the first, the newest new version of each app is signed and, with publishing on, goes live for every user. You can change this later on the source page.</p>
           </>}
 
           {err && <div className="banner err">{err}</div>}

@@ -32,7 +32,7 @@ export default function JobsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
       {jobs.map((j) => (
         <details className="card job" key={j.id}>
           <summary>
-            <span>#{j.id} {j.kind}{j.target_version_id ? ` (version ${j.target_version_id})` : ''}</span>
+            <span>#{j.id} {j.kind}{j.target_version_id ? ` (version ${j.target_version_id})` : ''}{j.auto ? ` · automatic${j.auto === 'publish' ? ' sign and publish' : ''}` : ''}</span>
             <Badge status={j.status} />
             <span className="muted small">{fmtDate(j.created_at)}</span>
           </summary>
