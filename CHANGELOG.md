@@ -36,6 +36,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
   action: check that your IdP sends `email_verified: true` (see the OIDC install guides), or set
   `OIDC_REQUIRE_EMAIL_VERIFIED=0` if users cannot change their own email.
 - The Gotify token is sent in the `X-Gotify-Key` header instead of the URL, so it no longer appears in access logs.
+- Install links are signed with a key derived from `SESSION_SECRET` instead of the secret itself. Install links issued
+  before the upgrade stop working; users tap **Install** again.
 
 ## [0.1.0] - 2026-12-21
 

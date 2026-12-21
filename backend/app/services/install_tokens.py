@@ -5,8 +5,13 @@ import time
 from ..config import settings
 
 
+def _key() -> bytes:
+    """A key of its own derived from SESSION_SECRET, so nothing signed for the session cookie can pass as a token."""
+    return hmac.new(settings.session_secret.encode(), b"ipa-store install-token v1", hashlib.sha256).digest()
+
+
 def _sig(payload: str) -> str:
-    mac = hmac.new(settings.session_secret.encode(), payload.encode(), hashlib.sha256).digest()
+    mac = hmac.new(_key(), payload.encode(), hashlib.sha256).digest()
     return base64.urlsafe_b64encode(mac).decode().rstrip("=")
 
 

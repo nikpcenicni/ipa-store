@@ -735,3 +735,12 @@ def test_gotify_token_sent_in_header(env, monkeypatch):
     notify._send_gotify("t", "m")
     assert seen["url"] == "https://gotify.example.com/message" and "params" not in seen
     assert seen["headers"] == {"X-Gotify-Key": "app-token"}
+
+
+def test_install_token_uses_derived_key(env):
+    import base64, hmac as _hmac
+    tok, _ = install_tokens.make_token(1, 2)
+    assert install_tokens.verify_token(tok) == (1, 2)
+    payload = tok.rsplit(".", 1)[0]
+    raw = base64.urlsafe_b64encode(_hmac.new(b"test-secret", payload.encode(), hashlib.sha256).digest()).decode().rstrip("=")
+    assert install_tokens.verify_token(f"{payload}.{raw}") is None

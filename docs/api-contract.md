@@ -24,7 +24,7 @@ backend paths exactly.
 | `BASE_URL` | `http://localhost:8080` | Public origin, used in mobileconfig + manifest URLs. Must be https in production. |
 | `DATABASE_URL` | `sqlite:////data/store.db` | SQLAlchemy URL |
 | `STORAGE_DIR` | `/storage` | raw/ and signed/ IPAs live here |
-| `SESSION_SECRET` | (required) | Cookie signing + HMAC for install tokens |
+| `SESSION_SECRET` | (required) | Cookie signing; install tokens use a key derived from it |
 | `OIDC_ISSUER` | | e.g. `https://auth.example.com/application/o/ipa-store/` (discovery = `{issuer}/.well-known/openid-configuration`) |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | | |
 | `OIDC_SCOPES` | `openid email profile groups` | |
@@ -109,7 +109,8 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
 - `GET /api/apps` → `[App]` — only apps with a published version.
 - `GET /api/apps/{id}` → `App` (404 if no published version)
 - `POST /api/apps/{id}/install-link` → `{"itms_url": "itms-services://?action=download-manifest&url=<urlencoded manifest url>", "manifest_url": "...", "expires_at": "..."}`
-  manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = HMAC(SESSION_SECRET, `app_id|version_id|exp`) + exp, urlsafe.
+  manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.sig`, sig = urlsafe-base64 HMAC-SHA256 over `app_id.version_id.exp` with the key
+  HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
 
 ## Install (no session — iOS installd does not send cookies, so access is via signed token)
 
