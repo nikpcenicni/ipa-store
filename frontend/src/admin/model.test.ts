@@ -66,6 +66,7 @@ describe('linking a GitHub repository', () => {
   const src = (id: number, kind: Source['kind'], app_id: number | null = null): Source => ({
     id, name: `s${id}`, url: '', last_synced_at: null, last_status: null, etag: null, kind,
     asset_pattern: kind === 'github' ? '*.ipa' : null, include_prereleases: false, app_id,
+    auto_sign: false, auto_publish: false, last_auto_sync_at: null, next_auto_sync_at: null,
   });
   it('tells where an app gets updates from', () => {
     const manual = app(1, 'M', [v(1, '1.0')], [null]);
