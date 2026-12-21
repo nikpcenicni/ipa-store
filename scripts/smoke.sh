@@ -97,6 +97,23 @@ C="$(code "$BASE_URL/manifest/1.plist?t=bogus")"
 C="$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/resign-all")"
 [ "$C" = 202 ] && pass "resign-all -> 202" || fail "resign-all -> 202 (got $C)"
 
+# --- import an existing device and assign it by email ---
+IMP_UDID="00008030-00AB5A0E0000102E"
+printf 'Device ID\tDevice Name\tDevice Platform\n%s\tSmoke Imported\tios\n' "$IMP_UDID" > "$TMP/import.txt"
+C="$(curl -s -o "$TMP/import.json" -w '%{http_code}' -b "$JAR" "${H[@]}" -F "file=@$TMP/import.txt;type=text/plain" \
+  "$BASE_URL/api/admin/devices/import" || echo 000)"
+python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["imported"]+len(d["skipped"])==1 and "quota" in d' "$TMP/import.json" 2>/dev/null \
+  && [ "$C" = 200 ] && pass "device import -> 200" || fail "device import -> 200 (got $C)"
+IMP_ID="$(curl -s -b "$JAR" "$BASE_URL/api/admin/devices" | python3 -c 'import json,sys;print(next(d["id"] for d in json.load(sys.stdin)["devices"] if d["udid"].upper()==sys.argv[1]))' "$IMP_UDID" 2>/dev/null || true)"
+if [ -n "$IMP_ID" ]; then
+  curl -s -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"email":"smoke-claim@example.com"}' \
+    "$BASE_URL/api/admin/devices/$IMP_ID/assign" -o "$TMP/assign.json" || true
+  python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["claim_email"]=="smoke-claim@example.com" or d["user_email"]=="smoke-claim@example.com"' "$TMP/assign.json" 2>/dev/null \
+    && pass "assign by email" || fail "assign by email"
+else
+  fail "imported device listed"; fail "assign by email (no device)"
+fi
+
 # --- optional IPA flow ---
 if [ -n "${SMOKE_IPA:-}" ]; then
   if [ -f "$SMOKE_IPA" ]; then
