@@ -14,12 +14,31 @@ export interface Version {
   id: number; app_id: number; version: string; build_version: string | null; status: VersionStatus;
   size: number | null; sha256: string | null; source_id: number | null; download_url: string | null;
   created_at: string; signed_at: string | null; error: string | null; app_name?: string;
+  notes: string | null; released_at: string | null;
 }
 export interface App {
   id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
   description: string | null; published_version: Version | null;
 }
-export interface Source { id: number; name: string; url: string; last_synced_at: string | null; last_status: string | null; etag: string | null }
+export type SourceKind = 'altstore' | 'github';
+export interface Source {
+  id: number; name: string; url: string; last_synced_at: string | null; last_status: string | null; etag: string | null;
+  kind: SourceKind; asset_pattern: string | null; include_prereleases: boolean; app_id: number | null;
+}
+export interface SourceIn { kind: SourceKind; name?: string; url: string; asset_pattern?: string; include_prereleases?: boolean }
+export interface GithubPreview {
+  repo: string; releases: number; matching: number;
+  items: { tag: string; version: string; asset: string; size: number | null; published_at: string | null; prerelease: boolean }[];
+}
+/** An app with all its versions, newest first (admin only). source_ids: null = uploaded. */
+export interface AdminApp {
+  id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
+  description: string | null; source_ids: (number | null)[]; versions: Version[];
+}
+export interface UserSummary {
+  id: number; email: string; name: string | null; is_admin: boolean; created_at: string; last_login_at: string | null;
+  devices: Record<DeviceStatus, number>;
+}
 export interface Job {
   id: number; kind: 'sign' | 'resign_all' | 'apple_sync' | 'apple_certificate'; status: 'queued' | 'running' | 'succeeded' | 'failed';
   target_version_id: number | null; created_at: string; started_at: string | null;
@@ -99,8 +118,11 @@ export const api = {
   appleCertificate: () => request<{ job_id: number }>('/api/admin/apple/certificate', { method: 'POST' }),
   jobs: (limit = 20) => request<Job[]>(`/api/admin/jobs?limit=${limit}`),
   sources: () => request<Source[]>('/api/admin/sources'),
-  addSource: (name: string, url: string) =>
-    request<Source>('/api/admin/sources', { method: 'POST', ...json({ name, url }) }),
+  addSource: (body: SourceIn) => request<Source>('/api/admin/sources', { method: 'POST', ...json(body) }),
+  githubPreview: (url: string, asset_pattern: string, include_prereleases: boolean) =>
+    request<GithubPreview>('/api/admin/sources/github/preview', { method: 'POST', ...json({ url, asset_pattern, include_prereleases }) }),
+  adminApps: () => request<AdminApp[]>('/api/admin/apps'),
+  users: () => request<UserSummary[]>('/api/admin/users'),
   deleteSource: (id: number) => request<void>(`/api/admin/sources/${id}`, { method: 'DELETE' }),
   syncSource: (id: number) =>
     request<{ new_versions: number; not_modified: boolean }>(`/api/admin/sources/${id}/sync`, { method: 'POST' }),

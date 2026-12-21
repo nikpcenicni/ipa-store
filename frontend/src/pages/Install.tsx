@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { errMsg, useLoad } from '../util';
+import { AppIcon, Icon } from '../admin/ui';
+import { fmtSize } from '../admin/model';
 
 export function browserIssue(ua: string): 'non-ios' | 'not-safari' | null {
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
@@ -27,30 +29,40 @@ export default function Install() {
   }
 
   return (
-    <>
-      <p><Link to="/apps">← Apps</Link></p>
+    <div className="stack" style={{ maxWidth: 760 }}>
+      <Link to="/apps" className="btn ghost back"><Icon name="back" />Apps</Link>
       {error && <div className="banner err">{error}</div>}
+      {!app && !error && <p className="muted">Loading…</p>}
       {app && (
-        <div className="card">
-          <div className="app">
-            {app.icon_url ? <img src={app.icon_url} alt="" className="icon big" /> : <div className="icon big ph">{app.name.slice(0, 1)}</div>}
-            <div className="grow">
+        <article className="card flush">
+          <div className="detail-band">
+            <AppIcon id={app.id} name={app.name} url={app.icon_url} size="xl" />
+            <div className="grow" style={{ flexBasis: 220 }}>
               <h1>{app.name}</h1>
-              <div className="muted small">{app.published_version ? `Version ${app.published_version.version}` : ''}{app.developer ? ` · ${app.developer}` : ''}</div>
+              <div className="muted">{app.developer}</div>
+              <div className="chips">
+                {app.published_version && <span className="chip"><Icon name="tag" size={13} />{app.published_version.version}</span>}
+                {app.published_version?.size ? <span className="chip"><Icon name="box" size={13} />{fmtSize(app.published_version.size)}</span> : null}
+              </div>
             </div>
           </div>
-          {app.description && <p>{app.description}</p>}
-          {issue === 'not-safari' && <div className="banner warn"><strong>Open this page in Safari.</strong> Installing only works from Safari, not from in-app browsers or other browsers.</div>}
-          {issue === 'non-ios' && <div className="banner warn">Installation only works on a registered iPhone or iPad. You can still browse here, but the install will not work on this device.</div>}
-          {err && <div className="banner err">{err}</div>}
-          <button className="btn primary block" disabled={busy} onClick={install}>{busy ? 'Preparing…' : `Install ${app.name}`}</button>
-          <p className="muted small">
-            Your device must be <Link to="/register">registered</Link> and approved by an admin. After a device is approved, the admin has to add it
-            in the Apple Developer Portal and re-sign the apps — installs only work once that is done. If iOS says the app cannot be installed,
-            ask the admin whether re-signing is finished.
-          </p>
-        </div>
+          <div className="detail-body">
+            {issue === 'not-safari' && <div className="banner warn"><strong>Open this page in Safari.</strong> Installing only works from Safari, not from in-app browsers or other browsers.</div>}
+            {issue === 'non-ios' && <div className="banner warn">Installation only works on a registered iPhone or iPad. You can still browse here, but the install will not work on this device.</div>}
+            {err && <div className="banner err">{err}</div>}
+            <button className="btn primary block pill" disabled={busy} onClick={install}>{busy ? 'Preparing…' : `Install ${app.name}`}</button>
+            {app.published_version?.notes && (
+              <section><h2>What’s new</h2><p className="pre-line">{app.published_version.notes}</p></section>
+            )}
+            {app.description && <section><h2>Description</h2><p className="muted">{app.description}</p></section>}
+            <p className="small muted" style={{ margin: 0 }}>
+              Your device must be <Link to="/register">registered</Link> and approved by an admin. After a device is approved, the admin has to add it
+              in the Apple Developer Portal and re-sign the apps; installs only work once that is done. If iOS says the app cannot be installed,
+              ask the admin whether re-signing is finished.
+            </p>
+          </div>
+        </article>
       )}
-    </>
+    </div>
   );
 }

@@ -26,7 +26,7 @@ export default function JobsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
 
   return (
     <section>
-      <h2>Recent jobs</h2>
+      <h2 className="sr-only">Recent jobs</h2>
       {err && <div className="banner err">{err}</div>}
       {jobs.length === 0 && !err && <p className="muted">No jobs yet.</p>}
       {jobs.map((j) => (
