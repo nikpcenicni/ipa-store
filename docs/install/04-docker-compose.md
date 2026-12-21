@@ -64,7 +64,7 @@ Edit `.env`. These are the values that matter on day one:
 | `P12_PASSWORD` | | the export password from step 2 |
 | `ZSIGN_BIN` | `/usr/local/bin/zsign` | already built into the backend image |
 | `SIGNING_TEAM_ID` | `VSPG89DF28` | your Apple team ID (developer.apple.com → Membership details). Without it, apps signed with a wildcard profile install but do not launch |
-| `SOURCE_ALLOWED_HOSTS` | `github.com,objects.githubusercontent.com` | every host source JSON or IPAs are fetched from, including redirect targets. Only `https://` URLs are fetched |
+| `SOURCE_ALLOWED_HOSTS` | `github.com,objects.githubusercontent.com` | every host source JSON or IPAs are fetched from, including redirect targets. Only `https://` URLs are fetched. List icon hosts too, or apps show no icon |
 | `ALLOW_DEV_LOGIN` | `0` | **never `1` in production** |
 
 Optional:

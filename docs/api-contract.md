@@ -109,6 +109,8 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
 - `GET /api/devices/mine` → `[Device]`
 - `GET /api/apps` → `[App]` — only apps with a published version.
 - `GET /api/apps/{id}` → `App` (404 if no published version)
+- `GET /api/apps/{id}/icon` → the cached icon (`image/png|jpeg|gif|webp`, `Content-Security-Policy: default-src 'none'; sandbox`); 404 if the app has no published version or no cached icon.
+  Icons are fetched from the source's `iconURL` after each successful sync, through the same `SOURCE_ALLOWED_HOSTS` / https / redirect checks as IPAs, capped at 1 MiB, and kept only when the bytes are PNG, JPEG, GIF or WebP. Browsers never contact source hosts.
 - `POST /api/apps/{id}/install-link` → `{"itms_url": "itms-services://?action=download-manifest&url=<urlencoded manifest url>", "manifest_url": "...", "expires_at": "..."}`
   manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.sig`, sig = urlsafe-base64 HMAC-SHA256 over `app_id.version_id.exp` with the key
   HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
@@ -229,6 +231,7 @@ Quota   {"counted": int, "limit": int, "warn_at": int, "warning": bool, "blocked
 Device  {"id","udid","name","model","os_version","serial","status","user_id","created_at","approved_at"}
         admin list adds "user_email" (null = unowned) and "claim_email" (pending assignment, else null)
 App     {"id","bundle_id","name","developer","icon_url","description","published_version": Version|null}
+        icon_url = "/api/apps/{id}/icon" when an icon is cached, else null (never the source's URL)
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
 Source  {"id","name","url","last_synced_at","last_status","etag"}

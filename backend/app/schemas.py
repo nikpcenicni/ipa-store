@@ -41,8 +41,9 @@ def version_out(v: m.AppVersion, with_app_name=False):
 
 
 def app_out(a: m.App, published: m.AppVersion | None):
+    from .services import icons
     return {"id": a.id, "bundle_id": a.bundle_id, "name": a.name, "developer": a.developer,
-            "icon_url": a.icon_url, "description": a.description,
+            "icon_url": icons.public_url(a.id), "description": a.description,
             "published_version": version_out(published) if published else None}
 
 

@@ -42,6 +42,11 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
   `GET`, so another site cannot log users out with a link. Operator action: update any script that called the GET.
 - Caddy checks `/metrics` against the client address (`client_ip`) instead of the peer address, and the docs explain
   that behind another proxy or tunnel you must set `METRICS_TOKEN` or `trusted_proxies`.
+- App icons are downloaded during source sync (same host allowlist, https only, 1 MiB, PNG/JPEG/GIF/WebP only) and
+  served from `/api/apps/{id}/icon`, so users' browsers no longer contact source hosts. `icon_url` in the API is now
+  that path or `null`. Icon hosts must be in `SOURCE_ALLOWED_HOSTS`. Existing apps get their icon at the next sync.
+- The SPA is served with a strict Content-Security-Policy (same-origin scripts, styles, images and requests) by both
+  Caddy and the frontend image, so Helm installs get it too.
 
 ## [0.1.0] - 2026-12-21
 

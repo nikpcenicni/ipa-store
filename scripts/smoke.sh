@@ -94,6 +94,9 @@ python3 "$HERE/validate-udid-csv.py" "$TMP/export.txt" >/dev/null && pass "expor
 C="$(code "$BASE_URL/manifest/1.plist?t=bogus")"
 { [ "$C" = 403 ] || [ "$C" = 404 ]; } && pass "bogus manifest token -> $C" || fail "bogus manifest token -> 403/404 (got $C)"
 
+C="$(code -b "$JAR" "$BASE_URL/api/apps/999999/icon")"
+[ "$C" = 404 ] && pass "icon of unknown app -> 404" || fail "icon of unknown app -> 404 (got $C)"
+
 C="$(code -X POST -b "$JAR" "${H[@]}" "$BASE_URL/api/admin/resign-all")"
 [ "$C" = 202 ] && pass "resign-all -> 202" || fail "resign-all -> 202 (got $C)"
 

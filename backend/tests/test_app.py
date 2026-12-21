@@ -322,11 +322,15 @@ def source_doc(version="1.0", build="1", url="https://cdn.example.com/app.ipa"):
                       "size": 123, "date": "2024-01-01"}]}]}
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
 class Remote:
     def __init__(self):
         self.doc = source_doc()
         self.etag = '"v1"'
         self.ipa = make_ipa()
+        self.icon = PNG
         self.requests = []
 
     def handler(self, request: httpx.Request):
@@ -337,6 +341,8 @@ class Remote:
             return httpx.Response(200, json=self.doc, headers={"ETag": self.etag})
         if request.url.path == "/app.ipa":
             return httpx.Response(200, content=self.ipa)
+        if request.url.path == "/i.png":
+            return httpx.Response(200, content=self.icon)
         if request.url.path == "/redir.ipa":
             return httpx.Response(302, headers={"Location": "https://evil.test/app.ipa"})
         if request.url.path == "/downgrade.ipa":
@@ -746,3 +752,51 @@ def test_install_token_uses_derived_key(env):
     payload = tok.rsplit(".", 1)[0]
     raw = base64.urlsafe_b64encode(_hmac.new(b"test-secret", payload.encode(), hashlib.sha256).digest()).decode().rstrip("=")
     assert install_tokens.verify_token(f"{payload}.{raw}") is None
+
+
+
+# ---------------- icons ----------------
+
+def publish_from_source(admin_client):
+    sid = add_source(admin_client).json()["id"]
+    admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
+    vid = admin_client.get("/api/admin/versions").json()[0]["id"]
+    admin_client.post(f"/api/admin/versions/{vid}/sign", headers=H)
+    assert jobs.wait_all(20)
+    assert admin_client.post(f"/api/admin/versions/{vid}/publish", headers=H).status_code == 200
+    return sid, admin_client.get("/api/apps").json()[0]
+
+
+def test_icon_cached_and_served_by_store(admin_client, remote):
+    _, app = publish_from_source(admin_client)
+    assert app["icon_url"] == f"/api/apps/{app['id']}/icon"
+    r = admin_client.get(app["icon_url"])
+    assert r.status_code == 200 and r.content == PNG and r.headers["content-type"] == "image/png"
+    assert "default-src 'none'" in r.headers["content-security-policy"]
+    assert sum(q.url.path == "/i.png" for q in remote.requests) == 1
+    login(admin_client, "someone@example.com")
+    assert admin_client.get(app["icon_url"]).status_code == 200
+    admin_client.post("/auth/logout", headers=H)
+    assert admin_client.get(app["icon_url"]).status_code == 401
+    assert admin_client.get("/api/apps/999/icon").status_code in (401, 404)
+
+
+def test_icon_rejects_non_images_and_disallowed_hosts(admin_client, remote, monkeypatch):
+    remote.icon = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
+    _, app = publish_from_source(admin_client)
+    assert app["icon_url"] is None
+    assert admin_client.get(f"/api/apps/{app['id']}/icon").status_code == 404
+    remote.doc["apps"][0]["iconURL"] = "https://evil.test/i.png"
+    remote.etag = '"v9"'
+    admin_client.post("/api/admin/sources/1/sync", headers=H)
+    assert not any(q.url.host == "evil.test" for q in remote.requests)
+    assert admin_client.get("/api/apps").json()[0]["icon_url"] is None
+
+
+def test_icon_refetched_when_url_changes(admin_client, remote):
+    sid, app = publish_from_source(admin_client)
+    remote.doc["apps"][0]["iconURL"] = "https://cdn.example.com/i2.png"
+    remote.etag = '"v2"'
+    admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
+    assert remote.requests[-1].url.path == "/i2.png"  # 404 from the fake remote
+    assert admin_client.get("/api/apps").json()[0]["icon_url"] is None
