@@ -19,6 +19,8 @@ These are the steps a human has to do. The detailed walkthroughs are in [install
 3. Place both in a directory **outside the repo** (e.g. `/srv/ipa-store/certs`), owned by uid `10001` (the backend container user), directory `0700`, files `0400` ([install/02-apple-signing.md §2.6](install/02-apple-signing.md#26-put-the-files-on-the-server)), and set `CERTS_DIR` to it. Compose mounts it read-only at `/certs`; `P12_PATH`/`PROV_PATH` default to `/certs/dist.p12` and `/certs/adhoc.mobileprovision`. Never commit these files.
 
 ## 3. Per approval batch (repeat every time devices are approved)
+Skip this section if App Store Connect automation is enabled: it registers devices, regenerates the profile and re-signs by itself.
+
 1. Admin approves devices in the UI (a re-sign job starts, but it uses the *old* profile — it's not useful yet).
 2. Download `apple-devices.txt` (Admin → Devices → export).
 3. Import into the Apple portal (`apple-portal-steps.md` §A).

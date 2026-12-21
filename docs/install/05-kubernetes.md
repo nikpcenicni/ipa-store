@@ -152,6 +152,7 @@ Continue with [06-first-run.md](06-first-run.md).
 No ingress or route enabled? NOTES.txt prints the same table so you can wire up your own.
 
 ## Replacing the profile after approving devices
+Only needed without App Store Connect automation.
 ```bash
 kubectl -n ipa-store create secret generic ipa-store-certs \
   --from-file=dist.p12=./dist.p12 --from-file=adhoc.mobileprovision=./adhoc.mobileprovision \
@@ -159,6 +160,26 @@ kubectl -n ipa-store create secret generic ipa-store-certs \
 kubectl -n ipa-store exec deploy/ipa-store-backend -- sha256sum /certs/adhoc.mobileprovision   # repeat until it matches your new file (usually < 2 min)
 ```
 Then click **Re-sign all apps**.
+
+## Optional: App Store Connect automation
+```bash
+kubectl -n ipa-store create secret generic ipa-store-certs \
+  --from-file=AuthKey.p8=./AuthKey_ABC123DEFG.p8 \
+  [--from-file=dist.p12=./dist.p12 --from-file=adhoc.mobileprovision=./adhoc.mobileprovision] \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+```yaml
+config:
+  asc:
+    enabled: true
+    keyId: ABC123DEFG
+    issuerId: 69a6de70-xxxx-xxxx-xxxx-5b8c7c11a4d1   # "" for an individual key
+    bundleId: "*"
+    # certificateId: ""                              # only if several distribution certificates exist
+persistence:
+  data: {enabled: true}                              # generated profile/.p12 live in /data/signing
+```
+With automation on, the whole certs Secret is mounted, so `dist.p12` and `adhoc.mobileprovision` are optional: the store can generate both. You no longer need to replace the profile Secret after approvals. See [02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api).
 
 ## Metrics
 ```yaml

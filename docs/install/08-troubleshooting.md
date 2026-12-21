@@ -68,6 +68,21 @@ Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): r
 - The IPA is still App Store-encrypted (FairPlay). Only decrypted IPAs can be re-signed, and only distribute what you have the rights to ([ip-responsibility.md](../ip-responsibility.md)).
 - The app needs entitlements a wildcard App ID cannot provide (App Groups, iCloud, Push) ([02 §2.3](02-apple-signing.md#23-create-an-app-id)).
 
+## App Store Connect automation
+
+| Symptom | Fix |
+|---|---|
+| Panel says *not configured* | Read the listed issues: `ASC_KEY_ID` empty, `ASC_KEY_PATH` missing or unreadable by uid 10001 |
+| `-> 401` in the job error | Wrong `ASC_KEY_ID` / `ASC_ISSUER_ID` (a team key needs the issuer; an individual key must have it empty), revoked key, or server clock off by minutes |
+| `-> 403` | The key's access level is too low: use an Admin key |
+| `App ID with bundle identifier '*' not found` | Create the wildcard App ID once ([02 §2.3](02-apple-signing.md#23-create-an-app-id)) or set `ASC_BUNDLE_ID` to the identifier you created |
+| `several distribution certificates; set ASC_CERTIFICATE_ID` | Pick the ID matching your `dist.p12` from the error, or generate a new certificate in the panel |
+| `no valid distribution certificate` | Click **Generate distribution certificate** |
+| Certificate generation `-> 409` about the maximum number of certificates | Revoke an unused distribution certificate in the portal and retry |
+| `maximum number of devices` | Apple's yearly limit is reached; slots free up only at membership renewal |
+| `no approved devices` | An Ad Hoc profile needs at least one device: approve one first |
+| Sync succeeded but installs still fail | Check that the `resign_all` job after it succeeded; the job log shows `-m /data/signing/adhoc.mobileprovision` |
+
 ## Sources
 
 | Symptom | Fix |

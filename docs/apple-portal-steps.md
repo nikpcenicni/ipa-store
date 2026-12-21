@@ -1,6 +1,6 @@
 # Apple Developer Portal: exact click-path (manual)
 
-This project **never** calls the Apple Developer Portal or the App Store Connect API. These steps are always done by a human.
+By default these steps are done by a human. With the opt-in App Store Connect automation (`ASC_ENABLED=1`, [install/02 §2.7](install/02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api)) the store does §A and §B itself through Apple's official API. It never browser-automates the portal.
 
 ## A. Register new devices
 1. In the store UI go to **Admin → Devices**, approve the pending device(s).

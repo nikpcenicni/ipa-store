@@ -20,7 +20,10 @@ Desktop, **Admin → Devices**:
 1. The phone is listed as **pending** with your email, model and UDID → **Approve**.
 2. The quota bar counts it. A `resign_all` job starts automatically, but it still uses the **old** profile, so it is not useful yet. The banner reminds you of the next steps.
 
-## 5.4 Apple Developer Portal (manual)
+## 5.4 Apple Developer Portal
+**With App Store Connect automation** ([02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api)) this step is automatic: the approval queued an `apple_sync` job that registers the device, regenerates the profile, and is followed by `resign_all`. Wait until both show **succeeded** under *Recent jobs*, then go to 5.5. If you have no distribution certificate yet, click **Generate distribution certificate** first.
+
+**Manual:**
 1. **Admin → Devices → Download Apple import file** (`apple-devices.txt`).
    Optional check: `python3 scripts/validate-udid-csv.py apple-devices.txt`.
 2. Import it and regenerate the Ad Hoc profile: [apple-portal-steps.md](../apple-portal-steps.md) §A and §B.
@@ -51,6 +54,6 @@ It was already removed automatically after reporting. If you still see one under
 ## The loop from now on
 | Event | You do |
 |---|---|
-| New user | They log in and register their phone (5.2). You approve and run 5.4. |
+| New user | They log in and register their phone (5.2). You approve; run 5.4 (automatic with App Store Connect automation). |
 | New app or version | Upload or sync → Sign → Publish |
 | Profile renewed (yearly) | Replace the file → Re-sign all apps |

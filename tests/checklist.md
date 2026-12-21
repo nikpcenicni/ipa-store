@@ -15,6 +15,7 @@ Legend: **AUTO** = runnable command, **MANUAL** = human step.
 | 9 | `/metrics` Prometheus format; Gotify/email fire | AUTO `smoke.sh` (`ipa_store_` present). MANUAL: set `GOTIFY_*`/`SMTP_*`, approve a device, confirm notification |
 | 10 | Smoke test passes | AUTO `BASE_URL=http://localhost:8080 scripts/smoke.sh` |
 | 11 | docs/manual-steps.md, docs/ip-responsibility.md exist | AUTO `test -f docs/manual-steps.md && test -f docs/ip-responsibility.md` |
+| 12 | App Store Connect automation (optional) | AUTO `cd backend && python -m pytest -q tests/test_asc.py` (fake API). MANUAL: with a real key, approve a device → `apple_sync` registers it and creates a profile → `resign_all` → app installs |
 
 ## Pre-launch (MANUAL)
 - [ ] DNS + HTTPS valid (`docs/https.md`), `BASE_URL` is https, `ALLOW_DEV_LOGIN=0`, `SESSION_SECRET` random.

@@ -6,6 +6,7 @@
 | SQLite database | `/data/store.db` (`data` volume / `*-data` PVC) | **critical**: users, devices, approvals, versions, audit log |
 | IPAs | `/storage/raw`, `/storage/signed` (`storage` volume / PVC) | nice to have: raw IPAs can be re-uploaded or re-synced, signed ones regenerated |
 | `dist.p12` + password, Apple account access | offline / password manager | **critical** |
+| App Store Connect API key (`AuthKey.p8`), and `/data/signing` if the store generated the certificate | password manager / included in the data volume backup | **critical** when automation is on |
 | `.env` or values + Secrets | host / your secret store | important |
 
 ### Back up (Docker Compose)
@@ -61,6 +62,8 @@ Jobs that were `queued` or `running` when the backend stopped are marked **faile
 | Let's Encrypt | 90 days | Automatic (Caddy / cert-manager). Check `docker compose logs caddy` or `kubectl get certificate`. |
 
 Apps installed on phones stop launching when the profile they were signed with expires. Renew a couple of weeks early, re-sign, and ask users to reinstall.
+
+With App Store Connect automation: **Generate distribution certificate** replaces the first row's manual work (then revoke the old certificate in the portal), and **Sync with Apple now** replaces the second. The Apple panel highlights expiry dates within 30 days.
 
 ## Device quota
 - Approved **and** disabled devices count toward `DEVICE_LIMIT` (100). Apple only frees slots at membership renewal.

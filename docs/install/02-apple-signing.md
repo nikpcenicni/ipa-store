@@ -1,6 +1,16 @@
 # 2. Apple signing material
 
-You will end up with two files and one password:
+Two ways to manage signing material:
+
+| | Manual (default) | Automated (`ASC_ENABLED=1`) |
+|---|---|---|
+| Device registration, profile regeneration | you, in the portal, after every approval batch | the store, through the App Store Connect API, right after each approval |
+| Distribution certificate | you create it and export `dist.p12` (§2.1–2.2) | the store can generate it on request (key never leaves the `.p12`) |
+| What you provide | `dist.p12`, `adhoc.mobileprovision`, password | an API key (`.p8`), the password, and a wildcard App ID (§2.3) |
+
+Both need §2.3 (App ID). The manual steps (§2.1–2.6) are below; for automation, do §2.3 and then jump to [§2.7](#27-optional-automate-with-the-app-store-connect-api).
+
+With the manual path you will end up with two files and one password:
 
 | File | Purpose | Env var |
 |---|---|---|
@@ -75,5 +85,53 @@ sudo install -m 0400 -o 10001 -g 10001 adhoc.mobileprovision  /srv/ipa-store/cer
 Kubernetes: create a Secret instead. See [05-kubernetes.md](05-kubernetes.md#3-create-the-secrets).
 
 Keep an offline backup of `dist.p12` and its password (a password manager is fine). If you lose the private key you must revoke the certificate and create a new one, then regenerate the profile.
+
+## 2.7 Optional: automate with the App Store Connect API
+The store talks to Apple's **official** App Store Connect API with an API key. It never logs in to the portal as you, and never scrapes or browser-automates it. It is off unless `ASC_ENABLED=1`.
+
+What it does:
+- **After each approval** (or **Sync with Apple now**): registers new devices in your team, re-enables approved ones Apple has disabled, disables in Apple those you disabled, creates a fresh Ad Hoc profile for all approved devices, writes it to `/data/signing/adhoc.mobileprovision`, deletes the previous profile **it** created, and then re-signs every published app.
+- **Generate distribution certificate** (button, never automatic): creates a private key and CSR inside the backend, has Apple issue an Apple Distribution certificate, and stores both in `/data/signing/dist.p12`, encrypted with `P12_PASSWORD`. Then it syncs and re-signs.
+- When a managed file exists in `/data/signing`, it is used instead of `P12_PATH` / `PROV_PATH`.
+
+It never deletes devices, profiles it didn't create, or certificates. Apple's yearly device limit still applies.
+
+### Create the API key
+1. <https://appstoreconnect.apple.com> → **Users and Access** → **Integrations** → **App Store Connect API**.
+2. **Team Keys** → **Generate API Key** (the first time, request access as Account Holder). Name it `ipa-store`, access **Admin** (creating certificates and profiles needs admin-level access).
+   An **Individual Key** also works; then leave `ASC_ISSUER_ID` empty.
+3. Note the **Key ID** and, for team keys, the **Issuer ID** shown above the table.
+4. **Download API Key** → `AuthKey_<KEYID>.p8`. Apple lets you download it **once**; keep a copy in your password manager.
+5. Treat the key like the `.p12`: it can create certificates for your team. Revoke it in the same screen if it leaks.
+
+### Install it
+Docker Compose:
+```bash
+sudo install -m 0400 -o 10001 -g 10001 AuthKey_ABC123DEFG.p8 /srv/ipa-store/certs/AuthKey.p8
+```
+`docker/.env`:
+```bash
+ASC_ENABLED=1
+ASC_KEY_ID=ABC123DEFG
+ASC_ISSUER_ID=69a6de70-xxxx-xxxx-xxxx-5b8c7c11a4d1   # empty for an individual key
+ASC_KEY_PATH=/certs/AuthKey.p8
+ASC_BUNDLE_ID=*                                        # your wildcard App ID from §2.3
+P12_PASSWORD=<strong password>                         # protects a generated dist.p12
+```
+Then `docker compose up -d`.
+
+Kubernetes: add the key to the certs Secret (`--from-file=AuthKey.p8=./AuthKey_ABC123DEFG.p8`) and set `config.asc.enabled: true`, `config.asc.keyId`, `config.asc.issuerId`. See [05-kubernetes.md](05-kubernetes.md#optional-app-store-connect-automation).
+
+### Choose the certificate
+| Situation | Do |
+|---|---|
+| No distribution certificate yet | Admin → Devices → **Generate distribution certificate**. No `dist.p12` needed beforehand. |
+| You already sign with your own `dist.p12`, and the team has exactly one distribution certificate | Nothing; it is picked automatically. |
+| Several distribution certificates exist | Set `ASC_CERTIFICATE_ID` to the one matching your `dist.p12`. The sync error lists the IDs, serials and expiry dates. |
+
+Apple limits how many distribution certificates a team can hold (typically 2–3). The store does not revoke old ones: do that in the portal.
+
+### Check it
+Admin → Devices shows an **Apple Developer** panel. It should say **automatic** with no warnings. Click **Sync with Apple now** (you need at least one approved device): the job log lists registered devices and the new profile, followed by a `resign_all` job.
 
 Next: identity provider, [Authentik](03-oidc-authentik.md) or [Keycloak](03-oidc-keycloak.md)
