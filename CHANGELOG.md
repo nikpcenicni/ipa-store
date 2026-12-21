@@ -13,15 +13,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 ## [0.3.0] - 2026-12-21
 
 ### Upgrading
-0.3.0 is the first stable release since 0.1.0: no final 0.2.0 was published, so it also contains everything in
-the 0.2.0-rc.2 and 0.2.0-rc.1 sections of
-[CHANGELOG.md](https://github.com/nikpcenicni/ipa-store/blob/v0.3.0/CHANGELOG.md).
-- **From 0.1.0:** read the rc.1 *Upgrading* steps first. Set `SIGNING_TEAM_ID`, and check the four **Breaking**
-  entries (`SMTP_TLS`, https-only sources, `email_verified`, `POST /auth/logout`). Everyone is logged out once.
-- **From 0.1.0 or rc.1:** after upgrading, click **Re-sign all apps** (now under **Sources**), then delete and reinstall
-  apps that have extensions. To use GitHub release sources, add the GitHub hosts to `SOURCE_ALLOWED_HOSTS` (rc.2 notes).
-- **From any version:** new tables (`reviews`, `issue_reports`) and columns are created on start-up; no manual
-  migration is needed.
+From 0.2.0: nothing to do. New tables (`reviews`, `issue_reports`) and columns are created on start-up. From 0.1.0
+or a 0.2.0 release candidate, follow the 0.2.0 *Upgrading* steps below first.
 
 ### Added
 - Ratings and reviews: users rate apps 1–5 stars with an optional review on the app's page; the Apps list shows the average. Admins can remove reviews (audited). `GET /api/apps/{id}/reviews`, `PUT`/`DELETE /api/apps/{id}/review`, `DELETE /api/admin/reviews/{id}`.
@@ -34,6 +27,77 @@ the 0.2.0-rc.2 and 0.2.0-rc.1 sections of
 - **Re-sign all apps** moved from Devices to Sources.
 - On start-up the backend creates the new `reviews` and `issue_reports` tables and adds `apps.category` and `apps.source_category`; no manual migration is needed.
 - Phones: admins get a menu button instead of the row of nav links; nothing on any page scrolls sideways any more (device filters wrap, job logs wrap long paths, and text fields are 16px so iOS doesn't zoom in on them).
+
+## [0.2.0] - 2026-12-21
+
+### Upgrading
+From 0.1.0 (the 0.2.0 release candidates are listed below for reference). Before or right after upgrading:
+1. Set `SIGNING_TEAM_ID` (Helm `config.signingTeamId`) to your 10-character Apple team ID. Without it, apps signed with
+   a wildcard profile still install but do not launch.
+2. Check the four **Breaking** entries under *Security*: `SMTP_TLS`, https-only sources, `email_verified`, and
+   `POST /auth/logout`.
+3. After upgrading, click **Re-sign all apps**, then ask users to delete and reinstall their apps (apps with
+   extensions in particular: they are now signed with their own identity).
+4. To use GitHub release sources, add `api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com`
+   to `SOURCE_ALLOWED_HOSTS`, and optionally set `GITHUB_TOKEN`.
+5. Keep the backend image's zsign (`ZSIGN_BIN` default): it carries the per-extension entitlements patch.
+6. Everyone is logged out once, and install links issued before the upgrade stop working. New database columns are
+   added on start-up; no manual migration is needed.
+
+### Security
+- **Breaking**: email notifications require TLS. STARTTLS failures used to be ignored and the SMTP password was then
+  sent in plain text, and the server certificate was not verified. New `SMTP_TLS` (`starttls` default, `ssl`, `none`).
+  Operator action: for a plain relay without credentials set `SMTP_TLS=none`; for port 465 set `SMTP_TLS=ssl`.
+- **Breaking**: sources and IPA downloads must use `https://`, including every redirect hop, so an IPA cannot be
+  swapped in transit before it is signed with your certificate. Operator action: switch `http://` sources to https;
+  `SOURCE_ALLOW_HTTP=1` restores the old behaviour for local development only.
+- **Breaking**: the email from the IdP is stored only when `email_verified` is true, because emails link devices to
+  accounts (assignment by email and claims) and an unverified one could be set to someone else's address. Operator
+  action: check that your IdP sends `email_verified: true` (see the OIDC install guides), or set
+  `OIDC_REQUIRE_EMAIL_VERIFIED=0` if users cannot change their own email.
+- **Breaking**: logging out is `POST /auth/logout` with the `X-Requested-With: ipa-store` header (204) instead of
+  `GET`, so another site cannot log users out with a link. Operator action: update any script that called the GET.
+- Device enrollment validates the UDID format and matches it exactly. A crafted UDID such as `%` could previously match
+  another user's device and take it over. Enrolling a device owned by another account no longer changes its details.
+- Logins now expire `SESSION_MAX_AGE` after sign-in (default 12 hours), however active the user is, so removing admin
+  rights or a user in the IdP takes effect within that time. Previously an active session lasted indefinitely, and up
+  to 14 days when idle. Existing sessions are logged out once on upgrade.
+- The Gotify token is sent in the `X-Gotify-Key` header instead of the URL, so it no longer appears in access logs.
+- Install links are signed with a key derived from `SESSION_SECRET` instead of the secret itself. Install links issued
+  before the upgrade stop working; users tap **Install** again.
+- Caddy checks `/metrics` against the client address (`client_ip`) instead of the peer address, and the docs explain
+  that behind another proxy or tunnel you must set `METRICS_TOKEN` or `trusted_proxies`.
+- App icons are downloaded during source sync (same host allowlist, https only, 1 MiB, PNG/JPEG/GIF/WebP only) and
+  served from `/api/apps/{id}/icon`, so users' browsers no longer contact source hosts. `icon_url` in the API is now
+  that path or `null`. Icon hosts must be in `SOURCE_ALLOWED_HOSTS`. Existing apps get their icon at the next sync.
+- The SPA is served with a strict Content-Security-Policy (same-origin scripts, styles, images and requests) by both
+  Caddy and the frontend image, so Helm installs get it too.
+
+
+### Added
+- Admin redesign: a sidebar layout with **People** (roles, device counts, last sign-in), **Devices** (filters by status and owner, an *Unassigned* section, search) and **Jobs**. The store pages (Apps, Install, My devices) use the same layout.
+- Sources work like folders: a source opens to its apps, each app shows all its versions newest first (by version number, so 2.10 is above 2.9), and only the newest version is offered for signing and publishing. Release notes and dates from sources are shown as *What's new*.
+- GitHub release sources: add `owner/repo` for apps published as release assets without an AltStore `source.json`. Needs `api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com` in `SOURCE_ALLOWED_HOSTS`; optional `GITHUB_TOKEN` (Helm `secrets.githubToken`).
+- API: `GET /api/admin/users`, `GET /api/admin/apps`, `GET /api/admin/apps/{id}/icon`, `POST /api/admin/sources/github/preview`; `kind`, `asset_pattern`, `include_prereleases` on sources; `notes` and `released_at` on versions.
+- Per-app **App Store conflict** (`replaces_app`, `PATCH /api/admin/apps/{id}`): for builds that keep the official app's bundle ID, the install page tells users to delete the App Store app first (#12).
+- The install page shows when a build was signed and, on a phone that installed the same version before a re-sign, says to delete the app before installing again (#11).
+
+### Changed
+- On start-up the backend adds new nullable columns to existing tables (`sources`, `app_versions`, `apps`, `registration_tokens`); no manual migration is needed.
+- `/admin/sources` and `/admin/devices` moved into the new layout; the old flat versions list is replaced by the per-app view.
+
+### Fixed
+- App extensions are signed with their own `application-identifier` (`TEAM.<extension bundle id>`) instead of the main app's. The backend image now builds a pinned zsign with a small patch (`backend/zsign/`); with another `ZSIGN_BIN` the job log warns. **Re-sign all apps** after upgrading, then delete and reinstall apps that have extensions (#8).
+- Tapping **Install** twice on the registration profile no longer ends in "MDM server returned status code 400": a repeat from the same device gets the first result (#9).
+- Apple sync with no `.p12` in the store says to generate a distribution certificate instead of suggesting `ASC_CERTIFICATE_ID` for a certificate the store cannot sign with; the Apple panel shows it as the next step (#10).
+- `HEAD` on `/manifest/*.plist` and `/ipas/*.ipa` (sent by iOS before every OTA download) returns the headers instead of 405 (#13).
+- Apps signed with a wildcard Ad Hoc profile installed but did not launch: zsign copied the profile's entitlements
+  (`application-identifier` = `TEAMID.*`, iOS 26 `hardened-process` keys) into the app. With the new
+  `SIGNING_TEAM_ID` the store builds an entitlements file from the app's own entitlements (own
+  `application-identifier`, keychain groups moved to your team, `get-task-allow` false, capabilities a wildcard App ID
+  cannot grant removed and listed in the job log) and passes it with `-e`. Operator action: set `SIGNING_TEAM_ID`
+  (Helm `config.signingTeamId`), then **Re-sign all apps** and reinstall. App Groups, push and other capabilities
+  still do not work with a wildcard profile.
 
 ## [0.2.0-rc.2] - 2026-12-21
 
@@ -130,7 +194,8 @@ volumes.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
 [Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.2...v0.3.0
+[0.3.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.1.0...v0.2.0
 [0.2.0-rc.2]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.1...v0.2.0-rc.2
 [0.2.0-rc.1]: https://github.com/nikpcenicni/ipa-store/compare/v0.1.0...v0.2.0-rc.1
 [0.1.0]: https://github.com/nikpcenicni/ipa-store/releases/tag/v0.1.0
