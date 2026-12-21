@@ -14,7 +14,7 @@ rm -rf "$DATA"
 mkdir -p "$DATA/certs" "$DATA/storage"
 touch "$DATA/certs/dist.p12" "$DATA/certs/adhoc.mobileprovision"
 
-export SESSION_SECRET=e2e ALLOW_DEV_LOGIN=1 SOURCE_ALLOW_HTTP=1 SOURCE_ALLOWED_HOSTS=localhost \
+export SESSION_SECRET=e2e ALLOW_DEV_LOGIN=1 RATE_LIMIT_PER_MINUTE=0 SOURCE_ALLOW_HTTP=1 SOURCE_ALLOWED_HOSTS=localhost \
        BASE_URL=http://127.0.0.1:4173 \
        DATABASE_URL="sqlite:///$DATA/store.db" STORAGE_DIR="$DATA/storage" \
        P12_PATH="$DATA/certs/dist.p12" PROV_PATH="$DATA/certs/adhoc.mobileprovision" \
