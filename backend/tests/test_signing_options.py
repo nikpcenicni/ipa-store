@@ -5,7 +5,7 @@ import plistlib
 
 from app import models as m
 from app.services import jobs, signer
-from conftest import H, login
+from conftest import H, give_approved_device, login
 from test_app import db_session, seed_published
 from test_entitlements import TEAM
 from test_field_issues import apollo_with_extensions
@@ -115,6 +115,7 @@ def test_manifest_uses_the_signed_bundle_id(client, env):
     _patch(client, app_id, signing_bundle_id=NEW)
     assert _sign(client, vid)["status"] == "succeeded"
     assert client.post(f"/api/admin/versions/{vid}/publish", headers=H).status_code == 200
+    give_approved_device(client.get("/api/me").json()["email"])  # install links need an approved device
     link = client.post(f"/api/apps/{app_id}/install-link", headers=H).json()
     man = plistlib.loads(client.get(link["manifest_url"]).content)
     assert man["items"][0]["metadata"]["bundle-identifier"] == NEW
