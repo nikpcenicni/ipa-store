@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 Every pull request that changes behaviour adds a line under **[Unreleased]**. Mark breaking changes with
 **Breaking** and say what operators must do. `scripts/version.py next` reads this section to suggest the next version.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-21
 
 ### Added
 - Admin → Sources → an uploaded app → **Link GitHub repo**: a GitHub source bound to an existing app (`app_id` in `POST /api/admin/sources`), so the repository's releases become new versions of it. A release whose IPA has another bundle ID, or that repeats a version already there, is marked failed when signed and never changes the app; deleting the source unlinks it and keeps every version.
