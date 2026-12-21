@@ -72,7 +72,14 @@ Jobs that were `queued` or `running` when the backend stopped are marked **faile
 
 Apps installed on phones stop launching when the profile they were signed with expires. Renew a couple of weeks early, re-sign, and ask users to reinstall.
 
-With App Store Connect automation: **Generate distribution certificate** replaces the first row's manual work (then revoke the old certificate in the portal), and **Sync with Apple now** replaces the second. The Apple panel highlights expiry dates within 30 days.
+With App Store Connect automation: **Generate distribution certificate** replaces the first row's manual work (then revoke the old certificate in the portal), and **Sync with Apple now** replaces the second.
+
+### Expiry warnings
+The store warns before the certificate or the profile expires, on every admin page and through notifications.
+- **Where the dates come from.** With App Store Connect automation, from Apple: the certificate's date when the store generates it or a sync uses it, the profile's date when a sync creates it. Without automation, enter them in **Admin → Devices → Certificate and profile expiry**: the *Expires* dates of the certificate and the profile in the Apple Developer Portal (Certificates, Identifiers & Profiles). The store never opens the files to find them. Enter the new dates after every renewal; Apple's dates win over entered ones.
+- **Banner.** From `EXPIRY_WARN_DAYS` (30) days before a date, admin pages show a yellow banner, red once it has passed, with a link to these steps.
+- **Notifications** (Gotify or email, see [Notifications](#notifications)): one message at 30, 7 and 1 days before each date and one when it has passed. Restarts don't repeat them, and a new date starts again.
+- **Profile changed.** After you replace the profile file, admin pages show *The provisioning profile changed since the last re-sign* with a **Re-sign all apps** button until every published app has been signed with the new file. The store compares the file's modification time and size with those recorded at signing (it never reads the file). Apps published before upgrading to this version are compared from their next sign or re-sign on.
 
 ## Device quota
 - Approved **and** disabled devices count toward `DEVICE_LIMIT` (100). Apple only frees slots at membership renewal.
@@ -130,7 +137,7 @@ Suggested alerts:
 ```
 
 ## Notifications
-Admins can be notified on: device registered (pending), device approved, sign job failed, re-sign-all finished, new versions detected.
+Admins can be notified on: device registered (pending), device approved, sign job failed, re-sign-all finished, new versions detected, certificate or profile expiring or expired ([expiry warnings](#expiry-warnings)).
 - Gotify: `GOTIFY_URL` + `GOTIFY_TOKEN` (an *application* token). The Compose profile `gotify` runs a server.
 - Email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO`. `SMTP_TLS=starttls`
   (default, port 587) and `ssl` (port 465) verify the server certificate and fail rather than fall back to plain text.

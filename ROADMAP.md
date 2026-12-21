@@ -62,8 +62,6 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 |---|---|---|
 | The zsign per-bundle entitlements patch is carried in this repo | A zsign upgrade can break it; the Dockerfile pins `ZSIGN_COMMIT` and the build fails if the patch no longer applies | Upstream the `ZSIGN_ENTITLEMENTS_DIR` option to zsign |
 | App Store bundle-ID conflicts are flagged by hand | Admin sets *App Store conflict* per app; nothing detects it | Optional bundle-ID override at signing (zsign `-b`), with a warning that Google sign-in, keychain sharing etc. may break |
-| No certificate or profile expiry warning | Installs silently break when the profile expires (12 months) | With ASC automation the expiry dates are known: warn in the UI and notifications. Manual mode: operator-entered dates (Python must not read cert contents) |
-| No re-sign "after the profile changed" detection | Operator can forget the Re-sign step | Store the mtime and size of `PROV_PATH` (no content read); show a banner when it changes and no re-sign has run since |
 | SQLite and in-process jobs limit you to one backend replica | No HA | Acceptable for under 20 users. Postgres plus an external queue if this ever grows |
 | The UDID payload's signature is not verified | Someone holding a registration token can submit any UDID, not only their phone's. It still lands as `pending`, and enrollment can no longer change or take over existing devices | Verify the CMS signature against Apple's device CA chain (needs a vetted CA bundle and a CMS library, since `cryptography` cannot verify PKCS#7) |
 | `P12_PASSWORD` is passed to zsign as `-p` | Visible to other processes in the backend container via `/proc/*/cmdline` (redacted in job logs) | zsign has no stdin or file option for the password. Keep the backend container single-purpose; patch zsign to read it from an env var or fd if this matters |
@@ -74,7 +72,7 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 - [x] Generate an Apple Distribution certificate and `.p12` on demand
 - [x] Verify against a real team: key permissions, wildcard bundle id lookup
 - [ ] Verify the certificate limit error against a real team (pending validation; does not block 1.0.0)
-- [ ] Expiry warnings driven by the certificate and profile expiry dates the API returns
+- [x] Expiry warnings driven by the certificate and profile expiry dates the API returns (manual mode: dates entered by the operator)
 - [ ] Optional revocation of the previous store-generated certificate
 
 ### Milestone 2c: existing devices
