@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AdminApp, api, Category, Source, Version } from '../api';
+import { AdminApp, api, Category, Source, SourcePatch, Version } from '../api';
 import { CATEGORY_LABELS, CATEGORY_ORDER, categoryLabel } from '../catalog';
 import { useAdminCounts } from '../Shell';
 import { Badge, errMsg, fmtDate, isForbidden, NotAuthorized } from '../util';
@@ -220,7 +220,8 @@ export function SourceApps() {
     setSyncing(true); setMsg(null);
     try {
       const r = await api.syncSource(s.id);
-      setMsg({ kind: 'ok', text: r.not_modified ? 'Not modified since the last sync.' : `${r.new_versions} new version${r.new_versions === 1 ? '' : 's'}.` });
+      const auto = r.auto_sign_jobs?.length ? ` ${r.auto_sign_jobs.length} queued for automatic signing.` : '';
+      setMsg({ kind: 'ok', text: (r.not_modified ? 'Not modified since the last sync.' : `${r.new_versions} new version${r.new_versions === 1 ? '' : 's'}.`) + auto });
     } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { setSyncing(false); reload(); }
   }
   async function remove() {
@@ -246,6 +247,7 @@ export function SourceApps() {
       {s?.kind === 'github' && <p className="small muted" style={{ margin: 0 }}>Assets matching <code>{s.asset_pattern}</code>{s.include_prereleases ? ', pre-releases included' : ''}.</p>}
       {s?.last_status?.startsWith('error') && <div className="banner err">{s.last_status}</div>}
       {msg && <div className={`banner ${msg.kind}`} role="status">{msg.text}</div>}
+      {s && <Automation s={s} reload={reload} setMsg={setMsg} />}
       <div className="row wrap">
         <SearchBox value={q} onChange={setQ} label="Search apps" />
         <div className="seg" role="group" aria-label="Sort apps">
@@ -283,6 +285,39 @@ export function SourceApps() {
         {list.length === 0 && <div className="item muted">{needle ? 'No apps match.' : 'No apps here yet. Sync the source to fetch them.'}</div>}
       </div>
     </div>
+  );
+}
+
+function autoSyncLine(s: Source) {
+  if (!s.next_auto_sync_at) return 'Automatic sync is off (SOURCE_SYNC_HOURS=0): new versions are only found with Sync now.';
+  return `Synced automatically${s.last_auto_sync_at ? `, last ${fmtDate(s.last_auto_sync_at)}` : ''}; next round ${fmtDate(s.next_auto_sync_at)}.`;
+}
+
+/** Per-source auto sign / auto publish (docs/api-contract.md › Automatic sign and publish). */
+function Automation({ s, reload, setMsg }: { s: Source; reload: () => Promise<void>; setMsg: (m: Msg) => void }) {
+  const [busy, setBusy] = useState(false);
+  async function save(body: SourcePatch) {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.updateSource(s.id, body);
+      setMsg({ kind: 'ok', text: r.auto_publish ? 'New versions are signed and published automatically.'
+        : r.auto_sign ? 'New versions are signed automatically; publish them yourself.' : 'Automatic signing is off.' });
+      await reload();
+    } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { setBusy(false); }
+  }
+  return (
+    <section className="card stack tight" aria-labelledby={`auto-${s.id}`}>
+      <h2 id={`auto-${s.id}`} style={{ margin: 0 }}>Automation</h2>
+      <label className="check"><input type="checkbox" checked={s.auto_sign} disabled={busy}
+        onChange={(e) => save({ auto_sign: e.target.checked })} />Sign new versions automatically</label>
+      <label className="check"><input type="checkbox" checked={s.auto_publish} disabled={busy || !s.auto_sign}
+        onChange={(e) => save({ auto_publish: e.target.checked })} />Publish them once signed</label>
+      <p className="xs muted" style={{ margin: 0 }}>
+        After each sync, the newest new version of each app from this source is signed. With publishing on it then goes
+        live for every user, replacing the published version, exactly like Publish. Older versions that appear later are
+        left alone. Only publish automatically from sources you trust. {autoSyncLine(s)}
+      </p>
+    </section>
   );
 }
 

@@ -34,7 +34,7 @@ describe('latestAction', () => {
 
 describe('sources as folders', () => {
   const apps = [app(1, 'Beta', [v(1, '1.0')], [1]), app(2, 'Alpha', [v(2, '1.0')], [null]), app(3, 'Gamma', [v(3, '1.0')], [1, 2])];
-  const src = (id: number, name: string) => ({ id, name, url: 'u', last_synced_at: null, last_status: null, etag: null, kind: 'altstore' as const, asset_pattern: null, include_prereleases: false, app_id: null });
+  const src = (id: number, name: string) => ({ id, name, url: 'u', last_synced_at: null, last_status: null, etag: null, kind: 'altstore' as const, asset_pattern: null, include_prereleases: false, app_id: null, auto_sign: false, auto_publish: false, last_auto_sync_at: null, next_auto_sync_at: null });
   it('lists sources by name and adds uploads when needed', () => {
     expect(sourceEntries([src(2, 'Zed'), src(1, 'Abe')], apps).map((e) => e.key)).toEqual(['1', '2', 'uploads']);
     expect(sourceEntries([src(1, 'Abe')], [apps[0]]).map((e) => e.key)).toEqual(['1']);

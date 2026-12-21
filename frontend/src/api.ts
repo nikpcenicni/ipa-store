@@ -37,8 +37,15 @@ export type SourceKind = 'altstore' | 'github';
 export interface Source {
   id: number; name: string; url: string; last_synced_at: string | null; last_status: string | null; etag: string | null;
   kind: SourceKind; asset_pattern: string | null; include_prereleases: boolean; app_id: number | null;
+  /** Sign a new newest version after each sync; auto_publish (needs auto_sign) also publishes it once signed. */
+  auto_sign: boolean; auto_publish: boolean;
+  last_auto_sync_at: string | null; next_auto_sync_at: string | null;
 }
-export interface SourceIn { kind: SourceKind; name?: string; url: string; asset_pattern?: string; include_prereleases?: boolean }
+export interface SourceIn {
+  kind: SourceKind; name?: string; url: string; asset_pattern?: string; include_prereleases?: boolean;
+  auto_sign?: boolean; auto_publish?: boolean;
+}
+export interface SourcePatch { name?: string; auto_sign?: boolean; auto_publish?: boolean }
 export interface GithubPreview {
   repo: string; releases: number; matching: number;
   items: { tag: string; version: string; asset: string; size: number | null; published_at: string | null; prerelease: boolean }[];
@@ -57,6 +64,8 @@ export interface Job {
   id: number; kind: 'sign' | 'resign_all' | 'apple_sync' | 'apple_certificate'; status: 'queued' | 'running' | 'succeeded' | 'failed';
   target_version_id: number | null; created_at: string; started_at: string | null;
   finished_at: string | null; log: string | null; error: string | null;
+  /** Queued by source automation ('publish' = publish once signed); null = started by an admin. */
+  auto?: 'sign' | 'publish' | null;
 }
 export interface AuditEntry {
   id: number; created_at: string; actor_user_id: number | null; actor_email: string | null; actor_name: string | null;
@@ -180,9 +189,11 @@ export const api = {
   updateApp: (id: number, body: { replaces_app?: string | null; category?: Category | null }) =>
     request<AdminApp>(`/api/admin/apps/${id}`, { method: 'PATCH', ...json(body) }),
   users: () => request<UserSummary[]>('/api/admin/users'),
+  updateSource: (id: number, body: SourcePatch) =>
+    request<Source>(`/api/admin/sources/${id}`, { method: 'PATCH', ...json(body) }),
   deleteSource: (id: number) => request<void>(`/api/admin/sources/${id}`, { method: 'DELETE' }),
   syncSource: (id: number) =>
-    request<{ new_versions: number; not_modified: boolean }>(`/api/admin/sources/${id}/sync`, { method: 'POST' }),
+    request<{ new_versions: number; not_modified: boolean; auto_sign_jobs: number[] }>(`/api/admin/sources/${id}/sync`, { method: 'POST' }),
   versions: (status?: string) =>
     request<Version[]>(`/api/admin/versions${status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : ''}`),
   signVersion: (id: number) => request<{ job_id: number }>(`/api/admin/versions/${id}/sign`, { method: 'POST' }),
