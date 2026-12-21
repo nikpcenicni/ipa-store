@@ -9,7 +9,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import admin_deps, require_admin
 from .. import models as m, schemas
-from ..services import audit, github, icons, jobs, source_sync, ipa_info, versions as vsort
+from ..services import audit, autosync, github, icons, jobs, publish as publishing, source_sync, ipa_info, versions as vsort
 
 router = APIRouter(prefix="/api/admin", dependencies=admin_deps)
 
@@ -23,6 +23,8 @@ def list_sources(db: Session = Depends(get_db)):
 
 @router.post("/sources", status_code=201)
 def add_source(body: schemas.SourceIn, admin: m.User = Depends(require_admin), db: Session = Depends(get_db)):
+    if body.auto_publish and not body.auto_sign:
+        raise HTTPException(400, "auto_publish needs auto_sign")
     try:
         if body.kind == "github":
             owner, repo = github.parse_repo(body.url)
@@ -39,9 +41,31 @@ def add_source(body: schemas.SourceIn, admin: m.User = Depends(require_admin), d
     if body.kind == "github":
         s.asset_pattern = body.asset_pattern.strip()[:255] or "*.ipa"
         s.include_prereleases = body.include_prereleases
+    s.auto_sign, s.auto_publish = body.auto_sign, body.auto_publish
     db.add(s)
     db.commit()
     audit.record(db, admin, "source.add", str(s.id), audit.safe_url(s.url))
+    return schemas.source_out(s)
+
+
+@router.patch("/sources/{source_id}")
+def update_source(source_id: int, body: schemas.SourcePatch, admin: m.User = Depends(require_admin),
+                  db: Session = Depends(get_db)):
+    s = db.get(m.Source, source_id)
+    if s is None:
+        raise HTTPException(404, "source not found")
+    sent = body.model_fields_set
+    sign = bool(s.auto_sign) if body.auto_sign is None else body.auto_sign
+    pub = bool(s.auto_publish) if body.auto_publish is None else body.auto_publish
+    if pub and not sign:
+        if body.auto_publish:  # explicitly asked for
+            raise HTTPException(400, "auto_publish needs auto_sign")
+        pub = False  # turning auto_sign off turns auto_publish off too
+    if "name" in sent and (body.name or "").strip():
+        s.name = body.name.strip()[:255]
+    s.auto_sign, s.auto_publish = sign, pub
+    db.commit()
+    audit.record(db, admin, "source.update", str(s.id), f"auto_sign={sign} auto_publish={pub}")
     return schemas.source_out(s)
 
 
@@ -62,7 +86,7 @@ def sync(source_id: int, db: Session = Depends(get_db)):
     if s is None:
         raise HTTPException(404, "source not found")
     try:
-        return source_sync.sync_source(db, s)
+        return autosync.sync(db, s)
     except source_sync.HostNotAllowed as e:
         raise HTTPException(400, str(e))
     except source_sync.SyncError as e:
@@ -150,11 +174,7 @@ def publish(version_id: int, admin: m.User = Depends(require_admin), db: Session
         raise HTTPException(404, "version not found")
     if v.status != "signed":
         raise HTTPException(409, "only signed versions can be published")
-    for old in db.scalars(select(m.AppVersion).where(m.AppVersion.app_id == v.app_id,
-                                                      m.AppVersion.status == "published")):
-        old.status = "superseded"
-    v.status = "published"
-    db.commit()
+    publishing.publish(db, v)
     audit.record(db, admin, "version.publish", str(v.id))
     return schemas.version_out(v)
 

@@ -10,7 +10,7 @@ from .db import init_db, SessionLocal
 from . import models as m
 from .routes import (auth_routes, register, user_api, install, admin_devices, admin_sources,
                      admin_sign, admin_apple, admin_users, admin_audit, feedback, metrics)
-from .services import ios_builds, jobs, source_sync
+from .services import autosync, ios_builds, jobs, source_sync
 from .services.ratelimit import RateLimitMiddleware
 
 log = logging.getLogger("ipa_store")
@@ -48,6 +48,8 @@ def seed_sources():
                 if kind == "github":
                     s.asset_pattern = str(it.get("asset_pattern") or "*.ipa")[:255]
                     s.include_prereleases = bool(it.get("include_prereleases"))
+                s.auto_sign = bool(it.get("auto_sign"))
+                s.auto_publish = s.auto_sign and bool(it.get("auto_publish"))
                 db.add(s)
         db.commit()
     finally:
@@ -62,9 +64,11 @@ async def lifespan(app: FastAPI):
     jobs.recover_stuck()
     seed_sources()
     ios_builds.start_scheduler()
+    autosync.start_scheduler()
     if settings.allow_dev_login:
         log.warning("ALLOW_DEV_LOGIN=1: /auth/dev-login is ENABLED. Never use this in production.")
     yield
+    autosync.stop_scheduler()
     ios_builds.stop_scheduler()
 
 

@@ -381,24 +381,24 @@ def test_source_host_allowlist(admin_client, remote):
 def test_source_sync_new_version_then_304_then_new_build(admin_client, remote):
     sid = add_source(admin_client).json()["id"]
     r = admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
-    assert r.json() == {"new_versions": 1, "not_modified": False}
+    assert r.json() == {"new_versions": 1, "not_modified": False, "auto_sign_jobs": []}
     vs = admin_client.get("/api/admin/versions?status=new").json()
     assert len(vs) == 1 and vs[0]["app_name"] == "Demo" and vs[0]["version"] == "1.0"
     assert vs[0]["download_url"] == "https://cdn.example.com/app.ipa" and vs[0]["size"] == 123
     assert admin_client.get("/api/admin/sources").json()[0]["etag"] == '"v1"'
     # second sync sends If-None-Match -> 304
     r = admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
-    assert r.json() == {"new_versions": 0, "not_modified": True}
+    assert r.json() == {"new_versions": 0, "not_modified": True, "auto_sign_jobs": []}
     assert remote.requests[-1].headers["if-none-match"] == '"v1"'
     # same body but no etag support -> body hash short-circuit
     remote.etag = '"v2"'
     r = admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
-    assert r.json() == {"new_versions": 0, "not_modified": True}
+    assert r.json() == {"new_versions": 0, "not_modified": True, "auto_sign_jobs": []}
     # new version appears
     remote.doc = source_doc("1.1", "2")
     remote.etag = '"v3"'
     r = admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
-    assert r.json() == {"new_versions": 1, "not_modified": False}
+    assert r.json() == {"new_versions": 1, "not_modified": False, "auto_sign_jobs": []}
     assert len(admin_client.get("/api/admin/versions").json()) == 2
     assert admin_client.get("/api/admin/versions?status=bogus").status_code == 400
 

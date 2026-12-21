@@ -124,6 +124,10 @@ C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{
 [ "$C" = 404 ] && pass "PATCH unknown app -> 404" || fail "PATCH unknown app -> 404 (got $C)"
 C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"github","url":"not a repo"}' "$BASE_URL/api/admin/sources")"
 [ "$C" = 400 ] && pass "invalid GitHub source -> 400" || fail "invalid GitHub source -> 400 (got $C)"
+C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"auto_sign":true}' "$BASE_URL/api/admin/sources/999999")"
+[ "$C" = 404 ] && pass "PATCH unknown source -> 404" || fail "PATCH unknown source -> 404 (got $C)"
+curl -s -b "$JAR" "$BASE_URL/api/admin/sources" | python3 -c 'import json,sys;s=json.load(sys.stdin);assert isinstance(s,list) and all("auto_sign" in x and "next_auto_sync_at" in x for x in s)' 2>/dev/null \
+  && pass "sources list has automation fields" || fail "sources list has automation fields"
 
 # --- import an existing device and assign it by email ---
 IMP_UDID="00008030-00AB5A0E0000102E"

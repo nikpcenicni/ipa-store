@@ -18,6 +18,14 @@ class SourceIn(BaseModel):
     url: str
     asset_pattern: str = "*.ipa"
     include_prereleases: bool = False
+    auto_sign: bool = False
+    auto_publish: bool = False
+
+
+class SourcePatch(BaseModel):
+    name: str | None = None
+    auto_sign: bool | None = None
+    auto_publish: bool | None = None
 
 
 class GithubPreviewIn(BaseModel):
@@ -84,13 +92,16 @@ def app_out(a: m.App, published: m.AppVersion | None, rating: dict | None = None
 
 
 def source_out(s: m.Source):
+    from .services import autosync
     kind = s.kind or "altstore"
     gh = kind == "github"
     return {"id": s.id, "name": s.name, "url": s.url, "last_synced_at": iso(s.last_synced_at),
             "last_status": s.last_status, "etag": s.etag, "kind": kind,
             "asset_pattern": (s.asset_pattern or "*.ipa") if gh else None,
             "include_prereleases": bool(s.include_prereleases) if gh else False,
-            "app_id": s.app_id if gh else None}
+            "app_id": s.app_id if gh else None,
+            "auto_sign": bool(s.auto_sign), "auto_publish": bool(s.auto_sign and s.auto_publish),
+            "last_auto_sync_at": iso(s.last_auto_sync_at), "next_auto_sync_at": iso(autosync.next_run_at())}
 
 
 def admin_app_out(a: m.App, versions: list):
@@ -113,7 +124,7 @@ def user_summary_out(u: m.User, counts: dict):
 def job_out(j: m.SignJob):
     return {"id": j.id, "kind": j.kind, "status": j.status, "target_version_id": j.target_version_id,
             "created_at": iso(j.created_at), "started_at": iso(j.started_at),
-            "finished_at": iso(j.finished_at), "log": j.log, "error": j.error}
+            "finished_at": iso(j.finished_at), "log": j.log, "error": j.error, "auto": j.auto}
 
 
 def quota(db) -> dict:

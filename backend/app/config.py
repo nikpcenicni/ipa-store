@@ -66,6 +66,8 @@ class _Settings:
     @property
     def ios_builds_sync_hours(self): return max(1, _int("IOS_BUILDS_SYNC_HOURS", 24))
     @property
+    def source_sync_hours(self): return max(0, _int("SOURCE_SYNC_HOURS", 6))  # 0 = no automatic sync
+    @property
     def device_limit(self): return _int("DEVICE_LIMIT", 100)
     @property
     def device_warn(self): return _int("DEVICE_WARN", 80)

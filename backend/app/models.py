@@ -67,6 +67,10 @@ class Source(Base):
     asset_pattern: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     include_prereleases: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     app_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # added in 0.4: sign (and publish) a new newest version after a sync; None = off
+    auto_sign: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    auto_publish: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
+    last_auto_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class App(Base):
@@ -117,6 +121,8 @@ class SignJob(Base):
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     log: Mapped[str] = mapped_column(Text, default="")
     error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # queued by source automation: "sign" or "publish" (publish once signed); None = by an admin
+    auto: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
 
 
 class AuditLog(Base):
