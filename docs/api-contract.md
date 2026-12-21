@@ -30,6 +30,7 @@ backend paths exactly.
 | `OIDC_SCOPES` | `openid email profile groups` | |
 | `OIDC_ROLE_CLAIM` | `groups` | Claim holding a string or list of strings |
 | `OIDC_ADMIN_VALUE` | `ipa-store-admins` | Value in role claim that grants admin |
+| `OIDC_REQUIRE_EMAIL_VERIFIED` | `1` | the `email` claim is stored only when `email_verified` is true (else the user's email is empty). Emails link devices to accounts, so an unverified one must not count. `0` trusts every email |
 | `ALLOW_DEV_LOGIN` | `0` | `1` enables `GET /auth/dev-login` (tests/smoke ONLY; logs a loud warning) |
 | `P12_PATH` | `/certs/dist.p12` | path only — never read by Python |
 | `P12_PASSWORD` | | passed to zsign |
@@ -66,7 +67,8 @@ Session = signed cookie (Starlette `SessionMiddleware`, `https_only` when BASE_U
 as logged out.
 
 - `GET /auth/login?next=/path` → 302 to IdP. `next` must be a relative path starting with `/` (open-redirect guard).
-- `GET /auth/callback` → upserts user (`sub`, `email`, `name`, `is_admin` recomputed every login), 302 to `next` (default `/apps`).
+- `GET /auth/callback` → upserts user (`sub`, `email`, `name`, `is_admin` recomputed every login; `email` is empty unless
+  `email_verified` is true, see `OIDC_REQUIRE_EMAIL_VERIFIED`), 302 to `next` (default `/apps`).
 - `GET /auth/logout` → clears session, 302 `/`.
 - `GET /auth/dev-login?email=a@b.c&admin=1&next=/apps` → only when `ALLOW_DEV_LOGIN=1`, else 404.
 - `GET /api/me` → `200 {"id":1,"email":"..","name":"..","is_admin":true}` or `401 {"detail":"not authenticated"}`.

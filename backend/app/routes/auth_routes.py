@@ -42,7 +42,7 @@ async def callback(request: Request, db: Session = Depends(get_db)):
     sub = claims.get("sub")
     if not sub:
         raise HTTPException(400, "no sub claim")
-    user = auth.upsert_user(db, sub, claims.get("email", ""),
+    user = auth.upsert_user(db, sub, auth.trusted_email(claims),
                             claims.get("name") or claims.get("preferred_username") or "",
                             auth.claim_is_admin(claims))
     device_links.apply_claims(db, user)

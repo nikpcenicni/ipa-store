@@ -61,6 +61,8 @@ config:
     scopes: "openid email profile groups"
     roleClaim: groups
     adminValue: ipa-store-admins
+    # Only store emails the IdP marks email_verified (they link devices to accounts).
+    requireEmailVerified: true
   # Your 10-character Apple team ID (Membership details). Needed for apps to launch with a wildcard profile.
   signingTeamId: ""
   # Hosts that sources AND IPA downloads may be fetched from (comma list).

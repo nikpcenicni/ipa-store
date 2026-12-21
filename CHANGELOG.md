@@ -31,6 +31,10 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 - **Breaking**: sources and IPA downloads must use `https://`, including every redirect hop, so an IPA cannot be
   swapped in transit before it is signed with your certificate. Operator action: switch `http://` sources to https;
   `SOURCE_ALLOW_HTTP=1` restores the old behaviour for local development only.
+- **Breaking**: the email from the IdP is stored only when `email_verified` is true, because emails link devices to
+  accounts (assignment by email and claims) and an unverified one could be set to someone else's address. Operator
+  action: check that your IdP sends `email_verified: true` (see the OIDC install guides), or set
+  `OIDC_REQUIRE_EMAIL_VERIFIED=0` if users cannot change their own email.
 
 ## [0.1.0] - 2026-12-21
 

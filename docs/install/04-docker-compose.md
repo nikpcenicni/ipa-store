@@ -58,7 +58,7 @@ Edit `.env`. These are the values that matter on day one:
 | `ACME_EMAIL` | `you@example.com` | expiry notices from Let's Encrypt |
 | `BASE_URL` | `https://ipa.example.com` | **must** match `SITE_ADDRESS` and be https |
 | `SESSION_SECRET` | `openssl rand -hex 32` | changing it logs everyone out |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_SCOPES`, `OIDC_ROLE_CLAIM`, `OIDC_ADMIN_VALUE` | | from step 3 ([Authentik](03-oidc-authentik.md#36-values-for-the-store) / [Keycloak](03-oidc-keycloak.md#34-values-for-the-store)) |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_SCOPES`, `OIDC_ROLE_CLAIM`, `OIDC_ADMIN_VALUE`, `OIDC_REQUIRE_EMAIL_VERIFIED` | | from step 3 ([Authentik](03-oidc-authentik.md#36-values-for-the-store) / [Keycloak](03-oidc-keycloak.md#34-values-for-the-store)) |
 | `CERTS_DIR` | `/srv/ipa-store/certs` | host directory, mounted at `/certs` |
 | `P12_PATH` / `PROV_PATH` | `/certs/dist.p12` / `/certs/adhoc.mobileprovision` | paths **inside** the container |
 | `P12_PASSWORD` | | the export password from step 2 |

@@ -40,6 +40,22 @@ def claim_is_admin(claims: dict) -> bool:
     return isinstance(v, (list, tuple)) and settings.oidc_admin_value in v
 
 
+def trusted_email(claims: dict) -> str:
+    """The email to store, or "" when it is not verified. Emails link devices to accounts (claims, assignment),
+    so one the user could set freely must not count."""
+    email = claims.get("email")
+    if not isinstance(email, str) or not email:
+        return ""
+    if not settings.oidc_require_email_verified:
+        return email
+    verified = claims.get("email_verified")
+    if verified is True or (isinstance(verified, str) and verified.lower() == "true"):
+        return email
+    log.warning("ignoring unverified email for sub %s (set OIDC_REQUIRE_EMAIL_VERIFIED=0 to trust it)",
+                claims.get("sub"))
+    return ""
+
+
 def upsert_user(db, sub: str, email: str, name: str, is_admin: bool) -> m.User:
     from sqlalchemy import select
     user = db.scalar(select(m.User).where(m.User.sub == sub))

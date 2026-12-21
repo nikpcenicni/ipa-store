@@ -9,7 +9,7 @@ from urllib.parse import urlparse, parse_qs
 import httpx
 import pytest
 
-from app import db as dbm, models as m
+from app import auth, db as dbm, models as m
 from app.services import jobs, source_sync, notify, install_tokens, ipa_info
 from conftest import H, login, make_ipa, fake_udid_body
 
@@ -679,3 +679,49 @@ def test_smtp_none_refuses_credentials(smtp_env):
     smtp_env.delenv("SMTP_USER")
     notify._send_email("t", "m")
     assert [c[0] for c in FakeSMTP.instances[0].calls] == ["connect", "send", "quit"]
+
+
+# ---------------- OIDC email trust ----------------
+
+def test_trusted_email_requires_verification(env, monkeypatch):
+    assert auth.trusted_email({"email": "a@x.io", "email_verified": True}) == "a@x.io"
+    assert auth.trusted_email({"email": "a@x.io", "email_verified": "true"}) == "a@x.io"
+    assert auth.trusted_email({"email": "a@x.io", "email_verified": False}) == ""
+    assert auth.trusted_email({"email": "a@x.io"}) == ""
+    assert auth.trusted_email({"email": 5, "email_verified": True}) == ""
+    monkeypatch.setenv("OIDC_REQUIRE_EMAIL_VERIFIED", "0")
+    assert auth.trusted_email({"email": "a@x.io"}) == "a@x.io"
+
+
+class FakeOidc:
+    def __init__(self, claims):
+        self.claims = claims
+
+    async def authorize_access_token(self, request):
+        return {"userinfo": self.claims}
+
+    async def userinfo(self, token):
+        return {}
+
+
+def oidc_login(client, monkeypatch, claims):
+    monkeypatch.setenv("OIDC_ISSUER", "https://idp.example.com")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "ipa-store")
+    monkeypatch.setattr(auth, "get_client", lambda: FakeOidc(claims))
+    return client.get("/auth/callback")
+
+
+def test_unverified_email_does_not_apply_device_claim(client, monkeypatch):
+    login(client, "admin@example.com", True)
+    db = db_session()
+    db.add(m.Device(udid="C" * 40, name="claimed", status="approved"))
+    db.commit()
+    did = db.query(m.Device).one().id
+    db.close()
+    assert client.post(f"/api/admin/devices/{did}/assign", json={"email": "victim@example.com"}, headers=H).status_code == 200
+    r = oidc_login(client, monkeypatch, {"sub": "mallory", "email": "victim@example.com", "email_verified": False})
+    assert r.status_code == 302
+    assert client.get("/api/me").json()["email"] == ""
+    assert client.get("/api/devices/mine").json() == []
+    r = oidc_login(client, monkeypatch, {"sub": "victim", "email": "victim@example.com", "email_verified": True})
+    assert [d["udid"] for d in client.get("/api/devices/mine").json()] == ["C" * 40]
