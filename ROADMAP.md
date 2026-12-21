@@ -64,7 +64,6 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 | App Store bundle-ID conflicts are flagged by hand | Admin sets *App Store conflict* per app; nothing detects it | Optional bundle-ID override at signing (zsign `-b`), with a warning that Google sign-in, keychain sharing etc. may break |
 | SQLite and in-process jobs limit you to one backend replica | No HA | Acceptable for under 20 users. Postgres plus an external queue if this ever grows |
 | The UDID payload's signature is not verified | Someone holding a registration token can submit any UDID, not only their phone's. It still lands as `pending`, and enrollment can no longer change or take over existing devices | Verify the CMS signature against Apple's device CA chain (needs a vetted CA bundle and a CMS library, since `cryptography` cannot verify PKCS#7) |
-| `P12_PASSWORD` is passed to zsign as `-p` | Visible to other processes in the backend container via `/proc/*/cmdline` (redacted in job logs) | zsign has no stdin or file option for the password. Keep the backend container single-purpose; patch zsign to read it from an env var or fd if this matters |
 
 ### Milestone 2b: App Store Connect automation (opt-in)
 - [x] Register / enable / disable devices via the App Store Connect API

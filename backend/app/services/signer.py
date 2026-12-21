@@ -125,6 +125,18 @@ def _check_per_bundle(output: str, expected: list[str], log):
             "patched zsign (backend/zsign/), as built into the backend image")
 
 
+def zsign_env(ents_dir: str | None) -> dict:
+    """zsign's environment: P12_PASSWORD as ZSIGN_P12_PASSWORD (never on the command line, which every process
+    in the container can read) and the per-bundle entitlements directory. Values of these two inherited from the
+    backend's own environment are never passed on."""
+    env = {k: v for k, v in os.environ.items() if k not in ("ZSIGN_P12_PASSWORD", "ZSIGN_ENTITLEMENTS_DIR")}
+    if settings.p12_password:
+        env["ZSIGN_P12_PASSWORD"] = settings.p12_password
+    if ents_dir:
+        env["ZSIGN_ENTITLEMENTS_DIR"] = ents_dir
+    return env
+
+
 def sign_version(db, version: m.AppVersion, log):
     """Sign (or re-sign) a version. Status handling: published/superseded keep their status."""
     keep = version.status in ("published", "superseded")
@@ -141,23 +153,23 @@ def sign_version(db, version: m.AppVersion, log):
         os.makedirs(os.path.dirname(out), exist_ok=True)
         tmp = os.path.join(os.path.dirname(out), f"{version.id}.{secrets.token_hex(4)}.tmp.ipa")
         ents_path, ents_dir, nested = write_entitlements(raw, os.path.dirname(out), log)
-        cmd = [settings.zsign_bin, "-f", "-k", p12_path]
-        if settings.p12_password:
-            cmd += ["-p", settings.p12_password]
-        cmd += ["-m", prov_path]
+        cmd = [settings.zsign_bin, "-f", "-k", p12_path, "-m", prov_path]
         if ents_path:
             cmd += ["-e", ents_path]
         cmd += ["-o", tmp, raw]
         log("run: " + redact(" ".join(cmd)))
         prov_stat = os.stat(prov_path)  # metadata only, for "profile changed" (contents are never read)
         try:
-            env = {**os.environ, "ZSIGN_ENTITLEMENTS_DIR": ents_dir} if ents_dir else None
-            proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=600, env=env)
+            proc = subprocess.run(cmd, shell=False, capture_output=True, text=True, timeout=600,
+                                  env=zsign_env(ents_dir))
         except (OSError, subprocess.TimeoutExpired) as e:
             raise SignError(redact(f"zsign failed to run: {e}")) from e
         for line in redact((proc.stdout or "") + (proc.stderr or "")).splitlines()[-40:]:
             log("zsign: " + line)
         if proc.returncode != 0 or not os.path.exists(tmp):
+            if settings.p12_password:
+                log("hint: the password is passed in ZSIGN_P12_PASSWORD, which only the store's patched zsign "
+                    "reads (backend/zsign/, built into the backend image); stock zsign cannot open the .p12")
             raise SignError(f"zsign exited with {proc.returncode}")
         _check_per_bundle((proc.stdout or "") + (proc.stderr or ""), nested, log)
         os.replace(tmp, out)
