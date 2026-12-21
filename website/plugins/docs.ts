@@ -200,7 +200,7 @@ function siteFacts(repo: string) {
     }
   }
 
-  // Milestones in ROADMAP.md: checked items in task lists, and rows of "how to close it" tables still to do.
+  // Milestones in ROADMAP.md: checked items in task lists, and rows of "how to close it" tables (done when the first cell is [x]).
   const roadmap = lexer.lexer(read("ROADMAP.md"))
   const milestones: Milestone[] = []
   let cur: Milestone | null = null
@@ -221,7 +221,9 @@ function siteFacts(repo: string) {
       cur.total += items.length
       cur.done += items.filter((i) => i.task && i.checked).length
     } else if (cur && t.type === "table") {
-      cur.total += (t as Tokens.Table).rows.length
+      const rows = (t as Tokens.Table).rows
+      cur.total += rows.length
+      cur.done += rows.filter((r) => r[0]?.text.trim().toLowerCase() === "[x]").length
     }
   }
 

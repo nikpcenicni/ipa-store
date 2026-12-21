@@ -18,7 +18,7 @@ services:
       - frontend
 
   backend:
-    # Published release: set IPA_STORE_VERSION (e.g. 0.1.0) and run `docker compose pull`.
+    # Published release: set IPA_STORE_VERSION (e.g. 0.4.0) and run `docker compose pull`.
     # Unset, compose builds from this checkout and tags the result :local.
     image: ${IPA_STORE_REGISTRY:-ghcr.io/nikpcenicni}/ipa-store-backend:${IPA_STORE_VERSION:-local}
     build:

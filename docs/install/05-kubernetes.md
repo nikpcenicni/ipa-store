@@ -63,7 +63,7 @@ kubectl -n ipa-store create secret generic ipa-store-secrets \
   --from-literal=SESSION_SECRET="$(openssl rand -hex 32)" \
   --from-literal=OIDC_CLIENT_SECRET='<from your IdP>' \
   --from-literal=P12_PASSWORD='<p12 export password>'
-# optional keys: METRICS_TOKEN, GOTIFY_TOKEN, SMTP_PASSWORD
+# optional keys: METRICS_TOKEN, GOTIFY_TOKEN, SMTP_PASSWORD, GITHUB_TOKEN
 ```
 If the GHCR packages are private, add a pull secret:
 ```bash
@@ -90,6 +90,9 @@ config:
     adminValue: ipa-store-admins
     # rpLogout: true   # default; register https://ipa.example.com/ as a post-logout redirect URI at the IdP
   sourceAllowedHosts: github.com,objects.githubusercontent.com
+  # sourceSyncHours: 6        # sources sync by themselves; 0 turns it off
+  # expiryWarnDays: 30        # warn before the certificate or profile expires
+  # rateLimitPerMinute: 30    # login and enrollment requests per client IP; raise it behind a tunnel or CDN
   # gotifyUrl: https://gotify.example.com
   # smtp: {host: smtp.example.com, port: 587, user: store@example.com, from: store@example.com, notifyEmailTo: you@example.com}
 
@@ -126,11 +129,11 @@ All options are documented in [`values.yaml`](../../deploy/helm/ipa-store/values
 ## 5. Install
 From the published chart (recommended; pin the version, see [CHANGELOG.md](../../CHANGELOG.md)):
 ```bash
-helm upgrade --install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.1.0 -n ipa-store -f my-values.yaml
+helm upgrade --install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.4.0 -n ipa-store -f my-values.yaml
 kubectl -n ipa-store rollout status deploy/ipa-store-backend
 helm test ipa-store -n ipa-store
 ```
-Or from a checkout of the matching tag (`git checkout v0.1.0`):
+Or from a checkout of the matching tag (`git checkout v0.4.0`):
 ```bash
 helm upgrade --install ipa-store deploy/helm/ipa-store -n ipa-store -f my-values.yaml
 kubectl -n ipa-store rollout status deploy/ipa-store-backend
@@ -165,7 +168,7 @@ kubectl -n ipa-store create secret generic ipa-store-certs \
   --dry-run=client -o yaml | kubectl apply -f -
 kubectl -n ipa-store exec deploy/ipa-store-backend -- sha256sum /certs/adhoc.mobileprovision   # repeat until it matches your new file (usually < 2 min)
 ```
-Then click **Re-sign all apps**.
+Then click **Admin → Sources → Re-sign all apps**. Admin pages also show a reminder with the same button until every published app is signed with the new profile.
 
 ## Optional: App Store Connect automation
 ```bash

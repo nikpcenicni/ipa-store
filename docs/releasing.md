@@ -47,7 +47,11 @@ no section for the version, if the tagged commit is not on `main` or a `release/
    git diff                                 # VERSION, Chart.yaml, package.json, package-lock.json, CHANGELOG.md
    ```
    The bump moves `[Unreleased]` into a dated `## [0.2.0]` section, drops empty headings and updates the compare links.
-   Edit the section if needed: put **Breaking** entries first and add an "Upgrading" note if steps are needed.
+   Edit the section if needed: put **Breaking** entries first and add an "Upgrading" note if steps are needed. Start each
+   *Added* entry with a short name before a colon: the website lists those under *New in X.Y.Z*.
+   Don't edit the versioned files by hand: the script also adds the new empty `[Unreleased]` section and compare link.
+   Then update the example version in the install commands (`git grep -n '<previous version>' README.md docs/install docker`)
+   and retake `docs/screenshots/` if the UI changed.
 4. **Commit and merge**: `git commit -am "release: v0.2.0"`, push, open a pull request titled `release: v0.2.0`, and
    merge it once CI is green. Nothing else goes into a release pull request.
 5. **Tag the merge commit on `main`** and push the tag:

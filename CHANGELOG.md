@@ -8,30 +8,48 @@ All notable changes to this project are documented here. The format follows
 Every pull request that changes behaviour adds a line under **[Unreleased]**. Mark breaking changes with
 **Breaking** and say what operators must do. `scripts/version.py next` reads this section to suggest the next version.
 
+## [Unreleased]
+
 ## [0.4.0] - 2026-12-21
 
+### Upgrading
+From 0.3.0. Back up first; new database tables and columns are added on start-up.
+1. Check the three **Breaking** entries under *Changed*. With OIDC, register `https://<store-domain>/` as a post-logout
+   redirect URI at the IdP before upgrading, or set `OIDC_RP_LOGOUT=0`. The other two only concern your own zsign build
+   (`ZSIGN_BIN`) and the Compose `authentik` profile.
+2. Sources now sync by themselves every 6 hours. Set `SOURCE_SYNC_HOURS=0` (Helm `config.sourceSyncHours: 0`) to keep
+   syncing by hand. Nothing is signed or published automatically unless you turn it on for a source.
+3. Login and enrollment are limited to 30 requests a minute per client IP. Behind a tunnel or CDN all users share one
+   address: raise `RATE_LIMIT_PER_MINUTE` if logins fail with 429. On Kubernetes, enable `networkPolicy`.
+4. After upgrading, click **Re-sign all apps** (Admin → Sources). It fills in icons for apps that had none and records
+   which profile each app was signed with, so the store can tell when the profile changes.
+5. Without App Store Connect automation, enter the expiry dates under **Admin → Devices → Certificate and profile
+   expiry** to get the warnings.
+
+From an older version, follow the *Upgrading* steps of each release in between first.
+
 ### Added
-- Admin → Sources → an uploaded app → **Link GitHub repo**: a GitHub source bound to an existing app (`app_id` in `POST /api/admin/sources`), so the repository's releases become new versions of it. A release whose IPA has another bundle ID, or that repeats a version already there, is marked failed when signed and never changes the app; deleting the source unlinks it and keeps every version.
+- Link a GitHub repository to an uploaded app: Admin → Sources → the app → **Link GitHub repo** adds a GitHub source bound to an existing app (`app_id` in `POST /api/admin/sources`), so the repository's releases become new versions of it. A release whose IPA has another bundle ID, or that repeats a version already there, is marked failed when signed and never changes the app; deleting the source unlinks it and keeps every version.
 - A website on GitHub Pages (https://pcenicni.dev/ipa-store/): a home page, and the docs rendered from the repo's Markdown with search, built and published by the `pages` workflow (`website/`).
-- Admin → Devices → Import existing devices: **Assign owners** from a `udid,email` file (`POST /api/admin/devices/assign-bulk`). Devices of users who have logged in are linked now, the rest when the owner first logs in; devices that already belong to someone are skipped.
+- Assign device owners in bulk: Admin → Devices → Import existing devices → **Assign owners** takes a `udid,email` file (`POST /api/admin/devices/assign-bulk`). Devices of users who have logged in are linked now, the rest when the owner first logs in; devices that already belong to someone are skipped.
 - Rename devices: users rename their own on **My devices** (`PATCH /api/devices/{id}`), admins any device (`PATCH /api/admin/devices/{id}`). Store only; the Apple Developer account keeps its name.
-- Devices show their iOS version (`iOS 18.2`) instead of the build they reported (`22C152`). Devices gain an `ios_version` field. The build table ships with the store (`scripts/update-ios-builds.py`, data from ipsw.me) and a weekly workflow keeps it current; set `IOS_BUILDS_URL` to download it on a schedule (`IOS_BUILDS_SYNC_HOURS`, off by default).
-- Contributors: end-to-end browser tests (`e2e/`, Playwright with Chromium) run on every pull request against the real backend and the built frontend: login and the admin boundary, approving a device, publishing and installing an app, and phone-width layout. See [Local development › End-to-end tests](docs/install/09-local-development.md#end-to-end-tests).
-- Admin → Audit: the audit log, newest first, filtered by action, actor email, text and date range, with **Load more** and **Download CSV** (`GET /api/admin/audit`, `GET /api/admin/audit.csv`; spreadsheet formulas in cells are neutralised).
-- Rate limiting for `/auth/*`, `/register/profile` and `/register/udid` in the backend, so Compose and Kubernetes get it alike: `RATE_LIMIT_PER_MINUTE` requests per client IP per minute (default 30, Helm `config.rateLimitPerMinute`, `0` off), then `429` with `Retry-After`. New metric `ipa_store_rate_limited_total{route}`.
-- Apps without an `iconURL` (uploaded IPAs, GitHub sources) show the icon from the IPA, converted from Apple's CgBI PNG format, when the IPA is uploaded or signed. Existing apps get theirs at the next sign or **Re-sign all apps**.
-- Sources sync automatically every `SOURCE_SYNC_HOURS` (default 6; `0` turns it off; Helm `config.sourceSyncHours`). A round is skipped while a job is queued or running. Sources gain `last_auto_sync_at` and `next_auto_sync_at`.
-- Per-source **Sign new versions automatically** and **Publish them once signed** (`auto_sign`, `auto_publish`, off by default): after a sync, the newest new version of each app is signed and, with `auto_publish`, published like **Publish** does. Set them in Add source or on the source page (`PATCH /api/admin/sources/{id}`, also renames). Each step is notified. Jobs gain `auto`, and the sync response gains `auto_sign_jobs`.
+- iOS versions on devices: `iOS 18.2` instead of the build they reported (`22C152`). Devices gain an `ios_version` field. The build table ships with the store (`scripts/update-ios-builds.py`, data from ipsw.me) and a weekly workflow keeps it current; set `IOS_BUILDS_URL` to download it on a schedule (`IOS_BUILDS_SYNC_HOURS`, off by default).
+- End-to-end browser tests for contributors: `e2e/` (Playwright with Chromium) runs on every pull request against the real backend and the built frontend: login and the admin boundary, approving a device, publishing and installing an app, and phone-width layout. See [Local development › End-to-end tests](docs/install/09-local-development.md#end-to-end-tests).
+- Audit log page: Admin → Audit lists every recorded action, newest first, filtered by action, actor email, text and date range, with **Load more** and **Download CSV** (`GET /api/admin/audit`, `GET /api/admin/audit.csv`; spreadsheet formulas in cells are neutralised).
+- Rate limiting for login and enrollment: `/auth/*`, `/register/profile` and `/register/udid` are limited in the backend, so Compose and Kubernetes get it alike: `RATE_LIMIT_PER_MINUTE` requests per client IP per minute (default 30, Helm `config.rateLimitPerMinute`, `0` off), then `429` with `Retry-After`. New metric `ipa_store_rate_limited_total{route}`.
+- App icons read from the IPA: apps without an `iconURL` (uploaded IPAs, GitHub sources) show the icon from the IPA, converted from Apple's CgBI PNG format, when the IPA is uploaded or signed. Existing apps get theirs at the next sign or **Re-sign all apps**.
+- Automatic source sync: every `SOURCE_SYNC_HOURS` (default 6; `0` turns it off; Helm `config.sourceSyncHours`). A round is skipped while a job is queued or running. Sources gain `last_auto_sync_at` and `next_auto_sync_at`.
+- Automatic signing and publishing per source: **Sign new versions automatically** and **Publish them once signed** (`auto_sign`, `auto_publish`, off by default): after a sync, the newest new version of each app is signed and, with `auto_publish`, published like **Publish** does. Set them in Add source or on the source page (`PATCH /api/admin/sources/{id}`, also renames). Each step is notified. Jobs gain `auto`, and the sync response gains `auto_sign_jobs`.
 - Certificate and profile expiry warnings: admin pages show a banner from `EXPIRY_WARN_DAYS` (30) days before either date, and notifications are sent at 30, 7 and 1 days and on expiry (once each, also across restarts). With App Store Connect automation the dates come from Apple; otherwise enter them under **Admin → Devices → Certificate and profile expiry** (`GET /api/admin/signing/status`, `PUT /api/admin/signing/expiry`).
-- Admin pages show *The provisioning profile changed since the last re-sign* with a **Re-sign all apps** button after the profile file is replaced (compared by modification time and size; the file is never read). Apps published before this version are compared from their next sign or re-sign on.
+- A reminder to re-sign after replacing the profile: admin pages show *The provisioning profile changed since the last re-sign* with a **Re-sign all apps** button after the profile file is replaced (compared by modification time and size; the file is never read). Apps published before this version are compared from their next sign or re-sign on.
 - Bundle ID override: Admin → Sources → an app → **Bundle ID override** signs the app under another bundle ID (zsign `-b`, `signing_bundle_id` in `PATCH /api/admin/apps/{id}`), so a build that keeps an App Store app's ID can install next to it. App extensions are renamed with it, and their entitlements and the install manifest use the new IDs. It applies on the next sign; the app page shows when a signed version still carries the old ID and offers **Re-sign now**. The page warns that Google sign-in, keychain sharing, push, App Groups and associated domains may break.
 
 ### Changed
-- Audit entries for added sources record the URL without user info or query string.
-- Users without an approved device see **Register this device** (or *waiting for approval*) instead of **Install**, and `POST /api/apps/{id}/install-link` answers `409 {"detail": "no approved device"}` for them, admins included.
 - **Breaking** (operators using OIDC): **Log out** now also ends the IdP session (RP-initiated logout), and `POST /auth/logout` answers `200 {"redirect": url|null}` instead of `204`. Register `https://<store-domain>/` as a post-logout redirect URI at the IdP (Keycloak: *Valid post logout redirect URIs*; Authentik: a second redirect URI), or set `OIDC_RP_LOGOUT=0` (Helm `config.oidc.rpLogout: false`) to keep the old behaviour. Without it, Keycloak shows *Invalid redirect uri* after logout.
 - **Breaking** (only if `ZSIGN_BIN` points at your own zsign build): `P12_PASSWORD` is passed to zsign in its environment (`ZSIGN_P12_PASSWORD`) instead of as `-p`, so other processes can no longer read it from the command line. The backend image's zsign carries a second patch for this (`backend/zsign/p12-password-env.patch`); a stock zsign cannot open a password-protected `.p12` any more. If you use your own zsign, build it with both patches in `backend/zsign/`.
 - **Breaking** (Compose `authentik` profile only): Authentik defaults to `2026.11.1` (was `2025.2.4`). Authentik no longer uses Redis, so the `authentik-redis` service and its volume are gone, and Authentik's files now live in the `authentik_data` volume mounted at `/data` (was `authentik_media` at `/media`). If you run this profile: back up the `authentik_db` volume, read Authentik's release notes between your version and 2026.11, and move any custom media into the new volume. Or pin `AUTHENTIK_TAG` to your current version until you are ready.
+- Audit entries for added sources record the URL without user info or query string.
+- Users without an approved device see **Register this device** (or *waiting for approval*) instead of **Install**, and `POST /api/apps/{id}/install-link` answers `409 {"detail": "no approved device"}` for them, admins included.
 
 ### Fixed
 - Local development: the Vite dev and preview proxy now forwards the enrollment callback (`/register/udid?token=…`) to the backend. Caddy and Kubernetes were not affected.
@@ -221,7 +239,8 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.1.0...v0.2.0
 [0.2.0-rc.2]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0-rc.1...v0.2.0-rc.2

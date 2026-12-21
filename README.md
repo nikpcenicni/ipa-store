@@ -6,7 +6,10 @@ FastAPI + SQLite + OIDC (Authlib) + zsign, React SPA, Caddy with Let's Encrypt.
 - Users log in via OIDC, install a one-time **mobileconfig** that reports the device UDID, and wait for approval.
 - Admins approve devices (hard limit 100, warning at 80; disabled devices still count), export the Apple batch-import file,
   regenerate the Ad Hoc profile **by hand** in the Apple Developer Portal, then **re-sign all apps** (also triggered automatically on approval).
-- Apps come from manual IPA upload or AltStore-format sources (allowlisted hosts only), are signed with zsign, and install via `itms-services://`.
+  Or let the store do the Apple steps through the official App Store Connect API (opt-in).
+- Apps come from manual IPA upload, AltStore-format sources or GitHub releases (allowlisted hosts only), are signed with zsign, and install via `itms-services://`.
+  Sources sync on a schedule, and each one can sign and publish new versions by itself.
+- Admins get an audit log with CSV export, and warnings before the certificate or profile expires.
 
 **Website and docs: https://pcenicni.dev/ipa-store/**
 
@@ -15,7 +18,9 @@ FastAPI + SQLite + OIDC (Authlib) + zsign, React SPA, Caddy with Let's Encrypt.
 |---|---|---|
 | <img src="docs/screenshots/1-apps-iphone.png" width="240"> | <img src="docs/screenshots/2-install-iphone.png" width="240"> | <img src="docs/screenshots/3-register-iphone.png" width="240"> |
 
-Admin: [devices](docs/screenshots/4-admin-devices.png) · [sources](docs/screenshots/5-admin-sources.png) · [an app and its versions](docs/screenshots/7-admin-app.png) · [dark mode](docs/screenshots/6-apps-iphone-dark.png)
+Admin: [devices](docs/screenshots/4-admin-devices.png) · [sources](docs/screenshots/5-admin-sources.png) · [a source and its automation](docs/screenshots/8-admin-source.png) · [an app and its settings](docs/screenshots/7-admin-app.png) · [audit log](docs/screenshots/9-admin-audit.png)
+
+Apps in [dark mode](docs/screenshots/6-apps-iphone-dark.png). The people, devices and apps shown are made up.
 
 | Doc | |
 |---|---|
@@ -37,11 +42,11 @@ Certificates (`.p12`, `.mobileprovision`) never go in this repo; they are mounte
 ## Quick start
 ```bash
 git clone https://github.com/nikpcenicni/ipa-store.git && cd ipa-store
-git checkout v0.1.0 && cd docker          # a release tag; see CHANGELOG.md
-cp .env.example .env && $EDITOR .env      # set IPA_STORE_VERSION=0.1.0; see docs/install/04-docker-compose.md
+git checkout v0.4.0 && cd docker          # a release tag; see CHANGELOG.md
+cp .env.example .env && $EDITOR .env      # set IPA_STORE_VERSION=0.4.0; see docs/install/04-docker-compose.md
 docker compose pull backend frontend && docker compose up -d
 ```
-Kubernetes: `helm install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.1.0 -f my-values.yaml` ([guide](docs/install/05-kubernetes.md)).
+Kubernetes: `helm install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.4.0 -f my-values.yaml` ([guide](docs/install/05-kubernetes.md)).
 
 ## Versions
 Releases follow [semantic versioning](CONTRIBUTING.md#versioning) and are tagged `vX.Y.Z`. Each release publishes
@@ -53,6 +58,7 @@ breaking changes; they are marked **Breaking** in the notes with upgrade steps.
 ```bash
 cd backend && pip install -r requirements-dev.txt && python -m pytest -q   # backend
 python3 -m pytest -q tests/                                                 # export validator
-cd frontend && npm ci && npm run build                                      # frontend
+cd frontend && npm ci && npm run build && npx vitest run                    # frontend
+cd e2e && npm ci && npx playwright test                                     # browser tests; see docs/install/09-local-development.md
 BASE_URL=http://localhost:8080 scripts/smoke.sh                             # against a running dev stack (ALLOW_DEV_LOGIN=1)
 ```

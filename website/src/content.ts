@@ -77,9 +77,9 @@ export const features: { icon: FeatureIcon; title: string; text: string; points:
     title: "Apps from anywhere you trust",
     text: "Add AltStore-format sources, GitHub releases or upload an IPA yourself.",
     points: [
-      "Sync with ETag and SHA-256 de-duplication",
+      "Syncs on a schedule; each source can sign and publish new versions by itself",
       "Downloads only from allowlisted hosts, over https, checked on every redirect",
-      "Every version kept; sign and publish the one you want",
+      "Link a GitHub repository to an app you uploaded, and keep every version",
     ],
     link: doc("first-run"),
   },
@@ -89,8 +89,8 @@ export const features: { icon: FeatureIcon; title: string; text: string; points:
     text: "zsign signs each app with your Apple Distribution certificate and Ad Hoc profile.",
     points: [
       "Approving a device re-signs every published app",
-      "App extensions get their own entitlements",
-      "Certificates are mounted read-only and used by path only",
+      "App extensions get their own entitlements; an app can be signed under its own bundle ID",
+      "Warnings before the certificate or profile expires",
     ],
     link: doc("apple-signing"),
   },
@@ -100,8 +100,8 @@ export const features: { icon: FeatureIcon; title: string; text: string; points:
     text: "See who owns which device, what is pending and how much of the quota is left.",
     points: [
       "Hard limit at 100 devices, warning at 80",
-      "Import devices already registered with Apple",
-      "Link them to accounts by registering the phone or by email",
+      "Import devices already registered with Apple, and assign owners from a file",
+      "Names people can change, and the iOS version each device registered with",
     ],
     link: doc("operations", "device-ownership"),
   },
@@ -123,7 +123,7 @@ export const features: { icon: FeatureIcon; title: string; text: string; points:
     points: [
       "Apps grouped by category, with search and sorting",
       "Ratings, reviews and Report a problem, with admin replies",
-      "Signed install links that expire",
+      "Install links that expire, only for people with an approved device",
     ],
     link: doc("api", "user-api"),
   },
@@ -133,8 +133,8 @@ export const features: { icon: FeatureIcon; title: string; text: string; points:
     text: "One small Linux host with Docker Compose, or a Helm chart for your cluster.",
     points: [
       "Caddy with automatic Let's Encrypt certificates",
-      "Prometheus metrics, Gotify and email notifications",
-      "Ingress or Gateway API, ServiceMonitor and NetworkPolicy",
+      "Audit log with CSV export, Prometheus metrics, Gotify and email notifications",
+      "Rate-limited login and enrollment; Ingress or Gateway API on Kubernetes",
     ],
     link: doc("operations"),
   },

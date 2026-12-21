@@ -1,6 +1,6 @@
 # 7. Troubleshooting
 
-Start with the logs: `docker compose logs --tail=200 backend caddy`, or `kubectl -n ipa-store logs deploy/ipa-store-backend`. Job output is under **Admin → Devices → Recent jobs** (expand a job).
+Start with the logs: `docker compose logs --tail=200 backend caddy`, or `kubectl -n ipa-store logs deploy/ipa-store-backend`. Job output is under **Admin → Jobs** (expand a job), and who did what is under **Admin → Audit**.
 
 ## Enrollment
 
@@ -22,6 +22,9 @@ It must be opened in **Safari** on the phone. Chrome, Firefox and in-app browser
 - `BASE_URL` is https but you are browsing over http (or the reverse): the session cookie is `Secure` when `BASE_URL` is https.
 - Behind another proxy: it must send `X-Forwarded-Proto: https` and `Host`. The backend trusts forwarded headers from its proxy.
 - Server clock far off: check `timedatectl`. ID-token validation is time-sensitive.
+
+### Logging in or registering shows “too many requests” (429)
+More than `RATE_LIMIT_PER_MINUTE` (30) requests to `/auth/*` and `/register/*` came from one address in a minute. Behind a tunnel or CDN all users share one address: raise the limit ([07](07-operations.md#rate-limiting)).
 
 ### IdP says “redirect_uri mismatch” / “Invalid redirect uri”
 Register exactly `https://<store-domain>/auth/callback` (scheme, host, no trailing slash).
@@ -59,6 +62,9 @@ shred -u /dev/shm/dist.pem
 ```
 
 ## Installing
+
+### There is no Install button, only “Register this device” or “Waiting for approval”
+The account has no **approved** device. Register the phone, or have an admin approve it. If the phone is already approved, it belongs to another account or to none: check its owner in **Admin → Devices** and use **Assign**. Admins need an approved device too (the API answers `409 no approved device`).
 
 ### Unable to install “App”
 Check, in order:
@@ -106,6 +112,10 @@ Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): r
 | `400 host not allowed: <host>` | Add the host to `SOURCE_ALLOWED_HOSTS` and restart the backend. Redirect targets count too: GitHub release downloads redirect to `objects.githubusercontent.com` or `release-assets.githubusercontent.com`. |
 | `502` on sync | Source unreachable or not valid AltStore JSON: `curl -s <url> \| python3 -m json.tool \| head` |
 | Sync says not modified, but the source changed | The server returned `304` for the stored ETag, or the body hash is unchanged. Delete and re-add the source to reset. |
+| A version fails with `release asset is <x>, linked app is <y>` | The IPA in the GitHub release has another bundle ID than the app the repository feeds. Nothing was changed; check the asset pattern, or that it is the right repository. |
+| A version fails with `same IPA as version …` | That release is already in the store (same file, or same version and build). Nothing to do. |
+| New versions are not picked up by themselves | `SOURCE_SYNC_HOURS` is `0`, or a job is running (the round is retried 10 minutes later). The source's page shows the last and next automatic sync. |
+| *Publish them once signed* is on, but the version is only signed | An admin published a newer version in the meantime; the job log and a notification say so. |
 | Upload fails with `413` | Larger than 4 GiB, or a proxy limit: Caddy `request_body max_size`, ingress-nginx `proxy-body-size` |
 
 ## Devices
