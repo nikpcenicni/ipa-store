@@ -92,9 +92,11 @@ spec:
           secret:
             secretName: {{ $certs }}
             defaultMode: 0440
+            {{- if not .Values.config.asc.enabled }}
             items:
               - {key: {{ .Values.certs.p12Key }}, path: {{ .Values.certs.p12Key }}}
               - {key: {{ .Values.certs.provisioningProfileKey }}, path: {{ .Values.certs.provisioningProfileKey }}}
+            {{- end }}
         {{- if .Values.sources }}
         - name: config
           configMap:

@@ -31,6 +31,17 @@ data:
   SMTP_USER: {{ $c.smtp.user | quote }}
   SMTP_FROM: {{ $c.smtp.from | quote }}
   NOTIFY_EMAIL_TO: {{ $c.smtp.notifyEmailTo | quote }}
+  ASC_ENABLED: {{ ternary "1" "0" $c.asc.enabled | quote }}
+  {{- if $c.asc.enabled }}
+  ASC_KEY_ID: {{ required "config.asc.keyId is required when config.asc.enabled" $c.asc.keyId | quote }}
+  ASC_ISSUER_ID: {{ $c.asc.issuerId | quote }}
+  ASC_KEY_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.ascKeyKey | quote }}
+  ASC_BUNDLE_ID: {{ $c.asc.bundleId | quote }}
+  ASC_CERTIFICATE_ID: {{ $c.asc.certificateId | quote }}
+  ASC_AUTO_SYNC: {{ ternary "1" "0" $c.asc.autoSync | quote }}
+  ASC_PROFILE_NAME: {{ $c.asc.profileName | quote }}
+  ASC_SIGNING_DIR: "/data/signing"
+  {{- end }}
   {{- range $k, $v := $c.extraEnv }}
   {{ $k }}: {{ $v | quote }}
   {{- end }}

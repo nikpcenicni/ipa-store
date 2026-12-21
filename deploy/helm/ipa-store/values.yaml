@@ -28,6 +28,10 @@ certs:
   existingSecret: ""   # REQUIRED
   p12Key: dist.p12
   provisioningProfileKey: adhoc.mobileprovision
+  # App Store Connect API key (only with config.asc.enabled). With automation on,
+  # the whole Secret is mounted, so dist.p12 / adhoc.mobileprovision may be absent
+  # until the store generates them.
+  ascKeyKey: AuthKey.p8
   mountPath: /certs
 
 # ---------------------------------------------------------------------------
@@ -70,6 +74,17 @@ config:
     user: ""
     from: ""
     notifyEmailTo: ""
+  # Optional App Store Connect API automation (official API only). Off = manual
+  # portal steps. Generated profile/.p12 go to /data/signing, so keep
+  # persistence.data enabled.
+  asc:
+    enabled: false
+    keyId: ""
+    issuerId: ""             # empty for an individual key
+    bundleId: "*"
+    certificateId: ""        # only if several distribution certificates exist
+    autoSync: true
+    profileName: ipa-store adhoc
   # NEVER enable in production: allows logging in as anyone without OIDC.
   allowDevLogin: false
   # Extra plain env vars for the backend container.
