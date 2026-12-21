@@ -21,21 +21,59 @@ iPhone / browser ──HTTPS──> reverse proxy (Caddy, or Kubernetes Ingress 
 
 The HTTP contract is in [docs/api-contract.md](docs/api-contract.md).
 
-## Milestone 1: MVP
-- [ ] Backend: data model, OIDC login, admin role from a claim, CSRF header guard
-- [ ] Enrollment: `.mobileconfig` profile service, one-time token, UDID callback, pending devices
-- [ ] Admin devices: approve / reject / disable, quota (100 hard, 80 warn), Apple batch-import export
-- [ ] Signing: zsign wrapper, job runner, automatic re-sign-all on approval, manual re-sign-all
-- [ ] Sources: AltStore-format sync with ETag and SHA-256 dedupe, host allowlist, manual IPA upload
-- [ ] Install: signed, expiring manifest and IPA links, `itms-services://` install page
-- [ ] Observability: Prometheus `/metrics`, Gotify and SMTP notifications
-- [ ] Frontend: Register, Apps, Install, Admin Devices, Admin Sources
-- [ ] Docker Compose + Caddy (automatic Let's Encrypt)
-- [ ] Smoke test, Apple export validator, operator docs
+## Status
 
-## Later
-- Kubernetes deployment
-- Scheduled source sync
+### Milestone 1: MVP (done)
+- [x] Backend: data model, OIDC login (Authlib), admin role from a claim, CSRF header guard
+- [x] Enrollment: `.mobileconfig` profile service, one-time token, UDID callback, pending devices
+- [x] Admin devices: approve / reject / disable, quota (100 hard, 80 warn), Apple batch-import export
+- [x] Signing: zsign wrapper, job runner, automatic re-sign-all on approval, manual re-sign-all
+- [x] Sources: AltStore-format sync with ETag and SHA-256 dedupe, host allowlist, manual IPA upload
+- [x] Install: signed, expiring manifest and IPA links, `itms-services://` install page
+- [x] Observability: Prometheus `/metrics`, Gotify and SMTP notifications
+- [x] Frontend: Register, Apps, Install, Admin Devices, Admin Sources (mobile-first, dark mode)
+- [x] Docker Compose + Caddy (automatic Let's Encrypt), optional Authentik and Gotify profiles
+- [x] Helm chart (Ingress or Gateway API, ServiceMonitor, NetworkPolicy, `helm test`)
+- [x] Smoke test, Apple export validator, pre-launch checklist, operator and install guides
+
+### Milestone 2: verify against real systems (next)
+Each item is implemented but has only been exercised with fakes.
+
+| Item | How to close it |
+|---|---|
+| Real zsign build in `backend/Dockerfile` | Build the image; run `zsign -v`; sign a real IPA |
+| Real signing with an Apple Distribution certificate | Sign, install on a registered iPhone |
+| OIDC login against a live IdP | Authentik and Keycloak walkthroughs in [docs/install](docs/install/) |
+| Apple batch-import file format | Compare `apple-devices.txt` with the sample file the portal offers, then import once |
+| Authentik image tag in compose | Set `AUTHENTIK_TAG` to the current release |
+| Container images on GHCR | Merge to `main`; the `images` workflow publishes `ipa-store-backend` and `ipa-store-frontend` |
+| Helm chart on a real cluster | `helm install` on k3s or kind with ingress-nginx and cert-manager; run `helm test` |
+| Full real-device run | [tests/checklist.md](tests/checklist.md) manual section |
+
+### Known gaps
+| Gap | Impact | Proposed fix |
+|---|---|---|
+| Sources only sync on "Sync now" | New upstream versions are not noticed automatically | Background scheduler with `SOURCE_SYNC_INTERVAL` (default 6h), skipped while a sign job runs |
+| No automatic sign or publish of new versions | Admin has to click Sign, then Publish | Per-source `auto_sign` / `auto_publish` flags |
+| Install links are issued to any logged-in user, even one with no approved device | Harmless, because iOS refuses the install, but the error is confusing | Only show Install when the user has an approved device, otherwise link to /register |
+| Uploaded IPAs have no icon | Letter placeholder in the UI | Extract `CFBundleIcons` PNG from the IPA (decode Apple's CgBI PNG variant) |
+| Audit log has no UI | Only visible in the database | Admin → Audit page, CSV export |
+| No certificate or profile expiry warning | Installs silently break when the profile expires (12 months) | Operator-entered expiry dates with warnings. Must not read cert contents in Python (principle 4) |
+| No re-sign "after the profile changed" detection | Operator can forget the Re-sign step | Store the mtime and size of `PROV_PATH` (no content read); show a banner when it changes and no re-sign has run since |
+| SQLite and in-process jobs limit you to one backend replica | No HA | Acceptable for under 20 users. Postgres plus an external queue if this ever grows |
+| No rate limiting on `/register/udid` and `/auth/*` | Low risk (tokens are single-use, 32 bytes) | Caddy `rate_limit` plugin or ingress annotations |
+| Logout does not end the IdP session | Next login is silent | RP-initiated logout (`end_session_endpoint`) |
+| End-to-end browser tests are not in CI | UI regressions are found by hand | Playwright run against the dev compose stack in CI |
+
+### Milestone 3: enhancements (later)
+- User notifications: email or Gotify when *my* device is approved or an app I installed has an update
+- Per-app visibility (groups from the OIDC claim)
+- Release notes from the source's `localizedDescription` and `versionDescription`
+- Backup job (SQLite `.backup` to S3-compatible storage) as an optional compose service and CronJob
+- Multi-arch images (amd64 and arm64) for Raspberry Pi and Apple Silicon hosts
+- Signed releases of the Helm chart via OCI (`ghcr.io/<owner>/charts/ipa-store`)
+- Optional Postgres backend
+- Localization of the UI
 
 ## Out of scope
 - Enterprise or developer-certificate distribution, or anything that relies on shared certificates
