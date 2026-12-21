@@ -9,7 +9,7 @@ from urllib.parse import urlparse, parse_qs
 import httpx
 import pytest
 
-from app import db as dbm, models as m
+from app import auth, db as dbm, models as m
 from app.services import jobs, source_sync, notify, install_tokens, ipa_info
 from conftest import H, login, make_ipa, fake_udid_body
 
@@ -101,8 +101,10 @@ def test_dev_login_next_open_redirect_guard(client):
 
 
 def test_logout(user_client):
-    r = user_client.get("/auth/logout")
-    assert r.status_code == 302 and r.headers["location"] == "/"
+    assert user_client.get("/auth/logout").status_code == 405  # a link or image cannot log users out
+    assert user_client.post("/auth/logout").status_code == 403  # CSRF header required
+    assert user_client.get("/api/me").status_code == 200
+    assert user_client.post("/auth/logout", headers=H).status_code == 204
     assert user_client.get("/api/me").status_code == 401
 
 
@@ -194,18 +196,18 @@ def test_reregistration_keeps_status_and_owner(client):
     assert client.post(f"/register/udid?token={tok}", content=fake_udid_body(name="Renamed")).status_code == 301
     db = db_session()
     d = db.query(m.Device).one()
-    assert d.status == "approved" and d.name == "Renamed"
+    assert d.status == "approved" and d.name == "Alice's iPhone"  # another account changes nothing
     assert d.user.email == "u@example.com"
     db.close()
 
 
 def test_users_see_only_own_devices(client):
-    new_device(client, udid="AAA")
+    new_device(client, udid="B" * 40)
     login(client, "second@example.com")
     assert client.get("/api/devices/mine").json() == []
     login(client, "u@example.com")
     mine = client.get("/api/devices/mine").json()
-    assert len(mine) == 1 and mine[0]["udid"] == "AAA"
+    assert len(mine) == 1 and mine[0]["udid"] == "B" * 40
 
 
 # ---------------- approve / quota / export ----------------
@@ -320,11 +322,15 @@ def source_doc(version="1.0", build="1", url="https://cdn.example.com/app.ipa"):
                       "size": 123, "date": "2024-01-01"}]}]}
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
 class Remote:
     def __init__(self):
         self.doc = source_doc()
         self.etag = '"v1"'
         self.ipa = make_ipa()
+        self.icon = PNG
         self.requests = []
 
     def handler(self, request: httpx.Request):
@@ -335,8 +341,12 @@ class Remote:
             return httpx.Response(200, json=self.doc, headers={"ETag": self.etag})
         if request.url.path == "/app.ipa":
             return httpx.Response(200, content=self.ipa)
+        if request.url.path == "/i.png":
+            return httpx.Response(200, content=self.icon)
         if request.url.path == "/redir.ipa":
             return httpx.Response(302, headers={"Location": "https://evil.test/app.ipa"})
+        if request.url.path == "/downgrade.ipa":
+            return httpx.Response(302, headers={"Location": "http://cdn.example.com/app.ipa"})
         return httpx.Response(404)
 
 
@@ -399,6 +409,18 @@ def test_source_sync_refused_when_host_removed(admin_client, remote, monkeypatch
     assert r.status_code == 400
     assert admin_client.get("/api/admin/sources").json()[0]["last_status"].startswith("error")
     assert remote.requests == []
+
+
+def test_source_http_refused_unless_allowed(admin_client, remote, monkeypatch):
+    assert add_source(admin_client, "http://example.com/source.json").status_code == 400
+    monkeypatch.setenv("SOURCE_ALLOW_HTTP", "1")
+    assert add_source(admin_client, "http://example.com/source.json").status_code == 201
+
+
+def test_download_redirect_to_http_refused(env, remote):
+    with pytest.raises(source_sync.HostNotAllowed, match="https"):
+        source_sync.download_ipa("https://cdn.example.com/downgrade.ipa", os.path.join(os.environ["STORAGE_DIR"], "raw"))
+    assert [r.url.path for r in remote.requests] == ["/downgrade.ipa"]
 
 
 def test_download_redirect_to_disallowed_host_refused(env, remote):
@@ -571,3 +593,210 @@ def test_notify_failure_never_raises(env, monkeypatch):
     def boom(*a): raise RuntimeError("down")
     monkeypatch.setattr(notify, "_send_gotify", boom)
     notify._run("t", "m")
+
+
+# ---------------- session lifetime ----------------
+
+def test_session_expires_after_max_age_even_when_active(user_client, monkeypatch):
+    import types
+    import app.deps as deps
+    now = time.time()
+    clock = types.SimpleNamespace(time=lambda: now + 11 * 3600)
+    monkeypatch.setattr(deps, "time", clock)  # only the app's clock: the cookie signature stays valid
+    assert user_client.get("/api/me").status_code == 200  # activity does not extend the lifetime
+    clock.time = lambda: now + 12 * 3600 + 1
+    assert user_client.get("/api/me").status_code == 401
+    clock.time = lambda: now
+    assert user_client.get("/api/me").status_code == 401  # the expired session was cleared
+    login(user_client)
+    clock.time = lambda: now + 12 * 3600 + 1
+    assert user_client.get("/register/profile").status_code == 302
+
+
+def test_session_without_login_time_is_rejected(client):
+    from itsdangerous import TimestampSigner
+    import base64, json
+    raw = base64.b64encode(json.dumps({"uid": 1}).encode())
+    login(client)
+    client.cookies.set("session", TimestampSigner("test-secret").sign(raw).decode())
+    assert client.get("/api/me").status_code == 401
+
+
+# ---------------- SMTP transport security ----------------
+
+class FakeSMTP:
+    instances = []
+
+    def __init__(self, host, port, timeout=None, context=None, starttls_ok=True):
+        self.calls, self.context, self.starttls_ok = [("connect", host, port)], context, starttls_ok
+        FakeSMTP.instances.append(self)
+
+    def __enter__(self): return self
+    def __exit__(self, *a): self.calls.append(("quit",))
+    def close(self): self.calls.append(("close",))
+
+    def starttls(self, context=None):
+        if not self.starttls_ok:
+            import smtplib
+            raise smtplib.SMTPNotSupportedError("STARTTLS extension not supported by server.")
+        assert context is not None and context.verify_mode.name == "CERT_REQUIRED"
+        self.calls.append(("starttls",))
+
+    def login(self, u, p): self.calls.append(("login", u))
+    def send_message(self, msg): self.calls.append(("send", msg["To"]))
+
+
+@pytest.fixture
+def smtp_env(env, monkeypatch):
+    import smtplib
+    FakeSMTP.instances = []
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(smtplib, "SMTP_SSL", lambda *a, **k: FakeSMTP(*a, **k))
+    for k, v in {"SMTP_HOST": "mail.example.com", "NOTIFY_EMAIL_TO": "ops@example.com",
+                 "SMTP_USER": "bot", "SMTP_PASSWORD": "pw"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("SMTP_TLS", raising=False)
+    return monkeypatch
+
+
+def test_smtp_starttls_then_login(smtp_env):
+    notify._send_email("t", "m")
+    assert [c[0] for c in FakeSMTP.instances[0].calls] == ["connect", "starttls", "login", "send", "quit"]
+
+
+def test_smtp_no_login_when_starttls_unavailable(smtp_env, monkeypatch):
+    import smtplib
+    monkeypatch.setattr(smtplib, "SMTP", lambda *a, **k: FakeSMTP(*a, **k, starttls_ok=False))
+    with pytest.raises(smtplib.SMTPNotSupportedError):
+        notify._send_email("t", "m")
+    assert not any(c[0] == "login" for c in FakeSMTP.instances[0].calls)
+
+
+def test_smtp_ssl_mode(smtp_env):
+    smtp_env.setenv("SMTP_TLS", "ssl")
+    notify._send_email("t", "m")
+    s = FakeSMTP.instances[0]
+    assert s.context is not None and [c[0] for c in s.calls] == ["connect", "login", "send", "quit"]
+
+
+def test_smtp_none_refuses_credentials(smtp_env):
+    smtp_env.setenv("SMTP_TLS", "none")
+    with pytest.raises(RuntimeError, match="unencrypted"):
+        notify._send_email("t", "m")
+    assert FakeSMTP.instances == []
+    smtp_env.delenv("SMTP_USER")
+    notify._send_email("t", "m")
+    assert [c[0] for c in FakeSMTP.instances[0].calls] == ["connect", "send", "quit"]
+
+
+# ---------------- OIDC email trust ----------------
+
+def test_trusted_email_requires_verification(env, monkeypatch):
+    assert auth.trusted_email({"email": "a@x.io", "email_verified": True}) == "a@x.io"
+    assert auth.trusted_email({"email": "a@x.io", "email_verified": "true"}) == "a@x.io"
+    assert auth.trusted_email({"email": "a@x.io", "email_verified": False}) == ""
+    assert auth.trusted_email({"email": "a@x.io"}) == ""
+    assert auth.trusted_email({"email": 5, "email_verified": True}) == ""
+    monkeypatch.setenv("OIDC_REQUIRE_EMAIL_VERIFIED", "0")
+    assert auth.trusted_email({"email": "a@x.io"}) == "a@x.io"
+
+
+class FakeOidc:
+    def __init__(self, claims):
+        self.claims = claims
+
+    async def authorize_access_token(self, request):
+        return {"userinfo": self.claims}
+
+    async def userinfo(self, token):
+        return {}
+
+
+def oidc_login(client, monkeypatch, claims):
+    monkeypatch.setenv("OIDC_ISSUER", "https://idp.example.com")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "ipa-store")
+    monkeypatch.setattr(auth, "get_client", lambda: FakeOidc(claims))
+    return client.get("/auth/callback")
+
+
+def test_unverified_email_does_not_apply_device_claim(client, monkeypatch):
+    login(client, "admin@example.com", True)
+    db = db_session()
+    db.add(m.Device(udid="C" * 40, name="claimed", status="approved"))
+    db.commit()
+    did = db.query(m.Device).one().id
+    db.close()
+    assert client.post(f"/api/admin/devices/{did}/assign", json={"email": "victim@example.com"}, headers=H).status_code == 200
+    r = oidc_login(client, monkeypatch, {"sub": "mallory", "email": "victim@example.com", "email_verified": False})
+    assert r.status_code == 302
+    assert client.get("/api/me").json()["email"] == ""
+    assert client.get("/api/devices/mine").json() == []
+    r = oidc_login(client, monkeypatch, {"sub": "victim", "email": "victim@example.com", "email_verified": True})
+    assert [d["udid"] for d in client.get("/api/devices/mine").json()] == ["C" * 40]
+
+
+def test_gotify_token_sent_in_header(env, monkeypatch):
+    seen = {}
+    monkeypatch.setenv("GOTIFY_URL", "https://gotify.example.com")
+    monkeypatch.setenv("GOTIFY_TOKEN", "app-token")
+    monkeypatch.setattr(notify.httpx, "post", lambda url, **kw: seen.update(url=url, **kw))
+    notify._send_gotify("t", "m")
+    assert seen["url"] == "https://gotify.example.com/message" and "params" not in seen
+    assert seen["headers"] == {"X-Gotify-Key": "app-token"}
+
+
+def test_install_token_uses_derived_key(env):
+    import base64, hmac as _hmac
+    tok, _ = install_tokens.make_token(1, 2)
+    assert install_tokens.verify_token(tok) == (1, 2)
+    payload = tok.rsplit(".", 1)[0]
+    raw = base64.urlsafe_b64encode(_hmac.new(b"test-secret", payload.encode(), hashlib.sha256).digest()).decode().rstrip("=")
+    assert install_tokens.verify_token(f"{payload}.{raw}") is None
+
+
+
+# ---------------- icons ----------------
+
+def publish_from_source(admin_client):
+    sid = add_source(admin_client).json()["id"]
+    admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
+    vid = admin_client.get("/api/admin/versions").json()[0]["id"]
+    admin_client.post(f"/api/admin/versions/{vid}/sign", headers=H)
+    assert jobs.wait_all(20)
+    assert admin_client.post(f"/api/admin/versions/{vid}/publish", headers=H).status_code == 200
+    return sid, admin_client.get("/api/apps").json()[0]
+
+
+def test_icon_cached_and_served_by_store(admin_client, remote):
+    _, app = publish_from_source(admin_client)
+    assert app["icon_url"] == f"/api/apps/{app['id']}/icon"
+    r = admin_client.get(app["icon_url"])
+    assert r.status_code == 200 and r.content == PNG and r.headers["content-type"] == "image/png"
+    assert "default-src 'none'" in r.headers["content-security-policy"]
+    assert sum(q.url.path == "/i.png" for q in remote.requests) == 1
+    login(admin_client, "someone@example.com")
+    assert admin_client.get(app["icon_url"]).status_code == 200
+    admin_client.post("/auth/logout", headers=H)
+    assert admin_client.get(app["icon_url"]).status_code == 401
+    assert admin_client.get("/api/apps/999/icon").status_code in (401, 404)
+
+
+def test_icon_rejects_non_images_and_disallowed_hosts(admin_client, remote, monkeypatch):
+    remote.icon = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
+    _, app = publish_from_source(admin_client)
+    assert app["icon_url"] is None
+    assert admin_client.get(f"/api/apps/{app['id']}/icon").status_code == 404
+    remote.doc["apps"][0]["iconURL"] = "https://evil.test/i.png"
+    remote.etag = '"v9"'
+    admin_client.post("/api/admin/sources/1/sync", headers=H)
+    assert not any(q.url.host == "evil.test" for q in remote.requests)
+    assert admin_client.get("/api/apps").json()[0]["icon_url"] is None
+
+
+def test_icon_refetched_when_url_changes(admin_client, remote):
+    sid, app = publish_from_source(admin_client)
+    remote.doc["apps"][0]["iconURL"] = "https://cdn.example.com/i2.png"
+    remote.etag = '"v2"'
+    admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
+    assert remote.requests[-1].url.path == "/i2.png"  # 404 from the fake remote
+    assert admin_client.get("/api/apps").json()[0]["icon_url"] is None

@@ -58,7 +58,7 @@ def create_app() -> FastAPI:
         raise RuntimeError("SESSION_SECRET is required")
     app = FastAPI(title="IPA Store", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(SessionMiddleware, secret_key=settings.session_secret, same_site="lax",
-                       https_only=settings.https_only, max_age=14 * 24 * 3600)
+                       https_only=settings.https_only, max_age=settings.session_max_age)
 
     @app.get("/healthz")
     def healthz():

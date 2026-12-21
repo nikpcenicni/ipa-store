@@ -64,6 +64,8 @@ Each item is implemented but has only been exercised with fakes. Closing this mi
 | No re-sign "after the profile changed" detection | Operator can forget the Re-sign step | Store the mtime and size of `PROV_PATH` (no content read); show a banner when it changes and no re-sign has run since |
 | SQLite and in-process jobs limit you to one backend replica | No HA | Acceptable for under 20 users. Postgres plus an external queue if this ever grows |
 | No rate limiting on `/register/udid` and `/auth/*` | Low risk (tokens are single-use, 32 bytes) | Caddy `rate_limit` plugin or ingress annotations |
+| The UDID payload's signature is not verified | Someone holding a registration token can submit any UDID, not only their phone's. It still lands as `pending`, and enrollment can no longer change or take over existing devices | Verify the CMS signature against Apple's device CA chain (needs a vetted CA bundle and a CMS library, since `cryptography` cannot verify PKCS#7) |
+| `P12_PASSWORD` is passed to zsign as `-p` | Visible to other processes in the backend container via `/proc/*/cmdline` (redacted in job logs) | zsign has no stdin or file option for the password. Keep the backend container single-purpose; patch zsign to read it from an env var or fd if this matters |
 | Logout does not end the IdP session | Next login is silent | RP-initiated logout (`end_session_endpoint`) |
 | End-to-end browser tests are not in CI | UI regressions are found by hand | Playwright run against the dev compose stack in CI |
 

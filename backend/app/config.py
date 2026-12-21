@@ -37,6 +37,8 @@ class _Settings:
     @property
     def oidc_admin_value(self): return _env("OIDC_ADMIN_VALUE", "ipa-store-admins")
     @property
+    def oidc_require_email_verified(self): return _env("OIDC_REQUIRE_EMAIL_VERIFIED", "1") == "1"
+    @property
     def allow_dev_login(self): return _env("ALLOW_DEV_LOGIN", "0") == "1"
     @property
     def p12_path(self): return _env("P12_PATH", "/certs/dist.p12")
@@ -52,6 +54,8 @@ class _Settings:
     def source_allowed_hosts(self):
         return {h.strip().lower() for h in _env("SOURCE_ALLOWED_HOSTS").split(",") if h.strip()}
     @property
+    def source_allow_http(self): return _env("SOURCE_ALLOW_HTTP", "0") == "1"  # local development only
+    @property
     def sources_config(self): return _env("SOURCES_CONFIG")
     @property
     def device_limit(self): return _int("DEVICE_LIMIT", 100)
@@ -62,6 +66,8 @@ class _Settings:
     @property
     def reg_token_ttl(self): return _int("REG_TOKEN_TTL", 900)
     @property
+    def session_max_age(self): return max(300, _int("SESSION_MAX_AGE", 12 * 3600))
+    @property
     def metrics_token(self): return _env("METRICS_TOKEN")
     @property
     def gotify_url(self): return _env("GOTIFY_URL").rstrip("/")
@@ -71,6 +77,8 @@ class _Settings:
     def smtp_host(self): return _env("SMTP_HOST")
     @property
     def smtp_port(self): return _int("SMTP_PORT", 587)
+    @property
+    def smtp_tls(self): return _env("SMTP_TLS", "starttls").strip().lower()  # starttls | ssl | none
     @property
     def smtp_user(self): return _env("SMTP_USER")
     @property

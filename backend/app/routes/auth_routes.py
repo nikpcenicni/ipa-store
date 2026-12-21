@@ -1,12 +1,12 @@
 import logging
 from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 from .. import auth
 from ..config import settings
 from ..db import get_db
-from ..deps import require_user, api_deps
+from ..deps import require_user, api_deps, csrf_guard, start_session
 from .. import models as m
 from ..services import device_links
 
@@ -42,20 +42,20 @@ async def callback(request: Request, db: Session = Depends(get_db)):
     sub = claims.get("sub")
     if not sub:
         raise HTTPException(400, "no sub claim")
-    user = auth.upsert_user(db, sub, claims.get("email", ""),
+    user = auth.upsert_user(db, sub, auth.trusted_email(claims),
                             claims.get("name") or claims.get("preferred_username") or "",
                             auth.claim_is_admin(claims))
     device_links.apply_claims(db, user)
     nxt = auth.safe_next(request.session.get("next"))
-    request.session.clear()
-    request.session["uid"] = user.id
+    start_session(request, user)
     return RedirectResponse(nxt, status_code=302)
 
 
-@router.get("/auth/logout")
+@router.post("/auth/logout", dependencies=[Depends(csrf_guard)], status_code=204)
 def logout(request: Request):
+    # POST + CSRF header, so another site cannot log users out with a link or image
     request.session.clear()
-    return RedirectResponse("/", status_code=302)
+    return Response(status_code=204)
 
 
 @router.get("/auth/dev-login")
@@ -66,8 +66,7 @@ def dev_login(request: Request, email: str = "dev@example.com", admin: int = 0,
     log.warning("DEV LOGIN used for %s (admin=%s) — ALLOW_DEV_LOGIN must never be set in production", email, admin)
     user = auth.upsert_user(db, f"dev:{email}", email, email.split("@")[0], bool(admin))
     device_links.apply_claims(db, user)
-    request.session.clear()
-    request.session["uid"] = user.id
+    start_session(request, user)
     return RedirectResponse(auth.safe_next(next), status_code=302)
 
 

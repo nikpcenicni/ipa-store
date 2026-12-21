@@ -14,11 +14,13 @@ data:
   OIDC_SCOPES: {{ $c.oidc.scopes | quote }}
   OIDC_ROLE_CLAIM: {{ $c.oidc.roleClaim | quote }}
   OIDC_ADMIN_VALUE: {{ $c.oidc.adminValue | quote }}
+  OIDC_REQUIRE_EMAIL_VERIFIED: {{ ternary "1" "0" $c.oidc.requireEmailVerified | quote }}
   ALLOW_DEV_LOGIN: {{ ternary "1" "0" $c.allowDevLogin | quote }}
   P12_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.p12Key | quote }}
   PROV_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.provisioningProfileKey | quote }}
   SIGNING_TEAM_ID: {{ $c.signingTeamId | quote }}
   SOURCE_ALLOWED_HOSTS: {{ $c.sourceAllowedHosts | quote }}
+  SOURCE_ALLOW_HTTP: {{ ternary "1" "0" $c.sourceAllowHttp | quote }}
   {{- if .Values.sources }}
   SOURCES_CONFIG: "/config/sources.json"
   {{- end }}
@@ -26,9 +28,11 @@ data:
   DEVICE_WARN: {{ $c.deviceWarn | quote }}
   INSTALL_TOKEN_TTL: {{ $c.installTokenTtl | quote }}
   REG_TOKEN_TTL: {{ $c.regTokenTtl | quote }}
+  SESSION_MAX_AGE: {{ $c.sessionMaxAge | quote }}
   GOTIFY_URL: {{ $c.gotifyUrl | quote }}
   SMTP_HOST: {{ $c.smtp.host | quote }}
   SMTP_PORT: {{ $c.smtp.port | quote }}
+  SMTP_TLS: {{ $c.smtp.tls | quote }}
   SMTP_USER: {{ $c.smtp.user | quote }}
   SMTP_FROM: {{ $c.smtp.from | quote }}
   NOTIFY_EMAIL_TO: {{ $c.smtp.notifyEmailTo | quote }}

@@ -73,6 +73,7 @@ const json = (body: unknown): RequestInit => ({
 });
 
 export const api = {
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<Me>('/api/me'),
   myDevices: () => request<Device[]>('/api/devices/mine'),
   apps: () => request<App[]>('/api/apps'),

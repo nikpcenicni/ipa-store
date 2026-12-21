@@ -88,6 +88,16 @@ With App Store Connect automation: **Generate distribution certificate** replace
 ## Monitoring
 `GET /metrics` (Prometheus text). Caddy only answers it from private addresses. Set `METRICS_TOKEN` to require a bearer token as well.
 
+> **Behind another proxy or tunnel** (a second reverse proxy, Cloudflare Tunnel, a load balancer), every request reaches Caddy from a private address, so the address check lets everyone through. Set `METRICS_TOKEN`, or tell Caddy which proxy to trust so it sees the real client address:
+>
+> ```caddyfile
+> {
+> 	servers {
+> 		trusted_proxies static 10.0.0.0/8   # your proxy's addresses
+> 	}
+> }
+> ```
+
 | Metric | Meaning |
 |---|---|
 | `ipa_store_devices{status}` | devices by status |
@@ -111,7 +121,9 @@ Suggested alerts:
 ## Notifications
 Admins can be notified on: device registered (pending), device approved, sign job failed, re-sign-all finished, new versions detected.
 - Gotify: `GOTIFY_URL` + `GOTIFY_TOKEN` (an *application* token). The Compose profile `gotify` runs a server.
-- Email: `SMTP_HOST`, `SMTP_PORT` (587 = STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO`.
+- Email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO`. `SMTP_TLS=starttls`
+  (default, port 587) and `ssl` (port 465) verify the server certificate and fail rather than fall back to plain text.
+  `none` is for an unauthenticated relay on a trusted network and refuses `SMTP_USER`.
 
 Failures to notify are logged and never block the action.
 

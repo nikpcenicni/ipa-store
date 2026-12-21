@@ -36,6 +36,8 @@ Check it: **Clients → ipa-store → Client scopes → Evaluate** → pick your
 | `OIDC_ROLE_CLAIM` | `groups` |
 | `OIDC_ADMIN_VALUE` | `ipa-store-admins` |
 
+The store only uses emails Keycloak marks verified (`email_verified`), because emails link devices to accounts. Tick **Email verified** on users you create by hand, or turn on **Realm settings → Login → Verify email**. If you cannot, set `OIDC_REQUIRE_EMAIL_VERIFIED=0`, but then make sure users cannot change their own email.
+
 Using realm roles instead of groups? Add a **User Realm Role** mapper with claim name `roles`, multivalued, then set `OIDC_ROLE_CLAIM=roles` and `OIDC_ADMIN_VALUE=<role name>`.
 
 To restrict who may log in at all, give the client a dedicated authentication flow with a condition on group or role membership. Otherwise any realm user can log in and register devices. Approval is still required before anything installs.

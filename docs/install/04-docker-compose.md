@@ -58,13 +58,13 @@ Edit `.env`. These are the values that matter on day one:
 | `ACME_EMAIL` | `you@example.com` | expiry notices from Let's Encrypt |
 | `BASE_URL` | `https://ipa.example.com` | **must** match `SITE_ADDRESS` and be https |
 | `SESSION_SECRET` | `openssl rand -hex 32` | changing it logs everyone out |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_SCOPES`, `OIDC_ROLE_CLAIM`, `OIDC_ADMIN_VALUE` | | from step 3 ([Authentik](03-oidc-authentik.md#36-values-for-the-store) / [Keycloak](03-oidc-keycloak.md#34-values-for-the-store)) |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_SCOPES`, `OIDC_ROLE_CLAIM`, `OIDC_ADMIN_VALUE`, `OIDC_REQUIRE_EMAIL_VERIFIED` | | from step 3 ([Authentik](03-oidc-authentik.md#36-values-for-the-store) / [Keycloak](03-oidc-keycloak.md#34-values-for-the-store)) |
 | `CERTS_DIR` | `/srv/ipa-store/certs` | host directory, mounted at `/certs` |
 | `P12_PATH` / `PROV_PATH` | `/certs/dist.p12` / `/certs/adhoc.mobileprovision` | paths **inside** the container |
 | `P12_PASSWORD` | | the export password from step 2 |
 | `ZSIGN_BIN` | `/usr/local/bin/zsign` | already built into the backend image |
 | `SIGNING_TEAM_ID` | `VSPG89DF28` | your Apple team ID (developer.apple.com → Membership details). Without it, apps signed with a wildcard profile install but do not launch |
-| `SOURCE_ALLOWED_HOSTS` | `github.com,objects.githubusercontent.com` | every host source JSON or IPAs are fetched from, including redirect targets |
+| `SOURCE_ALLOWED_HOSTS` | `github.com,objects.githubusercontent.com` | every host source JSON or IPAs are fetched from, including redirect targets. Only `https://` URLs are fetched. List icon hosts too, or apps show no icon |
 | `ALLOW_DEV_LOGIN` | `0` | **never `1` in production** |
 
 Optional:
@@ -73,9 +73,10 @@ Optional:
 |---|---|
 | `DEVICE_LIMIT` / `DEVICE_WARN` | quota (100 / 80) |
 | `INSTALL_TOKEN_TTL` / `REG_TOKEN_TTL` | lifetime of install links (3600 s) / enrollment tokens (900 s) |
+| `SESSION_MAX_AGE` | how long a login lasts, however active (43200 s = 12 h) |
 | `METRICS_TOKEN` | require `Authorization: Bearer` on `/metrics` |
 | `GOTIFY_URL`, `GOTIFY_TOKEN` | push notifications to admins |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO` | email notifications to admins |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `NOTIFY_EMAIL_TO` | email notifications to admins |
 | `SOURCES_CONFIG` | path to a JSON list of sources to seed at start-up |
 | `ASC_ENABLED`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`, `ASC_BUNDLE_ID`, `ASC_CERTIFICATE_ID`, `ASC_AUTO_SYNC` | App Store Connect API automation ([02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api)) |
 

@@ -32,6 +32,9 @@ def check_url(url: str):
     p = urlparse(url)
     if p.scheme not in ("http", "https") or not p.hostname:
         raise HostNotAllowed(f"invalid URL: {url}")
+    if p.scheme != "https" and not settings.source_allow_http:
+        # IPAs are signed with the distribution certificate: never fetch them over a tamperable channel
+        raise HostNotAllowed(f"only https URLs are allowed: {url}")
     if p.hostname.lower() not in settings.source_allowed_hosts:
         raise HostNotAllowed(f"host not allowed: {p.hostname}")
 
@@ -126,7 +129,11 @@ def _parse_apps(doc: dict, db, source: m.Source) -> int:
             db.add(app)
         app.name = _s(a.get("name")) or app.name or app.bundle_id
         app.developer = _s(a.get("developerName")) or app.developer or ""
-        app.icon_url = _s(a.get("iconURL")) or app.icon_url or ""
+        icon = _s(a.get("iconURL")) or app.icon_url or ""
+        if app.id is not None and icon != (app.icon_url or ""):
+            from . import icons
+            icons.drop(app.id)  # re-fetched from the new URL after this sync
+        app.icon_url = icon
         app.description = _s(a.get("localizedDescription")) or app.description or ""
         db.flush()
         versions = [v for v in (a.get("versions") or []) if isinstance(v, dict)]
@@ -150,7 +157,15 @@ def _parse_apps(doc: dict, db, source: m.Source) -> int:
 
 
 def sync_source(db, source: m.Source) -> dict:
-    """Returns {"new_versions": int, "not_modified": bool}. Raises HostNotAllowed/SyncError."""
+    """Returns {"new_versions": int, "not_modified": bool}. Raises HostNotAllowed/SyncError.
+    After a successful sync, icons not cached yet are fetched (failures only logged)."""
+    result = _sync_source(db, source)
+    from . import icons
+    icons.cache_missing(db)
+    return result
+
+
+def _sync_source(db, source: m.Source) -> dict:
     try:
         with client_factory() as client:
             status, body, etag = _fetch_json(client, source.url, source.etag)

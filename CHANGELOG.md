@@ -19,6 +19,35 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
   (Helm `config.signingTeamId`), then **Re-sign all apps** and reinstall. App Groups, push and other capabilities
   still do not work with a wildcard profile, and app extensions get the main app's entitlements.
 
+### Security
+- Device enrollment validates the UDID format and matches it exactly. A crafted UDID such as `%` could previously match
+  another user's device and take it over. Enrolling a device owned by another account no longer changes its details.
+- Logins now expire `SESSION_MAX_AGE` after sign-in (default 12 hours), however active the user is, so removing admin
+  rights or a user in the IdP takes effect within that time. Previously an active session lasted indefinitely, and up
+  to 14 days when idle. Existing sessions are logged out once on upgrade.
+- **Breaking**: email notifications require TLS. STARTTLS failures used to be ignored and the SMTP password was then
+  sent in plain text, and the server certificate was not verified. New `SMTP_TLS` (`starttls` default, `ssl`, `none`).
+  Operator action: for a plain relay without credentials set `SMTP_TLS=none`; for port 465 set `SMTP_TLS=ssl`.
+- **Breaking**: sources and IPA downloads must use `https://`, including every redirect hop, so an IPA cannot be
+  swapped in transit before it is signed with your certificate. Operator action: switch `http://` sources to https;
+  `SOURCE_ALLOW_HTTP=1` restores the old behaviour for local development only.
+- **Breaking**: the email from the IdP is stored only when `email_verified` is true, because emails link devices to
+  accounts (assignment by email and claims) and an unverified one could be set to someone else's address. Operator
+  action: check that your IdP sends `email_verified: true` (see the OIDC install guides), or set
+  `OIDC_REQUIRE_EMAIL_VERIFIED=0` if users cannot change their own email.
+- The Gotify token is sent in the `X-Gotify-Key` header instead of the URL, so it no longer appears in access logs.
+- Install links are signed with a key derived from `SESSION_SECRET` instead of the secret itself. Install links issued
+  before the upgrade stop working; users tap **Install** again.
+- **Breaking**: logging out is `POST /auth/logout` with the `X-Requested-With: ipa-store` header (204) instead of
+  `GET`, so another site cannot log users out with a link. Operator action: update any script that called the GET.
+- Caddy checks `/metrics` against the client address (`client_ip`) instead of the peer address, and the docs explain
+  that behind another proxy or tunnel you must set `METRICS_TOKEN` or `trusted_proxies`.
+- App icons are downloaded during source sync (same host allowlist, https only, 1 MiB, PNG/JPEG/GIF/WebP only) and
+  served from `/api/apps/{id}/icon`, so users' browsers no longer contact source hosts. `icon_url` in the API is now
+  that path or `null`. Icon hosts must be in `SOURCE_ALLOWED_HOSTS`. Existing apps get their icon at the next sync.
+- The SPA is served with a strict Content-Security-Policy (same-origin scripts, styles, images and requests) by both
+  Caddy and the frontend image, so Helm installs get it too.
+
 ## [0.1.0] - 2026-12-21
 
 First tagged release. Installs built from `main` before this release can switch to it without data changes: check out

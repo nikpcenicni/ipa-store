@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from ..deps import api_deps, require_user
 from .. import models as m, schemas
-from ..services import install_tokens
+from ..services import icons, install_tokens
 
 router = APIRouter(prefix="/api", dependencies=api_deps)
 
@@ -46,6 +47,18 @@ def _get_published(db, app_id: int):
 def get_app(app_id: int, db: Session = Depends(get_db)):
     a, pv = _get_published(db, app_id)
     return schemas.app_out(a, pv)
+
+
+@router.get("/apps/{app_id}/icon")
+def get_icon(app_id: int, db: Session = Depends(get_db)):
+    _get_published(db, app_id)
+    found = icons.cached(app_id)
+    if found is None:
+        raise HTTPException(404, "no icon")
+    path, media_type = found
+    return FileResponse(path, media_type=media_type, headers={
+        "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox"})
 
 
 @router.post("/apps/{app_id}/install-link")

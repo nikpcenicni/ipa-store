@@ -3,10 +3,11 @@ import secrets
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
+from ..deps import session_user
 from .. import models as m
 from ..services import mobileconfig, udid_parse, notify, audit, device_links
 
@@ -16,8 +17,7 @@ router = APIRouter()
 
 @router.get("/register/profile")
 def profile(request: Request, db: Session = Depends(get_db)):
-    uid = request.session.get("uid")
-    user = db.get(m.User, uid) if isinstance(uid, int) else None
+    user = session_user(request, db)
     if user is None:
         return RedirectResponse("/auth/login?next=/register", status_code=302)
     tok = secrets.token_urlsafe(32)
@@ -41,20 +41,24 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
         data = udid_parse.parse_udid_body(body)
     except udid_parse.BadUdidBody as e:
         raise HTTPException(400, str(e))
+    udid_v = str(data["UDID"]).strip()
+    if not device_links.UDID_RE.match(udid_v):
+        raise HTTPException(400, "invalid UDID")
     # consume token only for a well-formed request
     rt.used_at = m.utcnow()
-    udid_v = str(data["UDID"])[:64]
     fields = dict(name=str(data.get("DEVICE_NAME") or "")[:255], model=str(data.get("PRODUCT") or "")[:64],
                   os_version=str(data.get("VERSION") or "")[:64], serial=str(data.get("SERIAL") or "")[:64])
-    dev = db.scalar(select(m.Device).where(m.Device.udid.ilike(udid_v)))
+    # exact, case-insensitive match (never LIKE: user input must not act as a pattern)
+    dev = db.scalar(select(m.Device).where(func.lower(m.Device.udid) == udid_v.lower()))
     if dev is None:
         dev = m.Device(udid=udid_v, status="pending", user_id=rt.user_id, **fields)
         db.add(dev)
         outcome, new = "pending", True
     else:
-        for k, v in fields.items():
-            setattr(dev, k, v)
         outcome, new = device_links.link_on_enroll(db, dev, rt.user_id), False
+        if outcome != "owned-by-other":  # someone else's device: change nothing
+            for k, v in fields.items():
+                setattr(dev, k, v)
     db.commit()
     audit.record(db, rt.user_id, "device.register", udid_v, outcome)
     if new:

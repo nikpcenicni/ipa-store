@@ -24,12 +24,13 @@ backend paths exactly.
 | `BASE_URL` | `http://localhost:8080` | Public origin, used in mobileconfig + manifest URLs. Must be https in production. |
 | `DATABASE_URL` | `sqlite:////data/store.db` | SQLAlchemy URL |
 | `STORAGE_DIR` | `/storage` | raw/ and signed/ IPAs live here |
-| `SESSION_SECRET` | (required) | Cookie signing + HMAC for install tokens |
+| `SESSION_SECRET` | (required) | Cookie signing; install tokens use a key derived from it |
 | `OIDC_ISSUER` | | e.g. `https://auth.example.com/application/o/ipa-store/` (discovery = `{issuer}/.well-known/openid-configuration`) |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | | |
 | `OIDC_SCOPES` | `openid email profile groups` | |
 | `OIDC_ROLE_CLAIM` | `groups` | Claim holding a string or list of strings |
 | `OIDC_ADMIN_VALUE` | `ipa-store-admins` | Value in role claim that grants admin |
+| `OIDC_REQUIRE_EMAIL_VERIFIED` | `1` | the `email` claim is stored only when `email_verified` is true (else the user's email is empty). Emails link devices to accounts, so an unverified one must not count. `0` trusts every email |
 | `ALLOW_DEV_LOGIN` | `0` | `1` enables `GET /auth/dev-login` (tests/smoke ONLY; logs a loud warning) |
 | `P12_PATH` | `/certs/dist.p12` | path only — never read by Python |
 | `P12_PASSWORD` | | passed to zsign |
@@ -37,11 +38,13 @@ backend paths exactly.
 | `ZSIGN_BIN` | `zsign` | binary path (tests use a fake script) |
 | `SIGNING_TEAM_ID` | | 10-character Apple team ID of the signing certificate. When set, every app is signed with an entitlements file built from its own entitlements (see *Signing*). When empty, zsign copies the profile's entitlements, which with a wildcard profile gives apps that install but do not launch |
 | `SOURCE_ALLOWED_HOSTS` | `` | comma list of hostnames sources AND IPA downloads may be fetched from; anything else is refused |
+| `SOURCE_ALLOW_HTTP` | `0` | `1` also allows `http://` source and download URLs (local development only). Otherwise only `https://` is fetched, on every redirect hop |
 | `SOURCES_CONFIG` | `` | optional path to a JSON list `[{"name":..,"url":..}]` seeded on startup |
 | `DEVICE_LIMIT` | `100` | hard block |
 | `DEVICE_WARN` | `80` | warning threshold |
 | `INSTALL_TOKEN_TTL` | `3600` | seconds, for manifest/IPA links |
 | `REG_TOKEN_TTL` | `900` | seconds, for one-time registration token |
+| `SESSION_MAX_AGE` | `43200` | seconds a login lasts (minimum 300). Absolute: activity does not extend it, so admin rights and IdP removals apply within this time |
 | `METRICS_TOKEN` | `` | if set, `/metrics` requires `Authorization: Bearer <token>` |
 | `ASC_ENABLED` | `0` | `1` enables App Store Connect API automation (see below). Off = fully manual portal process |
 | `ASC_KEY_ID` | | App Store Connect API key ID |
@@ -55,14 +58,19 @@ backend paths exactly.
 | `ASC_API_BASE` | `https://api.appstoreconnect.apple.com` | API origin (tests override it) |
 | `GOTIFY_URL` / `GOTIFY_TOKEN` | | notifications enabled when both set |
 | `SMTP_HOST` `SMTP_PORT` `SMTP_USER` `SMTP_PASSWORD` `SMTP_FROM` `NOTIFY_EMAIL_TO` | | email enabled when `SMTP_HOST` and `NOTIFY_EMAIL_TO` set |
+| `SMTP_TLS` | `starttls` | `starttls` (required, certificate verified), `ssl` (implicit TLS, usually port 465) or `none` (plain, only without `SMTP_USER`) |
 
 ## Auth
 
-Session = signed cookie (Starlette `SessionMiddleware`, `https_only` when BASE_URL is https, SameSite=Lax).
+Session = signed cookie (Starlette `SessionMiddleware`, `https_only` when BASE_URL is https, SameSite=Lax) holding
+`uid` and the login time `auth_at`. A session older than `SESSION_MAX_AGE` (or without `auth_at`) is cleared and treated
+as logged out.
 
 - `GET /auth/login?next=/path` → 302 to IdP. `next` must be a relative path starting with `/` (open-redirect guard).
-- `GET /auth/callback` → upserts user (`sub`, `email`, `name`, `is_admin` recomputed every login), 302 to `next` (default `/apps`).
-- `GET /auth/logout` → clears session, 302 `/`.
+- `GET /auth/callback` → upserts user (`sub`, `email`, `name`, `is_admin` recomputed every login; `email` is empty unless
+  `email_verified` is true, see `OIDC_REQUIRE_EMAIL_VERIFIED`), 302 to `next` (default `/apps`).
+- `POST /auth/logout` (header `X-Requested-With: ipa-store` required, else 403) → clears session, 204. The SPA then
+  navigates to `/`.
 - `GET /auth/dev-login?email=a@b.c&admin=1&next=/apps` → only when `ALLOW_DEV_LOGIN=1`, else 404.
 - `GET /api/me` → `200 {"id":1,"email":"..","name":"..","is_admin":true}` or `401 {"detail":"not authenticated"}`.
 
@@ -79,8 +87,10 @@ All state-changing `/api/*` requests (POST/PUT/DELETE) must also send header
   Body: plist with `PayloadType: "Profile Service"`, `PayloadContent: {URL: "{BASE_URL}/register/udid?token=<tok>", DeviceAttributes: [UDID, PRODUCT, VERSION, SERIAL, DEVICE_NAME], Challenge: <tok>}`.
 - `POST /register/udid?token=<tok>` (no session — called by iOS itself)
   → body is a PKCS#7-signed blob containing an XML plist; extract the `<?xml … </plist>` slice and parse with plistlib.
-  → token must exist, be unused and unexpired (else 400). Marks token used.
-  → upsert device by UDID and update name/model/os. Ownership (see *Linking existing devices*):
+  → token must exist, be unused and unexpired (else 400). `UDID` must be 40 hex characters or
+    `XXXXXXXX-XXXXXXXXXXXXXXXX` (else 400, token not consumed). Marks token used.
+  → upsert device by UDID (exact, case-insensitive match) and update name/model/os, except when the device belongs to
+    another user. Ownership (see *Linking existing devices*):
 
   | Existing device | Result | `status` in redirect |
   |---|---|---|
@@ -88,7 +98,7 @@ All state-changing `/api/*` requests (POST/PUT/DELETE) must also send header
   | `pending` / `rejected` | reassigned to the token's user, status unchanged | `pending` |
   | approved/disabled, **no owner**, no claim or a claim for this user's email | linked to the token's user, status unchanged, claim removed | `linked` |
   | already owned by the token's user | unchanged | `already-linked` (`pending` if still pending) |
-  | owned by another user, or claimed for another email | unchanged; admins notified | `owned-by-other` |
+  | owned by another user, or claimed for another email | unchanged (details too); admins notified | `owned-by-other` |
 
   → responds `301` `Location: {BASE_URL}/register?status=<status>` (iOS requires a 301).
 
@@ -99,8 +109,11 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
 - `GET /api/devices/mine` → `[Device]`
 - `GET /api/apps` → `[App]` — only apps with a published version.
 - `GET /api/apps/{id}` → `App` (404 if no published version)
+- `GET /api/apps/{id}/icon` → the cached icon (`image/png|jpeg|gif|webp`, `Content-Security-Policy: default-src 'none'; sandbox`); 404 if the app has no published version or no cached icon.
+  Icons are fetched from the source's `iconURL` after each successful sync, through the same `SOURCE_ALLOWED_HOSTS` / https / redirect checks as IPAs, capped at 1 MiB, and kept only when the bytes are PNG, JPEG, GIF or WebP. Browsers never contact source hosts.
 - `POST /api/apps/{id}/install-link` → `{"itms_url": "itms-services://?action=download-manifest&url=<urlencoded manifest url>", "manifest_url": "...", "expires_at": "..."}`
-  manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = HMAC(SESSION_SECRET, `app_id|version_id|exp`) + exp, urlsafe.
+  manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.sig`, sig = urlsafe-base64 HMAC-SHA256 over `app_id.version_id.exp` with the key
+  HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
 
 ## Install (no session — iOS installd does not send cookies, so access is via signed token)
 
@@ -218,6 +231,7 @@ Quota   {"counted": int, "limit": int, "warn_at": int, "warning": bool, "blocked
 Device  {"id","udid","name","model","os_version","serial","status","user_id","created_at","approved_at"}
         admin list adds "user_email" (null = unowned) and "claim_email" (pending assignment, else null)
 App     {"id","bundle_id","name","developer","icon_url","description","published_version": Version|null}
+        icon_url = "/api/apps/{id}/icon" when an icon is cached, else null (never the source's URL)
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
 Source  {"id","name","url","last_synced_at","last_status","etag"}

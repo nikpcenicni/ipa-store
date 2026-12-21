@@ -61,18 +61,25 @@ config:
     scopes: "openid email profile groups"
     roleClaim: groups
     adminValue: ipa-store-admins
+    # Only store emails the IdP marks email_verified (they link devices to accounts).
+    requireEmailVerified: true
   # Your 10-character Apple team ID (Membership details). Needed for apps to launch with a wildcard profile.
   signingTeamId: ""
   # Hosts that sources AND IPA downloads may be fetched from (comma list).
   sourceAllowedHosts: ""
+  # Also allow http:// source and download URLs. Local development only.
+  sourceAllowHttp: false
   deviceLimit: 100
   deviceWarn: 80
   installTokenTtl: 3600
   regTokenTtl: 900
+  # Seconds a login lasts, however active the user is. Admin rights are re-read at login.
+  sessionMaxAge: 43200
   gotifyUrl: ""
   smtp:
     host: ""
     port: 587
+    tls: starttls            # starttls | ssl (port 465) | none (plain relay, no user)
     user: ""
     from: ""
     notifyEmailTo: ""
