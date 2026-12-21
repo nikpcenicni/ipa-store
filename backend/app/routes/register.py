@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..db import get_db
 from .. import models as m
-from ..services import mobileconfig, udid_parse, notify, audit
+from ..services import mobileconfig, udid_parse, notify, audit, device_links
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -46,19 +46,23 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
     udid_v = str(data["UDID"])[:64]
     fields = dict(name=str(data.get("DEVICE_NAME") or "")[:255], model=str(data.get("PRODUCT") or "")[:64],
                   os_version=str(data.get("VERSION") or "")[:64], serial=str(data.get("SERIAL") or "")[:64])
-    dev = db.scalar(select(m.Device).where(m.Device.udid == udid_v))
+    dev = db.scalar(select(m.Device).where(m.Device.udid.ilike(udid_v)))
     if dev is None:
         dev = m.Device(udid=udid_v, status="pending", user_id=rt.user_id, **fields)
         db.add(dev)
-        new = True
+        outcome, new = "pending", True
     else:
         for k, v in fields.items():
             setattr(dev, k, v)
-        if dev.status in ("pending", "rejected"):
-            dev.user_id = rt.user_id
-        new = False
+        outcome, new = device_links.link_on_enroll(db, dev, rt.user_id), False
     db.commit()
-    audit.record(db, rt.user_id, "device.register", udid_v, "new" if new else "existing")
+    audit.record(db, rt.user_id, "device.register", udid_v, outcome)
     if new:
         notify.send("Device registered", f"{dev.name or dev.udid} ({dev.model}) is pending approval")
-    return Response(status_code=301, headers={"Location": f"{settings.base_url}/register?status=pending"})
+    elif outcome == "linked":
+        audit.record(db, rt.user_id, "device.link", udid_v, "enrollment")
+        notify.send("Device linked", f"{dev.name or dev.udid} was linked to an account by enrolling it")
+    elif outcome == "owned-by-other":
+        notify.send("Device enrollment conflict",
+                    f"{dev.name or dev.udid} was enrolled by a different account than its owner or claim; nothing changed")
+    return Response(status_code=301, headers={"Location": f"{settings.base_url}/register?status={outcome}"})

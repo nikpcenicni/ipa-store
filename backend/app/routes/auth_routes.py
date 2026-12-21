@@ -8,6 +8,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import require_user, api_deps
 from .. import models as m
+from ..services import device_links
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -44,6 +45,7 @@ async def callback(request: Request, db: Session = Depends(get_db)):
     user = auth.upsert_user(db, sub, claims.get("email", ""),
                             claims.get("name") or claims.get("preferred_username") or "",
                             auth.claim_is_admin(claims))
+    device_links.apply_claims(db, user)
     nxt = auth.safe_next(request.session.get("next"))
     request.session.clear()
     request.session["uid"] = user.id
@@ -63,6 +65,7 @@ def dev_login(request: Request, email: str = "dev@example.com", admin: int = 0,
         raise HTTPException(404, "not found")
     log.warning("DEV LOGIN used for %s (admin=%s) — ALLOW_DEV_LOGIN must never be set in production", email, admin)
     user = auth.upsert_user(db, f"dev:{email}", email, email.split("@")[0], bool(admin))
+    device_links.apply_claims(db, user)
     request.session.clear()
     request.session["uid"] = user.id
     return RedirectResponse(auth.safe_next(next), status_code=302)

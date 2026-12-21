@@ -16,12 +16,17 @@ class SourceIn(BaseModel):
     url: str
 
 
-def device_out(d: m.Device, with_email=False):
+class AssignIn(BaseModel):
+    email: str | None = None
+
+
+def device_out(d: m.Device, with_email=False, claim_email: str | None = None):
     out = {"id": d.id, "udid": d.udid, "name": d.name, "model": d.model,
            "os_version": d.os_version, "serial": d.serial, "status": d.status,
            "user_id": d.user_id, "created_at": iso(d.created_at), "approved_at": iso(d.approved_at)}
     if with_email:
         out["user_email"] = d.user.email if d.user else None
+        out["claim_email"] = claim_email
     return out
 
 

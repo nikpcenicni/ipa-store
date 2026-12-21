@@ -98,6 +98,10 @@ Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): r
 |---|---|
 | Approve returns `409 device limit reached` | Approved + disabled = `DEVICE_LIMIT`. Free slots only at Apple membership renewal ([07](07-operations.md#device-quota)). |
 | Apple import says some devices are invalid | Already registered UDIDs are skipped, which is fine. Run `scripts/validate-udid-csv.py` on the file. |
+| Registering shows *“belongs to another account”* | The UDID is already linked or assigned to someone else. Check **Admin → Devices** and use **Assign** to move it ([07](07-operations.md#device-ownership)). |
+| Imported device stays *Unassigned* after its owner logged in | The assignment email must match the email the IdP sends, ignoring case. Reassign with the right email, or have the owner register the phone. |
+| *Import existing devices* skips rows as `invalid UDID` | UDIDs are 40 hex characters or `XXXXXXXX-XXXXXXXXXXXXXXXX`, first column. Check for a missing tab or comma. |
+| *Import from Apple* returns 409 | App Store Connect automation is off (`ASC_ENABLED`). Use **Import file** instead. |
 
 ## Infrastructure
 

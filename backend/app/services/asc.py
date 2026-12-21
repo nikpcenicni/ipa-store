@@ -215,6 +215,17 @@ def _bundle_id(api: Api) -> str:
                    "(docs/install/02-apple-signing.md §2.3) or set ASC_BUNDLE_ID")
 
 
+def team_devices() -> list[dict]:
+    """All iOS devices registered in the team: [{udid, name, status}] (status ENABLED/DISABLED)."""
+    api = Api()
+    try:
+        return [{"udid": d["attributes"]["udid"], "name": d["attributes"].get("name") or "",
+                 "status": d["attributes"].get("status")}
+                for d in api.all("/v1/devices", {"filter[platform]": "IOS"})]
+    finally:
+        api.close()
+
+
 def sync(db, log) -> int:
     """Register/enable/disable devices, regenerate the Ad Hoc profile. Returns device count."""
     st = get_state(db)

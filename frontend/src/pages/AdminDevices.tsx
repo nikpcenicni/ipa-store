@@ -3,6 +3,7 @@ import { api, AppleStatus, Device } from '../api';
 import { ApiError } from '../api';
 import JobsPanel from '../JobsPanel';
 import ApplePanel from '../ApplePanel';
+import ImportDevices from '../ImportDevices';
 import { Badge, errMsg, fmtDate, NotAuthorized, useLoad } from '../util';
 
 export default function AdminDevices() {
@@ -40,6 +41,21 @@ export default function AdminDevices() {
     } finally { setBusy(false); }
   }
 
+  async function assign(d: Device) {
+    const cur = d.user_email || d.claim_email || '';
+    const input = prompt(`Owner email for ${d.name || d.udid} (empty to unassign).\n`
+      + 'If nobody with that email has logged in yet, the device is linked at their first login.', cur);
+    if (input === null) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.assignDevice(d.id, input.trim() || null);
+      setMsg({ kind: 'ok', text: r.user_email ? `Linked ${d.name || d.udid} to ${r.user_email}.`
+        : r.claim_email ? `${d.name || d.udid} will be linked when ${r.claim_email} logs in.`
+          : `${d.name || d.udid} is now unassigned.` });
+      await reload();
+    } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { setBusy(false); }
+  }
+
   async function resign() {
     if (!confirm('Re-sign ALL published apps with the current provisioning profile? Only do this after replacing the profile file on the server.')) return;
     setMsg(null);
@@ -72,6 +88,7 @@ export default function AdminDevices() {
         </div>
       )}
       <ApplePanel status={apple} onJob={(text) => { setMsg({ kind: 'ok', text }); setTick((t) => t + 1); }} />
+      <ImportDevices appleEnabled={!!apple?.enabled} onDone={(text) => { setMsg({ kind: 'ok', text }); setTick((t) => t + 1); reload(); }} />
       <div className="row wrap">
         <a className="btn" href="/api/admin/devices/export.txt" download>Download Apple import file</a>
         <button className="btn" onClick={resign}>Re-sign all apps</button>
@@ -84,13 +101,20 @@ export default function AdminDevices() {
               <span className="mono grow">{d.udid}</span>
               <Badge status={d.status} />
             </div>
-            <div className="small">{d.user_email || `user ${d.user_id ?? '?'}`}</div>
+            <div className="small">
+              {d.user_email
+                ? d.user_email
+                : d.claim_email
+                  ? <span className="warn-text">Unassigned · will link to {d.claim_email} at login</span>
+                  : <span className="warn-text">Unassigned</span>}
+            </div>
             <div className="small muted">{d.name || 'Unnamed'} · {d.model || '?'} · iOS {d.os_version || '?'} · {fmtDate(d.created_at)}</div>
             <div className="row wrap">
               {(d.status === 'pending' || d.status === 'rejected' || d.status === 'disabled') && (
                 <button className="btn primary" disabled={busy || !!quota?.blocked} onClick={() => act('approve', d)}>Approve</button>
               )}
               {d.status === 'pending' && <button className="btn" disabled={busy} onClick={() => act('reject', d)}>Reject</button>}
+              <button className="btn" disabled={busy} onClick={() => assign(d)}>Assign</button>
               {d.status === 'approved' && <button className="btn danger" disabled={busy} onClick={() => act('disable', d)}>Disable</button>}
             </div>
           </div>
