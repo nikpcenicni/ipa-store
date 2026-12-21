@@ -133,6 +133,11 @@ if [ -n "$IMP_ID" ]; then
 else
   fail "imported device listed"; fail "assign by email (no device)"
 fi
+printf 'udid,email\n%s,smoke-bulk@example.com\n' "$IMP_UDID" > "$TMP/assign.csv"
+C="$(curl -s -o "$TMP/bulk.json" -w '%{http_code}' -b "$JAR" "${H[@]}" -F "file=@$TMP/assign.csv;type=text/csv" \
+  "$BASE_URL/api/admin/devices/assign-bulk" || echo 000)"
+python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["assigned"]+d["claimed"]+len(d["skipped"])==1' "$TMP/bulk.json" 2>/dev/null \
+  && [ "$C" = 200 ] && pass "bulk assign -> 200" || fail "bulk assign -> 200 (got $C)"
 
 # --- optional IPA flow ---
 if [ -n "${SMOKE_IPA:-}" ]; then

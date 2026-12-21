@@ -62,6 +62,7 @@ If your Apple Developer account already lists devices (registered by hand, throu
 2. Imported devices are **approved** but **unassigned**. Link each one to its owner in one of two ways:
    - **The owner registers the phone** (5.2). Because the UDID is already known, it is linked to their account immediately and they see *“now linked to your account”*. No approval and no re-sign is needed.
    - **Admin → Devices → Assign** with the owner's email. If they have logged in before, the device is linked now; otherwise it is linked the first time someone logs in with that email.
+   - For many devices at once: **Admin → Devices → Import existing devices → Assign owners** with a file of `udid,email` rows (one per device, header optional). It works like **Assign** for each row, and skips devices that are not in the store yet or already belong to someone.
 3. If someone registers a phone that is already linked to (or assigned to) another account, nothing changes, they see a warning, and admins are notified. Use **Assign** to move it.
 
 Imported devices count toward the device quota like any other (Apple already counts them), but the quota never blocks an import. When an import adds approved devices and apps are already published, the usual follow-up runs: `apple_sync` with automation, otherwise `resign_all`.

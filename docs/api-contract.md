@@ -155,6 +155,7 @@ GET  /api/admin/devices/export.txt      → Apple batch import file (see below)
 POST /api/admin/devices/import          (multipart file=.txt/.csv) → 200 ImportResult
 POST /api/admin/devices/import-apple    → 200 ImportResult   (409 when App Store Connect automation is disabled)
 POST /api/admin/devices/{id}/assign  {"email": str|null} → 200 Device+user_email+claim_email
+POST /api/admin/devices/assign-bulk   (multipart file=.csv/.txt) → 200 BulkAssignResult
 POST /api/admin/resign-all              → 202 {"job_id": int}
 GET  /api/admin/jobs?limit=20           → [Job]
 GET  /api/admin/jobs/{id}               → Job
@@ -255,9 +256,15 @@ Devices registered in the Apple Developer account before the store existed can b
 - **Assign by email** (`/devices/{id}/assign`): if a user with that email (case-insensitive) exists, the device is linked
   now; otherwise a claim is stored and applied when a user with that email next logs in (OIDC or dev login).
   `{"email": null}` removes the owner and any claim. Assigning never changes the device status.
+- **Bulk assignment** (`/devices/assign-bulk`): a file of `udid,email` rows (comma- or tab-separated, UTF-8, at most
+  1000 rows, optional header row starting with `udid`). Each row is assigned like `/devices/{id}/assign` (linked now, or a
+  claim). Rows are skipped, never applied, when the UDID is invalid or not in the store (import it first), the email is
+  missing or invalid, the UDID appears earlier in the file, the device already belongs to that user, or it belongs to
+  another user (reassign those one at a time). UDIDs match case-insensitively.
 
 ```
 ImportResult {"imported": int, "skipped": [{"udid": str, "reason": str}], "job_id": int|null, "quota": Quota}
+BulkAssignResult {"assigned": int, "claimed": int, "skipped": [{"udid": str, "reason": str}]}   # assigned = linked now, claimed = waiting for first login
 ```
 
 ### Apple export format (`export.txt`)

@@ -61,6 +61,20 @@ def import_apple(admin: m.User = Depends(require_admin), db: Session = Depends(g
     return _import_result(db, imported, approved, skipped)
 
 
+@router.post("/devices/assign-bulk")
+async def assign_bulk(file: UploadFile = File(...), admin: m.User = Depends(require_admin),
+                      db: Session = Depends(get_db)):
+    data = await file.read(1024 * 1024 + 1)
+    if len(data) > 1024 * 1024:
+        raise HTTPException(413, "file too large")
+    try:
+        rows = device_links.parse_assign_file(data)
+    except device_links.DeviceFileError as e:
+        raise HTTPException(400, str(e))
+    assigned, claimed, skipped = device_links.bulk_assign(db, admin, rows)
+    return {"assigned": assigned, "claimed": claimed, "skipped": skipped}
+
+
 @router.post("/devices/{device_id}/assign")
 def assign(device_id: int, body: schemas.AssignIn, admin: m.User = Depends(require_admin),
            db: Session = Depends(get_db)):

@@ -5,7 +5,7 @@ Result: Caddy (HTTPS via Let's Encrypt) → backend + frontend on one host, data
 ```
 :443 caddy ─┬─ backend:8000   volumes: data → /data, storage → /storage, $CERTS_DIR → /certs (ro)
             └─ frontend:80
-optional profiles: authentik (server, worker, postgres, redis), gotify
+optional profiles: authentik (server, worker, postgres), gotify
 ```
 
 ## 1. Install Docker
