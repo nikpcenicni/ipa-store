@@ -2,7 +2,7 @@ apiVersion: v2
 name: ipa-store
 description: Self-hosted iOS Ad Hoc app store (FastAPI + SQLite + OIDC + zsign, React SPA)
 type: application
-version: 0.2.0
+version: 0.1.0
 appVersion: "0.1.0"
 keywords: [ios, ipa, adhoc, zsign]
 sources:

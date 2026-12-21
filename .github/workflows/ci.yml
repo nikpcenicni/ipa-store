@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:   # the release workflow runs the same checks before publishing
 
 permissions:
   contents: read
@@ -38,7 +39,9 @@ jobs:
         with: {python-version: "3.13"}
       - run: pip install pytest
       - run: python -m pytest -q tests/
-      - run: bash -n scripts/smoke.sh && bash -n scripts/fake-zsign.sh
+      - name: versions agree
+        run: python3 scripts/version.py check
+      - run: bash -n scripts/smoke.sh && bash -n scripts/fake-zsign.sh && python3 -m py_compile scripts/version.py
       - name: compose config
         run: cp docker/.env.example docker/.env && docker compose -f docker/docker-compose.yml -f docker/docker-compose.dev.yml config -q
 

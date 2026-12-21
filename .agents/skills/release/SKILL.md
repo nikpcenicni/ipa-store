@@ -1,18 +1,26 @@
 ---
 name: release
-description: Cut a release, with version bumps, a changelog summary, a git tag and image tags, and update the Helm chart. Use when asked to release, tag or publish a version.
+description: Cut a release following the project's semantic versioning policy, with a version bump, a dated changelog section, a release pull request and a vX.Y.Z tag that publishes images, the Helm chart and a GitHub release. Use when asked to release, tag, bump the version or publish.
 metadata:
   model-tier: fast
 ---
 
 # Release
 
-1. Make sure CI is green on `main` (`.github/workflows/ci.yml`).
-2. Choose `X.Y.Z` (semver: breaking config or API changes → major).
-3. Bump:
-   - `deploy/helm/ipa-store/Chart.yaml`: `appVersion: "X.Y.Z"`, plus increment the chart `version`
-   - `frontend/package.json` `version`
-4. Summarize the changes since the last tag (`git log --oneline vPREV..HEAD`), grouped by area, with any operator action called out (new env vars, re-sign needed, Helm values renamed).
-5. Commit `release: vX.Y.Z`, tag `vX.Y.Z`, and push the tag. The `images` workflow publishes `ghcr.io/<owner>/ipa-store-{backend,frontend}:X.Y.Z`.
-6. Verify the images exist, then: `helm upgrade ... --set backend.image.tag=X.Y.Z --set frontend.image.tag=X.Y.Z` on a staging install, and `helm test`.
-7. If the ROADMAP status changed, update it in the same release.
+Policy: [CONTRIBUTING.md › Versioning](../../../CONTRIBUTING.md#versioning). Procedure: [docs/releasing.md](../../../docs/releasing.md). Follow the procedure; this is the short form.
+
+| # | Step | Who |
+|---|---|---|
+| 1 | `main` CI green; `[Unreleased]` in `CHANGELOG.md` covers every user-visible change since the last tag (`git log --oneline $(git describe --tags --abbrev=0)..HEAD`); add missing entries in a normal PR first | agent |
+| 2 | `python3 scripts/version.py next` and show the suggestion with its reason | agent |
+| 3 | Confirm the version; for minor or major, confirm the manual checks in `tests/checklist.md` were run on staging | **human** |
+| 4 | Branch `release-vX.Y.Z`, `python3 scripts/version.py bump <auto|X.Y.Z|X.Y.Z-rc.N>`, review the diff, put **Breaking** entries first | agent |
+| 5 | Commit `release: vX.Y.Z` (nothing else), push, open a PR | agent |
+| 6 | Merge the release PR once CI is green | **human** (or agent if told to) |
+| 7 | On updated `main`: `python3 scripts/version.py check --tag vX.Y.Z`, then `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z` | agent, only after explicit approval to publish |
+| 8 | Watch the `release` workflow until `github-release` succeeds; report the image tags, chart version and release URL | agent |
+
+Never:
+- edit `VERSION`, `Chart.yaml` versions or `package.json` versions by hand, or in a non-release PR;
+- reuse a version number after its images or chart were published (fix forward with the next patch);
+- move or force-push a published tag.

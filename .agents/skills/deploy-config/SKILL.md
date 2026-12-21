@@ -28,4 +28,4 @@ cp docker/.env.example docker/.env && docker compose -f docker/docker-compose.ym
 helm lint deploy/helm/ipa-store --set baseUrl=https://x.example --set certs.existingSecret=c
 helm template t deploy/helm/ipa-store --set baseUrl=https://x.example --set certs.existingSecret=c --set ingress.enabled=true
 ```
-For Caddy changes, also run `docker run --rm -v $PWD/docker/Caddyfile:/etc/caddy/Caddyfile caddy:2 caddy validate --config /etc/caddy/Caddyfile` where Docker is available. Bump `version` in `Chart.yaml` for any chart change.
+For Caddy changes, also run `docker run --rm -v $PWD/docker/Caddyfile:/etc/caddy/Caddyfile caddy:2 caddy validate --config /etc/caddy/Caddyfile` where Docker is available. Do not bump `Chart.yaml` versions: the chart is released in lockstep with the app (`scripts/version.py bump`); add a CHANGELOG entry instead, marked **Breaking** if a values key is renamed or removed.

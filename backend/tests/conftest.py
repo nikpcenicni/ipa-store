@@ -40,7 +40,7 @@ shutil.copy(a[-1], a[a.index("-o") + 1])
         "SOURCE_ALLOWED_HOSTS": "example.com,cdn.example.com",
     }
     for k in ("GOTIFY_URL", "GOTIFY_TOKEN", "SMTP_HOST", "NOTIFY_EMAIL_TO", "METRICS_TOKEN",
-              "DEVICE_LIMIT", "DEVICE_WARN", "SOURCES_CONFIG", "OIDC_ISSUER"):
+              "DEVICE_LIMIT", "DEVICE_WARN", "SOURCES_CONFIG", "OIDC_ISSUER", "APP_VERSION"):
         monkeypatch.delenv(k, raising=False)
     for k, v in vals.items():
         monkeypatch.setenv(k, v)

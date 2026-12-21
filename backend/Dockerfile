@@ -20,7 +20,9 @@ COPY app ./app
 RUN useradd --system --uid 10001 --home /app ipastore \
     && mkdir -p /data /storage && chown -R ipastore /data /storage
 USER ipastore
-ENV ZSIGN_BIN=/usr/local/bin/zsign
+ARG APP_VERSION=0.0.0+dev
+ENV ZSIGN_BIN=/usr/local/bin/zsign \
+    APP_VERSION=${APP_VERSION}
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz')"
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*"]

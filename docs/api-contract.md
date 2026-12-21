@@ -233,9 +233,15 @@ via `subprocess.run([...], shell=False, timeout=600)`. Password is never logged 
 Python checks only `os.path.exists` on cert paths. Re-sign of a published version replaces the signed file
 atomically (write to temp, `os.replace`).
 
+## Health and version
+
+`GET /healthz` → `200 {"ok": true, "version": str}`. No authentication. `version` is the semantic version baked into
+the image at build time (`APP_VERSION` build argument): `X.Y.Z` for releases, `X.Y.Z+main.<sha>` for builds of `main`,
+`0.0.0+dev` for local runs. It is informational; nothing branches on it.
+
 ## Metrics (`GET /metrics`, Prometheus text)
 
-`ipa_store_devices{status="..."}`, `ipa_store_device_quota_used`, `ipa_store_apps_published`,
+`ipa_store_build_info{version="..."} 1`, `ipa_store_devices{status="..."}`, `ipa_store_device_quota_used`, `ipa_store_apps_published`,
 `ipa_store_sign_jobs_total{kind,status}`, `ipa_store_source_sync_total{result}`, `ipa_store_installs_total` (manifest hits).
 
 ## Notifications

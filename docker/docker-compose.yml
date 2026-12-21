@@ -18,7 +18,13 @@ services:
       - frontend
 
   backend:
-    build: ../backend
+    # Published release: set IPA_STORE_VERSION (e.g. 0.1.0) and run `docker compose pull`.
+    # Unset, compose builds from this checkout and tags the result :local.
+    image: ${IPA_STORE_REGISTRY:-ghcr.io/nikpcenicni}/ipa-store-backend:${IPA_STORE_VERSION:-local}
+    build:
+      context: ../backend
+      args:
+        APP_VERSION: ${IPA_STORE_VERSION:-0.0.0+local}
     restart: unless-stopped
     env_file: .env
     expose:
@@ -35,7 +41,11 @@ services:
       start_period: 15s
 
   frontend:
-    build: ../frontend
+    image: ${IPA_STORE_REGISTRY:-ghcr.io/nikpcenicni}/ipa-store-frontend:${IPA_STORE_VERSION:-local}
+    build:
+      context: ../frontend
+      args:
+        APP_VERSION: ${IPA_STORE_VERSION:-0.0.0+local}
     restart: unless-stopped
     expose:
       - "80"

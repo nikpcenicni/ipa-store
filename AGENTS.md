@@ -22,7 +22,7 @@ Self-hosted iOS **Ad Hoc** app store for fewer than 20 users. FastAPI + SQLite b
 | Frontend | `frontend/` | `cd frontend && npm run build && npx vitest run` |
 | Compose and Caddy | `docker/` | `docker compose -f docker/docker-compose.yml config -q` (with a `.env`) |
 | Helm | `deploy/helm/ipa-store/` | `helm lint ... --set baseUrl=https://x.example --set certs.existingSecret=c` |
-| Scripts and tests | `scripts/`, `tests/` | `python3 -m pytest -q tests/`, `bash -n scripts/*.sh` |
+| Scripts and tests | `scripts/`, `tests/` | `python3 -m pytest -q tests/`, `bash -n scripts/*.sh`, `python3 scripts/version.py check` |
 | Docs | `docs/` | links resolve; commands are real |
 
 When you change an API shape, update `docs/api-contract.md` **first**, then the backend, frontend and `scripts/smoke.sh` in the same change.
@@ -38,10 +38,16 @@ Reusable task playbooks live in [`.agents/skills/`](.agents/skills/) (`SKILL.md`
 | [`deploy-config`](.agents/skills/deploy-config/SKILL.md) | Compose, Caddy, Helm, CI |
 | [`constraint-review`](.agents/skills/constraint-review/SKILL.md) | Before merging anything: hard rules and security review |
 | [`device-batch`](.agents/skills/device-batch/SKILL.md) | Helping an operator through an approval batch (human steps marked) |
-| [`release`](.agents/skills/release/SKILL.md) | Tagging a version, images, chart version |
+| [`release`](.agents/skills/release/SKILL.md) | Bumping the version, tagging a release, publishing images and the chart |
 
 ## Model selection
 Skills declare a capability tier in `metadata.model-tier`: `reasoning`, `balanced` or `fast`. [`.agents/models.yaml`](.agents/models.yaml) maps each tier to an **ordered preference list**. Use the first model your tooling can reach, and fall back down the list (and then to the next tier up) if none is available. Override per run with `AGENT_MODEL_REASONING`, `AGENT_MODEL_BALANCED` and `AGENT_MODEL_FAST`.
+
+## Versions and releases
+Semantic versioning, one version for the whole project in [`VERSION`](VERSION); policy in [CONTRIBUTING.md › Versioning](CONTRIBUTING.md#versioning), procedure in [docs/releasing.md](docs/releasing.md).
+- Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for every user-visible change; mark breaking ones `**Breaking**:` with the operator action.
+- Never change `VERSION`, the chart's `version`/`appVersion` or `package.json`'s `version` outside a release commit made with `scripts/version.py bump`. `python3 scripts/version.py check` must pass.
+- Never push a `v*` tag without explicit approval: it publishes images, the chart and a GitHub release.
 
 ## Commit style
 Conventional, imperative subject lines scoped by area: `backend: add source sync scheduler`, `helm: expose metrics via ServiceMonitor`, `docs: ...`. One logical change per commit. Never add tool or model attribution trailers.

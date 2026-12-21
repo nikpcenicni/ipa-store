@@ -35,9 +35,10 @@ The HTTP contract is in [docs/api-contract.md](docs/api-contract.md).
 - [x] Docker Compose + Caddy (automatic Let's Encrypt), optional Authentik and Gotify profiles
 - [x] Helm chart (Ingress or Gateway API, ServiceMonitor, NetworkPolicy, `helm test`)
 - [x] Smoke test, Apple export validator, pre-launch checklist, operator and install guides
+- [x] Semantic versioning: single `VERSION`, changelog, tag-driven release of images, Helm chart (OCI) and GitHub release
 
 ### Milestone 2: verify against real systems (next)
-Each item is implemented but has only been exercised with fakes.
+Each item is implemented but has only been exercised with fakes. Closing this milestone is the condition for **1.0.0** ([versioning](CONTRIBUTING.md#versioning)).
 
 | Item | How to close it |
 |---|---|
@@ -46,7 +47,7 @@ Each item is implemented but has only been exercised with fakes.
 | OIDC login against a live IdP | Authentik and Keycloak walkthroughs in [docs/install](docs/install/) |
 | Apple batch-import file format | Compare `apple-devices.txt` with the sample file the portal offers, then import once |
 | Authentik image tag in compose | Set `AUTHENTIK_TAG` to the current release |
-| Container images on GHCR | Merge to `main`; the `images` workflow publishes `ipa-store-backend` and `ipa-store-frontend` |
+| Container images and chart on GHCR | Tag the first release (`v0.1.0`); the `release` workflow publishes both images and the OCI chart. Make the packages public |
 | Helm chart on a real cluster | `helm install` on k3s or kind with ingress-nginx and cert-manager; run `helm test` |
 | Full real-device run | [tests/checklist.md](tests/checklist.md) manual section |
 
@@ -85,7 +86,7 @@ Each item is implemented but has only been exercised with fakes.
 - Release notes from the source's `localizedDescription` and `versionDescription`
 - Backup job (SQLite `.backup` to S3-compatible storage) as an optional compose service and CronJob
 - Multi-arch images (amd64 and arm64) for Raspberry Pi and Apple Silicon hosts
-- Signed releases of the Helm chart via OCI (`ghcr.io/<owner>/charts/ipa-store`)
+- Signed releases: cosign signatures and SBOMs for images and the Helm chart (already published via OCI)
 - Optional Postgres backend
 - Localization of the UI
 
