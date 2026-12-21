@@ -11,6 +11,7 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 ## [Unreleased]
 
 ### Added
+- Admin → Sources → an uploaded app → **Link GitHub repo**: a GitHub source bound to an existing app (`app_id` in `POST /api/admin/sources`), so the repository's releases become new versions of it. A release whose IPA has another bundle ID, or that repeats a version already there, is marked failed when signed and never changes the app; deleting the source unlinks it and keeps every version.
 - A website on GitHub Pages (https://pcenicni.dev/ipa-store/): a home page, and the docs rendered from the repo's Markdown with search, built and published by the `pages` workflow (`website/`).
 - Admin → Devices → Import existing devices: **Assign owners** from a `udid,email` file (`POST /api/admin/devices/assign-bulk`). Devices of users who have logged in are linked now, the rest when the owner first logs in; devices that already belong to someone are skipped.
 - Rename devices: users rename their own on **My devices** (`PATCH /api/devices/{id}`), admins any device (`PATCH /api/admin/devices/{id}`). Store only; the Apple Developer account keeps its name.

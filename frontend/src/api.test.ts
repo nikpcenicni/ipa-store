@@ -84,6 +84,18 @@ describe('device linking calls', () => {
     expect(new Headers(f.mock.calls[0][1].headers).get('X-Requested-With')).toBe('ipa-store');
   });
 
+  it('linkGithub posts a GitHub source with the app id and the CSRF header', async () => {
+    const f = vi.fn().mockImplementation(async () => new Response('{"id":5,"kind":"github","app_id":9}', { status: 201 }));
+    vi.stubGlobal('fetch', f);
+    const { api } = await import('./api');
+    const s = await api.linkGithub(9, 'o/r', '*.ipa', true);
+    expect(s.app_id).toBe(9);
+    expect(f.mock.calls[0][0]).toBe('/api/admin/sources');
+    expect(f.mock.calls[0][1].method).toBe('POST');
+    expect(JSON.parse(f.mock.calls[0][1].body)).toEqual({ kind: 'github', url: 'o/r', asset_pattern: '*.ipa', include_prereleases: true, app_id: 9 });
+    expect(new Headers(f.mock.calls[0][1].headers).get('X-Requested-With')).toBe('ipa-store');
+  });
+
   it('import uploads the file as multipart', async () => {
     const f = vi.fn().mockImplementation(async () => new Response('{"imported":1,"skipped":[],"job_id":null}', { status: 200 }));
     vi.stubGlobal('fetch', f);

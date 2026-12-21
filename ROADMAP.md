@@ -35,6 +35,7 @@ The HTTP contract is in [docs/api-contract.md](docs/api-contract.md).
 - [x] Admin redesign: sidebar with People, Devices (filters, unassigned section) and Sources as folders (apps with all versions, newest first; sign the newest)
 - [x] GitHub release sources for apps without an AltStore source.json (optional `GITHUB_TOKEN`)
 - [x] Automatic source sync every `SOURCE_SYNC_HOURS` (default 6, skipped while a job runs), and per-source `auto_sign` / `auto_publish` of the newest new version
+- [x] Link a GitHub repository to a manually uploaded app (`SourceIn.app_id`): releases become its new versions, bundle ID checked, unlink keeps every version
 - [x] Docker Compose + Caddy (automatic Let's Encrypt), optional Authentik and Gotify profiles
 - [x] Helm chart (Ingress or Gateway API, ServiceMonitor, NetworkPolicy, `helm test`)
 - [x] Smoke test, Apple export validator, pre-launch checklist, operator and install guides
