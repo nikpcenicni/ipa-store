@@ -7,9 +7,9 @@ Self-hosted iOS **Ad Hoc** app store for fewer than 20 users. FastAPI + SQLite b
 
 ## Hard rules (never break, never "temporarily" relax)
 1. Ad Hoc only. No Enterprise certificates, no shared or leaked certificates, no code that assumes them.
-2. Approving a device must trigger re-signing of **every** published app (`resign_all` job). Keep `POST /api/admin/resign-all`.
-3. Never automate the Apple Developer Portal or the App Store Connect API. Produce files and instructions for a human.
-4. Never open, read, print, copy, hash, or commit `.p12` / `.mobileprovision` contents. Code may only use their **paths** (`P12_PATH`, `PROV_PATH`) and `os.path.exists` / `stat`. Never log `P12_PASSWORD`.
+2. Approving a device must trigger re-signing of **every** published app (`resign_all` job, chained after `apple_sync` when automation is on). Keep `POST /api/admin/resign-all`.
+3. Apple Developer Portal automation is **opt-in only** (`ASC_ENABLED`, off by default) and goes **only** through the official App Store Connect API with an API key. Never browser-automate or scrape the portal. The manual path (export file + human steps) must keep working when automation is off.
+4. Never read, print, copy, hash, or commit `.p12` / `.mobileprovision` / `.p8` contents. The one exception is `backend/app/services/asc.py`, which may read the `.p8` API key to sign tokens and **write** the store-managed profile and `.p12` it obtains from Apple. Everything else (and `asc.py` when reading) uses **paths** and `os.path.exists` / `stat` only. Never log or return key, certificate, profile or token contents, or `P12_PASSWORD`.
 5. OIDC login and device enrollment stay decoupled through the single-use registration token.
 6. Device quota: block approval at `DEVICE_LIMIT` (100) counted as approved + disabled; warn at `DEVICE_WARN` (80).
 7. Outbound fetches only to `SOURCE_ALLOWED_HOSTS`, checked on every redirect hop. `subprocess` with `shell=False` only.
