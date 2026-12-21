@@ -26,6 +26,12 @@ It must be opened in **Safari** on the phone. Chrome, Firefox and in-app browser
 ### IdP says “redirect_uri mismatch” / “Invalid redirect uri”
 Register exactly `https://<store-domain>/auth/callback` (scheme, host, no trailing slash).
 
+### Logging out shows “Invalid redirect uri” or an IdP error page
+The store sends the browser to the IdP's end-session endpoint with `post_logout_redirect_uri=https://<store-domain>/`
+(RP-initiated logout). Register exactly that URI, with the trailing slash, as a post-logout redirect URI
+([Authentik](03-oidc-authentik.md#33-create-the-provider-and-application), [Keycloak](03-oidc-keycloak.md#32-client)),
+or set `OIDC_RP_LOGOUT=0` to end only the store's session.
+
 ### `/auth/login` returns 503
 OIDC is not configured: `OIDC_ISSUER`, `OIDC_CLIENT_ID` or `OIDC_CLIENT_SECRET` is empty.
 

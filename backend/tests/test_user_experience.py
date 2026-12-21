@@ -1,18 +1,19 @@
-"""Install links need an approved device, icons from IPAs (CgBI)."""
+"""Install links need an approved device, icons from IPAs (CgBI), RP-initiated logout."""
 import base64
 import io
 import plistlib
 import struct
 import zipfile
 import zlib
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 
-from app import db as dbm, models as m
+from app import auth, db as dbm, models as m
 from app.services import icons, ipa_icon, jobs, source_sync
 from conftest import H, give_approved_device, login
-from test_app import Remote, add_source, seed_published
+from test_app import FakeOidc, Remote, add_source, seed_published
 
 
 # ------------------------------------------------------------------ PNG helpers (independent of ipa_icon)
@@ -302,3 +303,76 @@ def test_install_link_requires_approved_device(client):
     login(client, "admin@example.com", True)
     assert client.post(f"/api/apps/{app_id}/install-link", headers=H).status_code == 409
     assert client.post("/api/apps/9999/install-link", headers=H).status_code == 404  # unknown app first
+
+
+# ------------------------------------------------------------------ RP-initiated logout
+
+class LogoutOidc(FakeOidc):
+    def __init__(self, claims, id_token="idt.payload.sig", meta=None, fail=False):
+        super().__init__(claims)
+        self.id_token, self.meta, self.fail = id_token, meta, fail
+
+    async def authorize_access_token(self, request):
+        return {"userinfo": self.claims, "id_token": self.id_token}
+
+    async def load_server_metadata(self):
+        if self.fail:
+            raise httpx.ConnectError("down")
+        return self.meta if self.meta is not None else {"end_session_endpoint": "https://idp.example.com/end-session/"}
+
+
+def _oidc(client, monkeypatch, **kw):
+    monkeypatch.setenv("OIDC_ISSUER", "https://idp.example.com")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "ipa-store")
+    fake = LogoutOidc({"sub": "alice", "email": "a@example.com", "email_verified": True}, **kw)
+    monkeypatch.setattr(auth, "get_client", lambda: fake)
+    assert client.get("/auth/callback").status_code == 302
+    return client.post("/auth/logout", headers=H)
+
+
+def test_logout_returns_idp_end_session_url(client, monkeypatch):
+    r = _oidc(client, monkeypatch)
+    assert r.status_code == 200
+    u = urlsplit(r.json()["redirect"])
+    assert (u.scheme, u.netloc, u.path) == ("https", "idp.example.com", "/end-session/")
+    assert parse_qs(u.query) == {"post_logout_redirect_uri": ["https://store.example.com/"], "client_id": ["ipa-store"],
+                                 "id_token_hint": ["idt.payload.sig"]}
+    assert client.get("/api/me").status_code == 401
+    # a second logout (no session) has nothing to end
+    assert client.post("/auth/logout", headers=H).json() == {"redirect": None}
+
+
+def test_logout_keeps_existing_query_and_omits_large_id_token(client, monkeypatch):
+    r = _oidc(client, monkeypatch, id_token="x" * 3000,
+              meta={"end_session_endpoint": "https://idp.example.com/logout?realm=a"})
+    q = parse_qs(urlsplit(r.json()["redirect"]).query)
+    assert q["realm"] == ["a"] and q["client_id"] == ["ipa-store"] and "id_token_hint" not in q
+
+
+@pytest.mark.parametrize("meta,kw", [
+    ({}, {}),                                                           # IdP has no end_session_endpoint
+    ({"end_session_endpoint": "javascript:alert(1)"}, {}),
+    ({"end_session_endpoint": "//evil.example/x"}, {}),
+    ({"end_session_endpoint": "http://idp.example.com/end"}, {}),       # http with an https issuer
+    ({"end_session_endpoint": "https://idp.example.com/e\nx"}, {}),
+    (None, {"fail": True}),                                             # discovery fails: logout still works
+])
+def test_logout_without_usable_endpoint_returns_null(client, monkeypatch, meta, kw):
+    r = _oidc(client, monkeypatch, meta=meta, **kw)
+    assert r.status_code == 200 and r.json() == {"redirect": None}
+    assert client.get("/api/me").status_code == 401
+
+
+def test_rp_logout_can_be_turned_off(client, monkeypatch):
+    monkeypatch.setenv("OIDC_RP_LOGOUT", "0")
+    assert _oidc(client, monkeypatch).json() == {"redirect": None}
+
+
+def test_session_cookie_stays_small_with_id_token(client, monkeypatch):
+    monkeypatch.setenv("OIDC_ISSUER", "https://idp.example.com")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "ipa-store")
+    fake = LogoutOidc({"sub": "bob"}, id_token="y" * auth.MAX_ID_TOKEN_IN_SESSION)
+    monkeypatch.setattr(auth, "get_client", lambda: fake)
+    r = client.get("/auth/callback")
+    cookie = next(v for k, v in r.headers.multi_items() if k == "set-cookie")
+    assert len(cookie) < 4000

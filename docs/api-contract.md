@@ -33,6 +33,7 @@ backend paths exactly.
 | `OIDC_ROLE_CLAIM` | `groups` | Claim holding a string or list of strings |
 | `OIDC_ADMIN_VALUE` | `ipa-store-admins` | Value in role claim that grants admin |
 | `OIDC_REQUIRE_EMAIL_VERIFIED` | `1` | the `email` claim is stored only when `email_verified` is true (else the user's email is empty). Emails link devices to accounts, so an unverified one must not count. `0` trusts every email |
+| `OIDC_RP_LOGOUT` | `1` | `1` = RP-initiated logout: `POST /auth/logout` also ends the IdP session by sending the browser to the IdP's `end_session_endpoint` (from discovery). Register `{BASE_URL}/` as a post-logout redirect URI at the IdP. `0` = only the store's session ends (the next login is silent while the IdP session lasts) |
 | `ALLOW_DEV_LOGIN` | `0` | `1` enables `GET /auth/dev-login` (tests/smoke ONLY; logs a loud warning) |
 | `P12_PATH` | `/certs/dist.p12` | path only — never read by Python |
 | `P12_PASSWORD` | | passed to zsign |
@@ -74,9 +75,16 @@ as logged out.
 
 - `GET /auth/login?next=/path` → 302 to IdP. `next` must be a relative path starting with `/` (open-redirect guard).
 - `GET /auth/callback` → upserts user (`sub`, `email`, `name`, `is_admin` recomputed every login; `email` is empty unless
-  `email_verified` is true, see `OIDC_REQUIRE_EMAIL_VERIFIED`), 302 to `next` (default `/apps`).
-- `POST /auth/logout` (header `X-Requested-With: ipa-store` required, else 403) → clears session, 204. The SPA then
-  navigates to `/`.
+  `email_verified` is true, see `OIDC_REQUIRE_EMAIL_VERIFIED`), 302 to `next` (default `/apps`). The session also records
+  that the login came from the IdP and, when it is at most 1500 characters, the `id_token` (for `id_token_hint` at logout;
+  a larger one is left out so the cookie stays under the browser's 4 KB limit).
+- `POST /auth/logout` (header `X-Requested-With: ipa-store` required, else 403) → clears the session,
+  `200 {"redirect": str|null}`. The SPA navigates to `redirect`, or to `/` when it is null.
+  `redirect` is the IdP's `end_session_endpoint` (from `{OIDC_ISSUER}/.well-known/openid-configuration`; https, or
+  http only when the issuer is http) with `post_logout_redirect_uri={BASE_URL}/`, `client_id={OIDC_CLIENT_ID}` and,
+  when stored, `id_token_hint`. It is null when `OIDC_RP_LOGOUT=0`, the session was not an OIDC login (dev login, or
+  already logged out), the IdP publishes no `end_session_endpoint`, or discovery fails. No other redirect target is ever
+  returned. The operator registers `{BASE_URL}/` as a post-logout redirect URI at the IdP.
 - `GET /auth/dev-login?email=a@b.c&admin=1&next=/apps` → only when `ALLOW_DEV_LOGIN=1`, else 404.
 - `GET /api/me` → `200 {"id":1,"email":"..","name":"..","is_admin":true}` or `401 {"detail":"not authenticated"}`.
 

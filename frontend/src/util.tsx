@@ -14,6 +14,17 @@ export function installState(devices: Pick<Device, 'status'>[]): InstallState {
   return 'none';
 }
 
+/** Where to go after logout: the IdP's end-session URL the backend returned (http/https), a relative path, else "/". */
+export function logoutTarget(redirect: string | null | undefined): string {
+  if (!redirect) return '/';
+  if (redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.includes('\\')) return redirect;
+  try {
+    const u = new URL(redirect);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.href;
+  } catch { /* not a URL */ }
+  return '/';
+}
+
 /** "iOS 18.2" when the build is known, else the raw build the device reported. */
 export function osLabel(d: { os_version: string | null; ios_version: string | null }): string {
   if (d.ios_version) return `iOS ${d.ios_version}`;

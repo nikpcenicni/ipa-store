@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import urlencode, urlsplit
 from authlib.integrations.starlette_client import OAuth
 from .config import settings
 from . import models as m
@@ -66,3 +67,46 @@ def upsert_user(db, sub: str, email: str, name: str, is_admin: bool) -> m.User:
     user.last_login_at = m.utcnow()
     db.commit()
     return user
+
+
+MAX_ID_TOKEN_IN_SESSION = 1500  # the whole signed cookie must stay under the browsers' 4 KB limit
+
+
+def remember_login(session, token: dict):
+    """After start_session: note an OIDC login and keep a small id_token for id_token_hint at logout."""
+    session["oidc"] = 1
+    idt = token.get("id_token")
+    if isinstance(idt, str) and 0 < len(idt) <= MAX_ID_TOKEN_IN_SESSION:
+        session["idt"] = idt
+
+
+def _safe_endpoint(url) -> str | None:
+    """The discovered end_session_endpoint when it is an absolute https URL (http only for an http issuer)."""
+    if not isinstance(url, str) or any(ord(c) < 33 for c in url):
+        return None
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    allowed = {"https"} | ({"http"} if settings.oidc_issuer.startswith("http://") else set())
+    if parts.scheme not in allowed or not parts.netloc or parts.fragment:
+        return None
+    return url
+
+
+async def end_session_url(was_oidc: bool, id_token: str | None) -> str | None:
+    """Where the browser goes to end the IdP session (RP-initiated logout), or None."""
+    if not (settings.oidc_rp_logout and was_oidc and oidc_configured()):
+        return None
+    try:
+        meta = await get_client().load_server_metadata()
+    except Exception as e:  # noqa: BLE001 - logout must still succeed
+        log.warning("OIDC discovery failed at logout, IdP session not ended: %s", e)
+        return None
+    endpoint = _safe_endpoint(meta.get("end_session_endpoint"))
+    if endpoint is None:
+        return None
+    params = {"post_logout_redirect_uri": f"{settings.base_url}/", "client_id": settings.oidc_client_id}
+    if id_token:
+        params["id_token_hint"] = id_token
+    return endpoint + ("&" if urlsplit(endpoint).query else "?") + urlencode(params)

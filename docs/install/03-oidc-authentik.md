@@ -6,6 +6,7 @@ The store needs:
 - the **issuer URL**, client ID and client secret
 - a claim (default `groups`) that contains `ipa-store-admins` for admins
 - the redirect URI `https://<store-domain>/auth/callback`
+- the post-logout redirect URI `https://<store-domain>/` (logging out of the store also logs out of Authentik)
 
 ## 3.1 Run Authentik with the store (optional)
 Skip this if you already run Authentik.
@@ -41,6 +42,10 @@ Regular users need no group. Any user who can log in can register devices and in
    - Client type: **Confidential**
    - Copy **Client ID** and **Client Secret**
    - Redirect URIs: `strict` → `https://ipa.example.com/auth/callback`
+   - Post-logout redirect: add a second redirect URI, `strict` → `https://ipa.example.com/`, and set its type to
+     **Logout** / **Post logout** where your Authentik release offers a type. Releases without that setting end the session and
+     show their own "logged out" page instead of returning to the store, which is fine
+   - Invalidation flow: `default-provider-invalidation-flow` (what Authentik shows when the store logs a user out)
    - Signing key: `authentik Self-signed Certificate` (signs tokens; unrelated to HTTPS)
    - Advanced protocol settings → Scopes: make sure `openid`, `email` and `profile` are selected
 4. **Submit**.
@@ -70,6 +75,7 @@ Create a group `ipa-store-users` with the people allowed in. Then **Applications
 | `OIDC_SCOPES` | `openid email profile` (add `groups` if you created the mapping) |
 | `OIDC_ROLE_CLAIM` | `groups` |
 | `OIDC_ADMIN_VALUE` | `ipa-store-admins` |
+| `OIDC_RP_LOGOUT` | `1` (default): **Log out** ends the Authentik session too, through the provider's `end-session` endpoint. `0` ends only the store's session, so the next login is silent |
 
 The store only uses emails the provider marks verified (`email_verified` in the **Preview** from 3.4), because emails link devices to accounts. If your `email` scope mapping returns `"email_verified": false`, either verify emails in Authentik and adjust the mapping, or set `OIDC_REQUIRE_EMAIL_VERIFIED=0` and make sure users cannot change their own email.
 

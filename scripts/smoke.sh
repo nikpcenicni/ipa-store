@@ -200,5 +200,11 @@ if [ -n "${SMOKE_IPA:-}" ]; then
   fi
 fi
 
+# --- logout: dev login has no IdP session, so there is nowhere else to go ---
+C="$(curl -s -o "$TMP/logout.json" -w '%{http_code}' -X POST -b "$JAR" -c "$JAR" "${H[@]}" "$BASE_URL/auth/logout" || echo 000)"
+python3 -c 'import json,sys;assert json.load(open(sys.argv[1])) == {"redirect": None}' "$TMP/logout.json" 2>/dev/null \
+  && [ "$C" = 200 ] && pass "logout -> 200 {redirect: null}" || fail "logout -> 200 {redirect: null} (got $C)"
+[ "$(code -b "$JAR" "$BASE_URL/api/me")" = 401 ] && pass "after logout /api/me -> 401" || fail "after logout /api/me -> 401"
+
 echo
 if [ "$FAILS" -eq 0 ]; then echo "ALL CHECKS PASSED"; else echo "$FAILS CHECK(S) FAILED"; exit 1; fi

@@ -3,6 +3,7 @@ import { NavLink, useLocation } from 'react-router-dom';
 import { api, Me, Quota } from './api';
 import { Icon, Logo } from './admin/ui';
 import { latestAction, needsAction } from './admin/model';
+import { logoutTarget } from './util';
 
 interface Counts { pending: number; toSign: number; users: number; reports: number; quota: Quota | null }
 const CountsContext = createContext<{ counts: Counts; refresh: () => void }>({
@@ -76,7 +77,9 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
           <div className="side-foot">
             <span className="who">{me.email || me.name} · </span>
             <button type="button" className="link" onClick={() => {
-              api.logout().finally(() => { window.location.href = '/'; });
+              // The backend returns the IdP's end-session URL (RP-initiated logout), or null
+              api.logout().then((r) => { window.location.href = logoutTarget(r?.redirect); },
+                () => { window.location.href = '/'; });
             }}>Log out</button>
           </div>
         </aside>

@@ -104,7 +104,8 @@ def test_logout(user_client):
     assert user_client.get("/auth/logout").status_code == 405  # a link or image cannot log users out
     assert user_client.post("/auth/logout").status_code == 403  # CSRF header required
     assert user_client.get("/api/me").status_code == 200
-    assert user_client.post("/auth/logout", headers=H).status_code == 204
+    r = user_client.post("/auth/logout", headers=H)
+    assert r.status_code == 200 and r.json() == {"redirect": None}  # dev login: no IdP session to end
     assert user_client.get("/api/me").status_code == 401
 
 

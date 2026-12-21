@@ -31,9 +31,9 @@ describe('api.request', () => {
   });
 
   it('logs out with a POST carrying the CSRF header', async () => {
-    const f = vi.fn().mockImplementation(async () => new Response(null, { status: 204 }));
+    const f = vi.fn().mockImplementation(async () => new Response('{"redirect":null}', { status: 200 }));
     vi.stubGlobal('fetch', f);
-    await api.logout();
+    expect(await api.logout()).toEqual({ redirect: null });
     expect(f.mock.calls[0][0]).toBe('/auth/logout');
     expect(f.mock.calls[0][1].method).toBe('POST');
     expect(new Headers(f.mock.calls[0][1].headers).get('X-Requested-With')).toBe('ipa-store');

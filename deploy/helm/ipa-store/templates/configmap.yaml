@@ -15,6 +15,7 @@ data:
   OIDC_ROLE_CLAIM: {{ $c.oidc.roleClaim | quote }}
   OIDC_ADMIN_VALUE: {{ $c.oidc.adminValue | quote }}
   OIDC_REQUIRE_EMAIL_VERIFIED: {{ ternary "1" "0" $c.oidc.requireEmailVerified | quote }}
+  OIDC_RP_LOGOUT: {{ ternary "1" "0" (ne $c.oidc.rpLogout false) | quote }}
   ALLOW_DEV_LOGIN: {{ ternary "1" "0" $c.allowDevLogin | quote }}
   P12_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.p12Key | quote }}
   PROV_PATH: {{ printf "%s/%s" .Values.certs.mountPath .Values.certs.provisioningProfileKey | quote }}

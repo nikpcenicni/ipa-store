@@ -88,6 +88,7 @@ config:
     scopes: openid email profile
     roleClaim: groups
     adminValue: ipa-store-admins
+    # rpLogout: true   # default; register https://ipa.example.com/ as a post-logout redirect URI at the IdP
   sourceAllowedHosts: github.com,objects.githubusercontent.com
   # gotifyUrl: https://gotify.example.com
   # smtp: {host: smtp.example.com, port: 587, user: store@example.com, from: store@example.com, notifyEmailTo: you@example.com}

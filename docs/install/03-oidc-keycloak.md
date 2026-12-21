@@ -9,7 +9,8 @@ Use an existing realm or create one: **Create realm** → name `home`. The issue
 2. **Client authentication: On**. Authentication flow: **Standard flow** only (untick Direct access grants) → **Next**.
 3. Root URL `https://ipa.example.com`
    Valid redirect URIs `https://ipa.example.com/auth/callback`
-   Valid post logout redirect URIs `https://ipa.example.com/`
+   Valid post logout redirect URIs `https://ipa.example.com/` (needed: **Log out** in the store also ends the Keycloak
+   session and returns here; without it Keycloak shows *Invalid redirect uri*)
    Web origins `https://ipa.example.com`
 4. **Save** → **Credentials** tab → copy the **Client secret**.
 
@@ -35,6 +36,7 @@ Check it: **Clients → ipa-store → Client scopes → Evaluate** → pick your
 | `OIDC_SCOPES` | `openid email profile` (the `groups` scope is a default scope, so it is always included) |
 | `OIDC_ROLE_CLAIM` | `groups` |
 | `OIDC_ADMIN_VALUE` | `ipa-store-admins` |
+| `OIDC_RP_LOGOUT` | `1` (default): **Log out** ends the Keycloak session too (`end_session_endpoint`, with `id_token_hint` when the ID token is small enough to keep in the session cookie, else `client_id`). `0` ends only the store's session |
 
 The store only uses emails Keycloak marks verified (`email_verified`), because emails link devices to accounts. Tick **Email verified** on users you create by hand, or turn on **Realm settings → Login → Verify email**. If you cannot, set `OIDC_REQUIRE_EMAIL_VERIFIED=0`, but then make sure users cannot change their own email.
 

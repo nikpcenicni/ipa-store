@@ -39,6 +39,8 @@ class _Settings:
     @property
     def oidc_require_email_verified(self): return _env("OIDC_REQUIRE_EMAIL_VERIFIED", "1") == "1"
     @property
+    def oidc_rp_logout(self): return _env("OIDC_RP_LOGOUT", "1") == "1"
+    @property
     def allow_dev_login(self): return _env("ALLOW_DEV_LOGIN", "0") == "1"
     @property
     def p12_path(self): return _env("P12_PATH", "/certs/dist.p12")
