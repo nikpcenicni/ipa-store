@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { hue, initials } from './model';
 
 const PATHS: Record<string, ReactNode> = {
@@ -21,12 +21,75 @@ const PATHS: Record<string, ReactNode> = {
   box: <path d="M3 7h18v13H3zM3 7l2-3h14l2 3M10 11h4" />,
   check: <path d="m5 12 5 5 9-10" />,
   sync: <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  flag: <path d="M5 21V4m0 0h11l-2 4 2 4H5" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof PATHS | string; size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{PATHS[name]}</svg>
+  );
+}
+
+/** The store's logo: an app grid whose last tile is an install arrow. Same drawing as public/favicon.svg. */
+export function Logo({ size = 32 }: { size?: number }) {
+  const g = `logo-${useId().replace(/:/g, '')}`;
+  return (
+    <svg className="logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id={g} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#5a86ff" /><stop offset="1" stopColor="#2140c4" />
+        </linearGradient>
+      </defs>
+      <rect width="64" height="64" rx="15" fill={`url(#${g})`} />
+      <g fill="#fff">
+        <rect x="13" y="13" width="17" height="17" rx="5" /><rect x="34" y="13" width="17" height="17" rx="5" />
+        <rect x="13" y="34" width="17" height="17" rx="5" />
+      </g>
+      <g fill="none" stroke="#fff" strokeWidth={3.4} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M42.5 34.5v10M38 40.5l4.5 4.5 4.5-4.5" />
+        <path d="M35.5 45.5v2.5a2.5 2.5 0 0 0 2.5 2.5h9a2.5 2.5 0 0 0 2.5-2.5v-2.5" />
+      </g>
+    </svg>
+  );
+}
+
+const STAR = 'M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z';
+
+/** Read-only star rating (value 0-5, halves rounded to the nearest half). */
+export function Stars({ value, size = 14 }: { value: number | null; size?: number }) {
+  const v = Math.round((value ?? 0) * 2) / 2;
+  return (
+    <span className="stars" aria-label={value == null ? 'No ratings' : `${value} out of 5 stars`} role="img">
+      {[1, 2, 3, 4, 5].map((i) => {
+        const fill = v >= i ? 'full' : v >= i - 0.5 ? 'half' : 'empty';
+        return (
+          <svg key={i} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className={`star ${fill}`}>
+            <path d={STAR} className="star-bg" />
+            {fill !== 'empty' && <path d={STAR} className="star-fg" />}
+          </svg>
+        );
+      })}
+    </span>
+  );
+}
+
+/** Pick 1-5 stars; a radio group so it works with keyboard and screen readers. */
+export function StarPicker({ value, onChange, name }: { value: number; onChange: (v: number) => void; name: string }) {
+  return (
+    <div className="star-picker" role="radiogroup" aria-label="Rating">
+      {[1, 2, 3, 4, 5].map((i) => (
+        <label key={i} title={`${i} star${i === 1 ? '' : 's'}`}>
+          <input type="radio" name={name} value={i} checked={value === i} onChange={() => onChange(i)} className="sr-only" />
+          <svg width={30} height={30} viewBox="0 0 24 24" aria-hidden="true" className={`star ${value >= i ? 'full' : 'empty'}`}>
+            <path d={STAR} className="star-bg" />{value >= i && <path d={STAR} className="star-fg" />}
+          </svg>
+          <span className="sr-only">{i} star{i === 1 ? '' : 's'}</span>
+        </label>
+      ))}
+    </div>
   );
 }
 

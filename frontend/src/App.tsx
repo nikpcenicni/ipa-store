@@ -9,6 +9,7 @@ import People from './admin/People';
 import Devices from './admin/Devices';
 import { AppDetail, SourceApps, SourcesList, VersionHistory } from './admin/Sources';
 import Jobs from './admin/Jobs';
+import Reports from './admin/Reports';
 
 const MeContext = createContext<Me | null>(null);
 export const useMe = () => useContext(MeContext);
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/admin/sources/:sourceKey/apps/:appId" element={<AppDetail />} />
           <Route path="/admin/sources/:sourceKey/apps/:appId/history" element={<VersionHistory />} />
           <Route path="/admin/jobs" element={<Jobs />} />
+          <Route path="/admin/reports" element={<Reports />} />
           <Route path="*" element={<Navigate to="/apps" replace />} />
         </Routes>
       </Shell>
