@@ -30,8 +30,11 @@ sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo
 ```bash
 sudo mkdir -p /opt/ipa-store && sudo chown "$USER" /opt/ipa-store
 git clone https://github.com/nikpcenicni/ipa-store.git /opt/ipa-store
-cd /opt/ipa-store/docker
+cd /opt/ipa-store
+git checkout v0.1.0          # the release you want: see CHANGELOG.md or the GitHub releases page
+cd docker
 ```
+The checkout provides the compose file, Caddyfile and docs that match that release. Releases are tagged `vX.Y.Z` ([versioning](../../CONTRIBUTING.md#versioning)); `main` is the development branch.
 
 ## 3. Signing files
 Follow [02-apple-signing.md §2.6](02-apple-signing.md#26-put-the-files-on-the-server). Afterwards:
@@ -76,15 +79,20 @@ Optional:
 | `ASC_ENABLED`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`, `ASC_BUNDLE_ID`, `ASC_CERTIFICATE_ID`, `ASC_AUTO_SYNC` | App Store Connect API automation ([02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api)) |
 
 ## 5. Start
+**Published images (recommended):** set `IPA_STORE_VERSION` in `.env` to the release you checked out (for example `0.1.0`), then:
 ```bash
-docker compose up -d --build                  # first build compiles zsign: 3-5 minutes
+docker compose pull backend frontend
+docker compose up -d
+```
+**Or build from the checkout:** leave `IPA_STORE_VERSION` empty and run `docker compose up -d --build` (the first build compiles zsign: 3-5 minutes).
+
+Then:
+```bash
 docker compose ps                             # backend should become "healthy"
 docker compose logs -f caddy                  # watch for "certificate obtained successfully"
+curl -fsS https://ipa.example.com/healthz     # {"ok":true,"version":"0.1.0"}
 ```
-With the optional services:
-```bash
-docker compose --profile authentik --profile gotify up -d --build
-```
+With the optional services, add `--profile authentik --profile gotify` to the `up` command.
 
 ## 6. Verify
 ```bash

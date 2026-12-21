@@ -20,7 +20,7 @@ The signing files come from a Secret **you** create. The chart never creates it,
 - An ingress controller (e.g. ingress-nginx, Traefik) **or** a Gateway API implementation (e.g. Envoy Gateway, Cilium, Istio)
 - [cert-manager](https://cert-manager.io) with a Let's Encrypt `ClusterIssuer`, or another way to get a publicly trusted certificate
 - A default StorageClass (or set `persistence.*.storageClass`)
-- Container images. The repository's `images` workflow publishes `ghcr.io/<owner>/ipa-store-backend` and `-frontend` on every push to `main` (tags `main`, `sha-<short>`) and on `v*` tags (`1.2.3`). Or build and push them yourself:
+- Container images. Every release publishes `ghcr.io/<owner>/ipa-store-backend` and `-frontend` tagged `X.Y.Z`, `X.Y` and (from 1.0.0) `X`, plus `latest` for the newest final release. Builds of `main` are tagged `main` and `sha-<short>` and are for testing only. The chart defaults to the image tag equal to its `appVersion`, so a released chart pulls matching images. Or build and push them yourself:
   ```bash
   docker build -t registry.example.com/ipa-store-backend:1.0.0 backend && docker push registry.example.com/ipa-store-backend:1.0.0
   docker build -t registry.example.com/ipa-store-frontend:1.0.0 frontend && docker push registry.example.com/ipa-store-frontend:1.0.0
@@ -92,10 +92,8 @@ config:
   # gotifyUrl: https://gotify.example.com
   # smtp: {host: smtp.example.com, port: 587, user: store@example.com, from: store@example.com, notifyEmailTo: you@example.com}
 
-backend:
-  image: {tag: main}
-frontend:
-  image: {tag: main}
+# backend.image.tag and frontend.image.tag default to the chart's appVersion (the release you install).
+# Override only to test a main build: backend: {image: {tag: main}}
 # imagePullSecrets: [{name: ghcr}]
 
 persistence:
@@ -125,6 +123,13 @@ TLS is then configured on the Gateway listener.
 All options are documented in [`values.yaml`](../../deploy/helm/ipa-store/values.yaml).
 
 ## 5. Install
+From the published chart (recommended; pin the version, see [CHANGELOG.md](../../CHANGELOG.md)):
+```bash
+helm upgrade --install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.1.0 -n ipa-store -f my-values.yaml
+kubectl -n ipa-store rollout status deploy/ipa-store-backend
+helm test ipa-store -n ipa-store
+```
+Or from a checkout of the matching tag (`git checkout v0.1.0`):
 ```bash
 helm upgrade --install ipa-store deploy/helm/ipa-store -n ipa-store -f my-values.yaml
 kubectl -n ipa-store rollout status deploy/ipa-store-backend

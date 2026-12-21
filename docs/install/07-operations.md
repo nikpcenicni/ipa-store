@@ -37,19 +37,28 @@ docker compose start backend
 ```
 
 ## Upgrades
+Versions follow [semantic versioning](../../CONTRIBUTING.md#versioning): `X.Y.Z`.
+- **Patch** (`0.4.1` → `0.4.2`): fixes only. Upgrade without reading further.
+- **Minor** (`0.4.x` → `0.5.0`): new features; existing configuration keeps working. Before 1.0.0 a minor release may also contain breaking changes: they are listed first in the release notes, marked **Breaking**, with the steps to take.
+- **Major** (`1.x` → `2.0.0`, from 1.0.0 on): breaking changes. Upgrade one major version at a time and follow the notes.
+
+Check the running version with `curl -fsS https://ipa.example.com/healthz`. Read [CHANGELOG.md](../../CHANGELOG.md) for every version between yours and the target, and back up first.
+
 Docker Compose:
 ```bash
-cd /opt/ipa-store && git pull
-cd docker && docker compose up -d --build
-docker compose ps && curl -fsS https://ipa.example.com/healthz
+cd /opt/ipa-store && git fetch --tags && git checkout vX.Y.Z      # compose file and docs for that release
+cd docker && $EDITOR .env                                           # IPA_STORE_VERSION=X.Y.Z, plus any new settings
+docker compose pull backend frontend && docker compose up -d        # or `up -d --build` if you build from source
+docker compose ps && curl -fsS https://ipa.example.com/healthz     # "version": "X.Y.Z"
 ```
 Kubernetes:
 ```bash
-git pull
-helm upgrade ipa-store deploy/helm/ipa-store -n ipa-store -f my-values.yaml --set backend.image.tag=<new> --set frontend.image.tag=<new>
+helm upgrade ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version X.Y.Z -n ipa-store -f my-values.yaml
 helm test ipa-store -n ipa-store
 ```
-Database tables are created on start-up and new columns are additive. Take a backup before every upgrade anyway.
+To roll back, restore the backup taken before the upgrade and return to the previous version (`IPA_STORE_VERSION`, or `helm rollback`). A newer version may have added database tables; older versions ignore them.
+
+Database tables are created on start-up; schema changes that need more than a new table are breaking changes and come with upgrade steps. Take a backup before every upgrade anyway.
 
 Jobs that were `queued` or `running` when the backend stopped are marked **failed** on start. Re-run them from the UI.
 

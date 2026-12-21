@@ -19,6 +19,9 @@ Admin: [devices](docs/screenshots/4-admin-devices.png) · [sources & versions](d
 |---|---|
 | [docs/install/](docs/install/README.md) | **Installation guides**: prerequisites, Apple signing, Authentik/Keycloak, Docker Compose, Kubernetes, first run, operations, troubleshooting, local development |
 | [ROADMAP.md](ROADMAP.md) | Principles, status, known gaps, planned enhancements |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute, semantic versioning policy, when versions are bumped |
+| [CHANGELOG.md](CHANGELOG.md) | Changes per release, with upgrade notes |
+| [docs/releasing.md](docs/releasing.md) | Release procedure: version bump, tag, published images and Helm chart |
 | [AGENTS.md](AGENTS.md) | Conventions and skills for AI coding agents working on this repo |
 | [docs/manual-steps.md](docs/manual-steps.md) | Steps a human must do (OIDC, certs, Apple Portal loop, device test) |
 | [docs/apple-portal-steps.md](docs/apple-portal-steps.md) | Exact Apple Developer Portal click-path |
@@ -31,10 +34,18 @@ Certificates (`.p12`, `.mobileprovision`) never go in this repo; they are mounte
 
 ## Quick start
 ```bash
-git clone https://github.com/nikpcenicni/ipa-store.git && cd ipa-store/docker
-cp .env.example .env && $EDITOR .env      # see docs/install/04-docker-compose.md
-docker compose up -d --build
+git clone https://github.com/nikpcenicni/ipa-store.git && cd ipa-store
+git checkout v0.1.0 && cd docker          # a release tag; see CHANGELOG.md
+cp .env.example .env && $EDITOR .env      # set IPA_STORE_VERSION=0.1.0; see docs/install/04-docker-compose.md
+docker compose pull backend frontend && docker compose up -d
 ```
+Kubernetes: `helm install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.1.0 -f my-values.yaml` ([guide](docs/install/05-kubernetes.md)).
+
+## Versions
+Releases follow [semantic versioning](CONTRIBUTING.md#versioning) and are tagged `vX.Y.Z`. Each release publishes
+`ghcr.io/nikpcenicni/ipa-store-{backend,frontend}:X.Y.Z`, the Helm chart `oci://ghcr.io/nikpcenicni/charts/ipa-store`
+at the same version, and release notes from [CHANGELOG.md](CHANGELOG.md). Before 1.0.0, minor releases may contain
+breaking changes; they are marked **Breaking** in the notes with upgrade steps.
 
 ## Tests
 ```bash
