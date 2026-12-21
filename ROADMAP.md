@@ -34,6 +34,7 @@ The HTTP contract is in [docs/api-contract.md](docs/api-contract.md).
 - [x] Frontend: Register, Apps, Install, Admin Devices, Admin Sources (mobile-first, dark mode)
 - [x] Admin redesign: sidebar with People, Devices (filters, unassigned section) and Sources as folders (apps with all versions, newest first; sign the newest)
 - [x] GitHub release sources for apps without an AltStore source.json (optional `GITHUB_TOKEN`)
+- [x] Automatic source sync every `SOURCE_SYNC_HOURS` (default 6, skipped while a job runs), and per-source `auto_sign` / `auto_publish` of the newest new version
 - [x] Docker Compose + Caddy (automatic Let's Encrypt), optional Authentik and Gotify profiles
 - [x] Helm chart (Ingress or Gateway API, ServiceMonitor, NetworkPolicy, `helm test`)
 - [x] Smoke test, Apple export validator, pre-launch checklist, operator and install guides
@@ -58,8 +59,6 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 ### Known gaps
 | Gap | Impact | Proposed fix |
 |---|---|---|
-| Sources only sync on "Sync now" | New upstream versions are not noticed automatically | Background scheduler with `SOURCE_SYNC_INTERVAL` (default 6h), skipped while a sign job runs |
-| No automatic sign or publish of new versions | Admin has to click Sign, then Publish | Per-source `auto_sign` / `auto_publish` flags |
 | The zsign per-bundle entitlements patch is carried in this repo | A zsign upgrade can break it; the Dockerfile pins `ZSIGN_COMMIT` and the build fails if the patch no longer applies | Upstream the `ZSIGN_ENTITLEMENTS_DIR` option to zsign |
 | App Store bundle-ID conflicts are flagged by hand | Admin sets *App Store conflict* per app; nothing detects it | Optional bundle-ID override at signing (zsign `-b`), with a warning that Google sign-in, keychain sharing etc. may break |
 | No certificate or profile expiry warning | Installs silently break when the profile expires (12 months) | With ASC automation the expiry dates are known: warn in the UI and notifications. Manual mode: operator-entered dates (Python must not read cert contents) |

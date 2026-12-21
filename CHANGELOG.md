@@ -20,6 +20,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 - Admin → Audit: the audit log, newest first, filtered by action, actor email, text and date range, with **Load more** and **Download CSV** (`GET /api/admin/audit`, `GET /api/admin/audit.csv`; spreadsheet formulas in cells are neutralised).
 - Rate limiting for `/auth/*`, `/register/profile` and `/register/udid` in the backend, so Compose and Kubernetes get it alike: `RATE_LIMIT_PER_MINUTE` requests per client IP per minute (default 30, Helm `config.rateLimitPerMinute`, `0` off), then `429` with `Retry-After`. New metric `ipa_store_rate_limited_total{route}`.
 - Apps without an `iconURL` (uploaded IPAs, GitHub sources) show the icon from the IPA, converted from Apple's CgBI PNG format, when the IPA is uploaded or signed. Existing apps get theirs at the next sign or **Re-sign all apps**.
+- Sources sync automatically every `SOURCE_SYNC_HOURS` (default 6; `0` turns it off; Helm `config.sourceSyncHours`). A round is skipped while a job is queued or running. Sources gain `last_auto_sync_at` and `next_auto_sync_at`.
+- Per-source **Sign new versions automatically** and **Publish them once signed** (`auto_sign`, `auto_publish`, off by default): after a sync, the newest new version of each app is signed and, with `auto_publish`, published like **Publish** does. Set them in Add source or on the source page (`PATCH /api/admin/sources/{id}`, also renames). Each step is notified. Jobs gain `auto`, and the sync response gains `auto_sign_jobs`.
 
 ### Changed
 - Audit entries for added sources record the URL without user info or query string.
