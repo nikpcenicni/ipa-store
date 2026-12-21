@@ -7,7 +7,7 @@ import zipfile
 
 from app import db as dbm, models as m
 from app.services import entitlements, jobs, stats
-from conftest import H, login, fake_udid_body
+from conftest import H, give_approved_device, login, fake_udid_body
 from test_app import seed_published
 from test_entitlements import APOLLO, TEAM, macho
 
@@ -135,6 +135,7 @@ def _install_urls(client):
     with open(signer.signed_path(vid), "wb") as f:
         f.write(b"signed ipa bytes" * 100)
     login(client, "u@example.com")
+    give_approved_device("u@example.com")
     app_id = client.get("/api/apps").json()[0]["id"]
     murl = client.post(f"/api/apps/{app_id}/install-link", headers=H).json()["manifest_url"]
     murl = murl.replace("https://store.example.com", "")

@@ -142,6 +142,10 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
   An app without an `iconURL` (uploaded IPAs, GitHub sources, source entries without one) gets its icon from the IPA
   instead, when it is uploaded or signed (also by *Re-sign all*) and no icon is cached yet (see *Icons from IPAs*).
 - `POST /api/apps/{id}/install-link` → `{"itms_url": "itms-services://?action=download-manifest&url=<urlencoded manifest url>", "manifest_url": "...", "expires_at": "..."}`
+  `409 {"detail": "no approved device"}` when the user has no device with status `approved` (admins included: an admin
+  without an approved device gets 409 too). The SPA checks `GET /api/devices/mine` first: with no approved device it shows
+  *Register this device* (a link to `/register`) instead of Install, and *waiting for approval* when the user only has
+  `pending` devices.
   manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.sig`, sig = urlsafe-base64 HMAC-SHA256 over `app_id.version_id.exp` with the key
   HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
 

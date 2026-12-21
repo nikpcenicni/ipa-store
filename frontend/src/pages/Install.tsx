@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
-import { errMsg, useLoad } from '../util';
+import { errMsg, installState, useLoad } from '../util';
+import { DeviceNotice } from './Apps';
 import { AppIcon, Icon, Stars } from '../admin/ui';
 import { categoryLabel } from '../catalog';
 import { ReportProblem, Reviews } from './Feedback';
@@ -18,6 +19,8 @@ export function browserIssue(ua: string): 'non-ios' | 'not-safari' | null {
 export default function Install() {
   const { appId = '' } = useParams();
   const { data: app, error, reload } = useLoad(() => api.app(appId), appId);
+  const { data: devices } = useLoad(api.myDevices);
+  const state = devices ? installState(devices) : null;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const issue = browserIssue(navigator.userAgent);
@@ -75,7 +78,9 @@ export default function Install() {
               </div>
             )}
             {err && <div className="banner err">{err}</div>}
-            <button className="btn primary block pill" disabled={busy} onClick={install}>{busy ? 'Preparing…' : `Install ${app.name}`}</button>
+            {state === 'approved'
+              ? <button className="btn primary block pill" disabled={busy} onClick={install}>{busy ? 'Preparing…' : `Install ${app.name}`}</button>
+              : state && <DeviceNotice state={state} />}
             {app.published_version?.notes && (
               <section><h2>What’s new</h2><p className="pre-line">{app.published_version.notes}</p></section>
             )}

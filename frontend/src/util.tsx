@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from './api';
+import { ApiError, Device } from './api';
 
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 export const isForbidden = (e: unknown) => e instanceof ApiError && e.status === 403;
+
+/** Whether this user can install: an approved device; only pending ones (waiting for the admin); or none usable. */
+export type InstallState = 'approved' | 'pending' | 'none';
+export function installState(devices: Pick<Device, 'status'>[]): InstallState {
+  if (devices.some((d) => d.status === 'approved')) return 'approved';
+  if (devices.some((d) => d.status === 'pending')) return 'pending';
+  return 'none';
+}
 
 /** "iOS 18.2" when the build is known, else the raw build the device reported. */
 export function osLabel(d: { os_version: string | null; ios_version: string | null }): string {

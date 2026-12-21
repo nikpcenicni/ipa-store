@@ -11,7 +11,7 @@ import pytest
 
 from app import auth, db as dbm, models as m
 from app.services import jobs, source_sync, notify, install_tokens, ipa_info
-from conftest import H, login, make_ipa, fake_udid_body
+from conftest import H, give_approved_device, login, make_ipa, fake_udid_body
 
 
 def new_device(client, udid="00008030-001234567890002E", name="Alice's iPhone"):
@@ -451,6 +451,7 @@ def test_sign_flow_download_sign_publish_install(admin_client, remote):
     assert pub.status_code == 200 and pub.json()["status"] == "published"
     app_id = pub.json()["app_id"]
     assert [a["id"] for a in admin_client.get("/api/apps").json()] == [app_id]
+    give_approved_device("admin@example.com")
     link = admin_client.post(f"/api/apps/{app_id}/install-link", headers=H).json()
     assert link["itms_url"].startswith("itms-services://?action=download-manifest&url=https%3A%2F%2F")
     # iOS: no cookies

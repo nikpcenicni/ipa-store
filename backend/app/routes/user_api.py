@@ -86,8 +86,11 @@ def get_icon(app_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/apps/{app_id}/install-link")
-def install_link(app_id: int, db: Session = Depends(get_db)):
+def install_link(app_id: int, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
     a, pv = _get_published(db, app_id)
+    # iOS refuses an Ad Hoc install on a device that is not in the profile; say so up front (admins too)
+    if db.scalar(select(m.Device.id).where(m.Device.user_id == user.id, m.Device.status == "approved").limit(1)) is None:
+        raise HTTPException(409, "no approved device")
     token, exp = install_tokens.make_token(a.id, pv.id)
     manifest_url = f"{settings.base_url}/manifest/{a.id}.plist?t={token}"
     return {"itms_url": "itms-services://?action=download-manifest&url=" + quote(manifest_url, safe=""),

@@ -1,4 +1,4 @@
-"""Icons from IPAs (CgBI)."""
+"""Install links need an approved device, icons from IPAs (CgBI)."""
 import base64
 import io
 import plistlib
@@ -11,8 +11,8 @@ import pytest
 
 from app import db as dbm, models as m
 from app.services import icons, ipa_icon, jobs, source_sync
-from conftest import H
-from test_app import Remote, add_source
+from conftest import H, give_approved_device, login
+from test_app import Remote, add_source, seed_published
 
 
 # ------------------------------------------------------------------ PNG helpers (independent of ipa_icon)
@@ -282,3 +282,23 @@ def test_download_for_signing_caches_icon_when_source_has_no_icon_url(admin_clie
     job = admin_client.get("/api/admin/jobs").json()[0]
     assert job["status"] == "succeeded" and "icon taken from the IPA" in job["log"]
     assert icons.cached(v["app_id"])[1] == "image/png"
+
+
+# ------------------------------------------------------------------ install link needs an approved device
+
+def test_install_link_requires_approved_device(client):
+    app_id, _ = seed_published()
+    assert client.post(f"/api/apps/{app_id}/install-link", headers=H).status_code == 401
+    login(client, "u@example.com")
+    r = client.post(f"/api/apps/{app_id}/install-link", headers=H)
+    assert r.status_code == 409 and r.json() == {"detail": "no approved device"}
+    for status in ("pending", "rejected", "disabled"):
+        give_approved_device("u@example.com", status=status)
+        assert client.post(f"/api/apps/{app_id}/install-link", headers=H).status_code == 409
+    assert client.post(f"/api/apps/{app_id}/install-link").status_code == 403  # CSRF
+    give_approved_device("u@example.com")
+    assert client.post(f"/api/apps/{app_id}/install-link", headers=H).status_code == 200
+    # another user's approved device does not count, and admins are not exempt
+    login(client, "admin@example.com", True)
+    assert client.post(f"/api/apps/{app_id}/install-link", headers=H).status_code == 409
+    assert client.post("/api/apps/9999/install-link", headers=H).status_code == 404  # unknown app first
