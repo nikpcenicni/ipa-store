@@ -27,11 +27,13 @@ def my_devices(user: m.User = Depends(require_user), db: Session = Depends(get_d
 
 @router.get("/apps")
 def list_apps(db: Session = Depends(get_db)):
+    from .feedback import rating_summaries
+    ratings = rating_summaries(db)
     out = []
     for a in db.scalars(select(m.App).order_by(m.App.name)).all():
         pv = published_version(db, a.id)
         if pv:
-            out.append(schemas.app_out(a, pv))
+            out.append(schemas.app_out(a, pv, ratings.get(a.id)))
     return out
 
 
@@ -45,8 +47,9 @@ def _get_published(db, app_id: int):
 
 @router.get("/apps/{app_id}")
 def get_app(app_id: int, db: Session = Depends(get_db)):
+    from .feedback import rating_summaries
     a, pv = _get_published(db, app_id)
-    return schemas.app_out(a, pv)
+    return schemas.app_out(a, pv, rating_summaries(db, [a.id]).get(a.id))
 
 
 @router.get("/apps/{app_id}/icon")

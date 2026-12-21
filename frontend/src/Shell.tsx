@@ -1,24 +1,24 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { api, Me, Quota } from './api';
-import { Icon } from './admin/ui';
+import { Icon, Logo } from './admin/ui';
 import { latestAction, needsAction } from './admin/model';
 
-interface Counts { pending: number; toSign: number; users: number; quota: Quota | null }
+interface Counts { pending: number; toSign: number; users: number; reports: number; quota: Quota | null }
 const CountsContext = createContext<{ counts: Counts; refresh: () => void }>({
-  counts: { pending: 0, toSign: 0, users: 0, quota: null }, refresh: () => {},
+  counts: { pending: 0, toSign: 0, users: 0, reports: 0, quota: null }, refresh: () => {},
 });
 /** Admin pages call refresh() after changing devices or versions so the sidebar badges stay right. */
 export const useAdminCounts = () => useContext(CountsContext);
 
 function useCounts(admin: boolean) {
-  const [counts, setCounts] = useState<Counts>({ pending: 0, toSign: 0, users: 0, quota: null });
+  const [counts, setCounts] = useState<Counts>({ pending: 0, toSign: 0, users: 0, reports: 0, quota: null });
   const refresh = useCallback(() => {
     if (!admin) return;
-    Promise.all([api.adminDevices(), api.adminApps(), api.users()]).then(([d, apps, users]) => setCounts({
+    Promise.all([api.adminDevices(), api.adminApps(), api.users(), api.adminReports('open')]).then(([d, apps, users, reports]) => setCounts({
       pending: d.devices.filter((x) => x.status === 'pending').length,
       toSign: apps.filter((a) => needsAction(latestAction(a.versions))).length,
-      users: users.length, quota: d.quota,
+      users: users.length, reports: reports.length, quota: d.quota,
     })).catch(() => { /* badges are best effort */ });
   }, [admin]);
   useEffect(() => { refresh(); }, [refresh]);
@@ -29,27 +29,47 @@ export default function Shell({ me, children }: { me: Me; children: ReactNode })
   const value = useCounts(me.is_admin);
   const { counts } = value;
   const link = ({ isActive }: { isActive: boolean }) => `navlink${isActive ? ' active' : ''}`;
+  // Phones: admins get a menu button instead of six nav links squeezed into the header.
+  const [menu, setMenu] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => { setMenu(false); }, [pathname]);
+  useEffect(() => {
+    if (!menu) return;
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [menu]);
+  const attention = counts.pending + counts.toSign + counts.reports > 0;
   return (
     <CountsContext.Provider value={value}>
       <div className="shell">
-        <aside className="side">
+        <aside className={`side${me.is_admin ? ' has-menu' : ''}${menu ? ' open' : ''}`}>
           <NavLink to="/apps" className="brand">
-            <span className="brand-mark" aria-hidden="true">IS</span>
+            <Logo size={34} />
             <span><span className="brand-name">IPA Store</span><br /><span className="xs muted">Ad Hoc</span></span>
           </NavLink>
-          <nav className="groups" aria-label="Main">
+          {me.is_admin && (
+            <button type="button" className="menu-btn" aria-expanded={menu} aria-controls="main-nav"
+              aria-label={menu ? 'Close menu' : `Open menu${attention ? ' (items need attention)' : ''}`} onClick={() => setMenu((m) => !m)}>
+              <Icon name={menu ? 'close' : 'menu'} size={22} />
+              {attention && !menu && <span className="menu-dot" aria-hidden="true" />}
+            </button>
+          )}
+          <nav className="groups" id="main-nav" aria-label="Main">
             <div className="side-label">Store</div>
-            <NavLink to="/apps" className={link}><Icon name="apps" />Apps</NavLink>
-            <NavLink to="/register" className={link}><Icon name="phone" />My devices</NavLink>
+            <NavLink to="/apps" className={link}><Icon name="apps" /><span className="nl">Apps</span></NavLink>
+            <NavLink to="/register" className={link}><Icon name="phone" /><span className="nl">My devices</span></NavLink>
             {me.is_admin && <>
               <div className="side-label">Admin</div>
-              <NavLink to="/admin/users" className={link}><Icon name="people" />People
+              <NavLink to="/admin/users" className={link}><Icon name="people" /><span className="nl">People</span>
                 {counts.users > 0 && <span className="count muted">{counts.users}</span>}</NavLink>
-              <NavLink to="/admin/devices" className={link}><Icon name="devices" />Devices
-                {counts.pending > 0 && <span className="count warn">{counts.pending} pending</span>}</NavLink>
-              <NavLink to="/admin/sources" className={link}><Icon name="folder" />Sources
-                {counts.toSign > 0 && <span className="count new">{counts.toSign} to do</span>}</NavLink>
-              <NavLink to="/admin/jobs" className={link}><Icon name="jobs" />Jobs</NavLink>
+              <NavLink to="/admin/devices" className={link}><Icon name="devices" /><span className="nl">Devices</span>
+                {counts.pending > 0 && <span className="count warn" title={`${counts.pending} pending`}>{counts.pending}<span className="count-word"> pending</span></span>}</NavLink>
+              <NavLink to="/admin/sources" className={link}><Icon name="folder" /><span className="nl">Sources</span>
+                {counts.toSign > 0 && <span className="count new" title={`${counts.toSign} to do`}>{counts.toSign}<span className="count-word"> to do</span></span>}</NavLink>
+              <NavLink to="/admin/reports" className={link}><Icon name="flag" /><span className="nl">Reports</span>
+                {counts.reports > 0 && <span className="count warn" title={`${counts.reports} open`}>{counts.reports}<span className="count-word"> open</span></span>}</NavLink>
+              <NavLink to="/admin/jobs" className={link}><Icon name="jobs" /><span className="nl">Jobs</span></NavLink>
             </>}
           </nav>
           <div className="side-foot">

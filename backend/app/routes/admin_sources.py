@@ -101,6 +101,10 @@ def update_app(app_id: int, body: schemas.AppPatch, db: Session = Depends(get_db
         if len(val) > 100:
             raise HTTPException(400, "replaces_app is at most 100 characters")
         a.replaces_app = val or None
+    if "category" in body.model_fields_set:
+        if body.category is not None and body.category not in schemas.CATEGORIES:
+            raise HTTPException(400, "category must be one of " + ", ".join(schemas.CATEGORIES))
+        a.category = body.category
     db.commit()
     return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)))
 

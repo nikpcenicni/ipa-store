@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AdminApp, api, Source, Version } from '../api';
+import { AdminApp, api, Category, Source, Version } from '../api';
+import { CATEGORY_LABELS, CATEGORY_ORDER, categoryLabel } from '../catalog';
 import { useAdminCounts } from '../Shell';
 import { Badge, errMsg, fmtDate, isForbidden, NotAuthorized } from '../util';
 import AddSourceDialog from './AddSource';
@@ -110,6 +111,15 @@ export function SourcesList() {
     } catch (err) { setMsg({ kind: 'err', text: errMsg(err) }); } finally { setUploading(false); reload(); }
   }
 
+  async function resign() {
+    if (!confirm('Re-sign ALL published apps with the current provisioning profile? Only do this after replacing the profile file on the server.')) return;
+    setMsg(null);
+    try {
+      const r = await api.resignAll();
+      setMsg({ kind: 'ok', text: `Re-sign job #${r.job_id} queued. Follow it under Jobs.` });
+    } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { reload(); }
+  }
+
   async function remove(s: Source) {
     if (!confirm(`Delete the source "${s.name}"? Its versions stay, listed under Manual uploads.`)) return;
     try { await api.deleteSource(s.id); setMsg({ kind: 'ok', text: `Deleted ${s.name}.` }); }
@@ -126,6 +136,9 @@ export function SourcesList() {
           {uploading ? 'Uploading…' : 'Upload .ipa'}
           <input type="file" accept=".ipa" hidden disabled={uploading} onChange={upload} />
         </label>
+        <button type="button" className="btn" onClick={resign} title="Sign every published app again with the current profile, e.g. after replacing it">
+          <Icon name="sync" size={16} />Re-sign all apps
+        </button>
       </div>
       {error && <div className="banner err">{error}</div>}
       {msg && <div className={`banner ${msg.kind}`} role="status">{msg.text}</div>}
@@ -340,10 +353,36 @@ export function AppDetail() {
             <h2 style={{ marginBottom: 8 }}>Information</h2>
             <dl className="info">{info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </section>
+          <CategoryField app={app} reload={reload} setMsg={setMsg} />
           <ReplacesApp app={app} reload={reload} setMsg={setMsg} />
         </div>
       </article>
     </div>
+  );
+}
+
+/** The app's category on the Apps page: the source's, unless an admin picks one. */
+function CategoryField({ app, reload, setMsg }: { app: AdminApp; reload: () => Promise<void>; setMsg: (m: Msg) => void }) {
+  const [busy, setBusy] = useState(false);
+  const value = app.category_override ? app.category ?? '' : '';
+  async function change(v: string) {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.updateApp(app.id, { category: (v || null) as Category | null });
+      setMsg({ kind: 'ok', text: `Category: ${categoryLabel(r.category)}.` });
+      await reload();
+    } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { setBusy(false); }
+  }
+  return (
+    <section>
+      <h2 style={{ marginBottom: 8 }}>Category</h2>
+      <label className="field">Shown on the Apps page under
+        <select value={value} disabled={busy} onChange={(e) => change(e.target.value)}>
+          <option value="">{app.source_category ? `From the source: ${CATEGORY_LABELS[app.source_category]}` : 'None (listed under More apps)'}</option>
+          {CATEGORY_ORDER.map((c) => <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>)}
+        </select>
+      </label>
+    </section>
   );
 }
 

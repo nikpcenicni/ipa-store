@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { errMsg, useLoad } from '../util';
-import { AppIcon, Icon } from '../admin/ui';
+import { AppIcon, Icon, Stars } from '../admin/ui';
+import { categoryLabel } from '../catalog';
+import { ReportProblem, Reviews } from './Feedback';
 import { fmtSize, shortDate } from '../admin/model';
 import { readInstalled, rememberInstall, resignedSince } from './installMemory';
 
@@ -15,7 +17,7 @@ export function browserIssue(ua: string): 'non-ios' | 'not-safari' | null {
 
 export default function Install() {
   const { appId = '' } = useParams();
-  const { data: app, error } = useLoad(() => api.app(appId));
+  const { data: app, error, reload } = useLoad(() => api.app(appId), appId);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const issue = browserIssue(navigator.userAgent);
@@ -44,7 +46,12 @@ export default function Install() {
             <div className="grow" style={{ flexBasis: 220 }}>
               <h1>{app.name}</h1>
               <div className="muted">{app.developer}</div>
+              {app.rating.count > 0 && (
+                <a href="#reviews-h" className="rating-line"><Stars value={app.rating.average} size={14} />
+                  <span className="small">{app.rating.average?.toFixed(1)} · {app.rating.count} rating{app.rating.count === 1 ? '' : 's'}</span></a>
+              )}
               <div className="chips">
+                {app.category && <span className="chip">{categoryLabel(app.category)}</span>}
                 {app.published_version && <span className="chip"><Icon name="tag" size={13} />{app.published_version.version}</span>}
                 {app.published_version?.size ? <span className="chip"><Icon name="box" size={13} />{fmtSize(app.published_version.size)}</span> : null}
                 {pv?.signed_at && <span className="chip" title="When this build was last signed for the registered devices">Signed {shortDate(pv.signed_at)}</span>}
@@ -83,6 +90,8 @@ export default function Install() {
               and install again. If an install is stuck on “Waiting…”, touch and hold the icon, tap <em>Cancel Download</em>, and restart the device
               before installing anything else.
             </p>
+            <Reviews app={app} onChange={reload} />
+            <ReportProblem app={app} />
           </div>
         </article>
       )}

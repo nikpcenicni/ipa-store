@@ -16,9 +16,21 @@ export interface Version {
   created_at: string; signed_at: string | null; error: string | null; app_name?: string;
   notes: string | null; released_at: string | null;
 }
+export type Category = 'developer' | 'entertainment' | 'games' | 'lifestyle' | 'other' | 'photo-video' | 'social' | 'utilities';
+export interface RatingSummary { average: number | null; count: number; histogram: Record<'1' | '2' | '3' | '4' | '5', number> }
 export interface App {
   id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
-  description: string | null; replaces_app: string | null; published_version: Version | null;
+  description: string | null; replaces_app: string | null; category: Category | null; rating: RatingSummary;
+  published_version: Version | null;
+}
+export interface Review {
+  id: number; app_id: number; rating: number; text: string | null; version: string | null; author: string;
+  created_at: string; updated_at: string; mine: boolean;
+}
+export type ReportKind = 'wont-install' | 'crashes' | 'feature-broken' | 'outdated' | 'other';
+export interface Report {
+  id: number; app_id: number; app_name: string | null; version: string | null; kind: ReportKind; text: string;
+  status: 'open' | 'resolved'; admin_note: string | null; created_at: string; resolved_at: string | null; user_email?: string | null;
 }
 export type SourceKind = 'altstore' | 'github';
 export interface Source {
@@ -34,6 +46,7 @@ export interface GithubPreview {
 export interface AdminApp {
   id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
   description: string | null; replaces_app: string | null; source_ids: (number | null)[]; versions: Version[];
+  category: Category | null; source_category: Category | null; category_override: boolean;
 }
 export interface UserSummary {
   id: number; email: string; name: string | null; is_admin: boolean; created_at: string; last_login_at: string | null;
@@ -97,6 +110,18 @@ export const api = {
   myDevices: () => request<Device[]>('/api/devices/mine'),
   apps: () => request<App[]>('/api/apps'),
   app: (id: number | string) => request<App>(`/api/apps/${id}`),
+  reviews: (id: number | string) => request<{ summary: RatingSummary; mine: Review | null; reviews: Review[] }>(`/api/apps/${id}/reviews`),
+  putReview: (id: number | string, rating: number, text: string) =>
+    request<Review>(`/api/apps/${id}/review`, { method: 'PUT', ...json({ rating, text }) }),
+  deleteReview: (id: number | string) => request<void>(`/api/apps/${id}/review`, { method: 'DELETE' }),
+  report: (id: number | string, kind: ReportKind, text: string) =>
+    request<Report>(`/api/apps/${id}/reports`, { method: 'POST', ...json({ kind, text }) }),
+  myReports: () => request<Report[]>('/api/reports/mine'),
+  adminReports: (status?: 'open' | 'resolved') => request<Report[]>(`/api/admin/reports${status ? `?status=${status}` : ''}`),
+  resolveReport: (id: number, note: string) =>
+    request<Report>(`/api/admin/reports/${id}/resolve`, { method: 'POST', ...json({ note: note.trim() || null }) }),
+  reopenReport: (id: number) => request<Report>(`/api/admin/reports/${id}/reopen`, { method: 'POST' }),
+  adminDeleteReview: (id: number) => request<void>(`/api/admin/reviews/${id}`, { method: 'DELETE' }),
   installLink: (id: number | string) =>
     request<{ itms_url: string; manifest_url: string; expires_at: string }>(`/api/apps/${id}/install-link`, { method: 'POST' }),
   adminDevices: () => request<{ devices: Device[]; quota: Quota }>('/api/admin/devices'),
@@ -122,7 +147,7 @@ export const api = {
   githubPreview: (url: string, asset_pattern: string, include_prereleases: boolean) =>
     request<GithubPreview>('/api/admin/sources/github/preview', { method: 'POST', ...json({ url, asset_pattern, include_prereleases }) }),
   adminApps: () => request<AdminApp[]>('/api/admin/apps'),
-  updateApp: (id: number, body: { replaces_app: string | null }) =>
+  updateApp: (id: number, body: { replaces_app?: string | null; category?: Category | null }) =>
     request<AdminApp>(`/api/admin/apps/${id}`, { method: 'PATCH', ...json(body) }),
   users: () => request<UserSummary[]>('/api/admin/users'),
   deleteSource: (id: number) => request<void>(`/api/admin/sources/${id}`, { method: 'DELETE' }),

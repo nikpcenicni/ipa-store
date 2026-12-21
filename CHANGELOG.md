@@ -10,6 +10,18 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Added
+- Ratings and reviews: users rate apps 1–5 stars with an optional review on the app's page; the Apps list shows the average. Admins can remove reviews (audited). `GET /api/apps/{id}/reviews`, `PUT`/`DELETE /api/apps/{id}/review`, `DELETE /api/admin/reviews/{id}`.
+- Issue reports: **Report a problem** on an app's page (won't install, crashes, a feature is broken, outdated, other). Admins are notified and handle them under **Admin → Reports**; a note on resolving is shown to the reporter. `POST /api/apps/{id}/reports`, `GET /api/reports/mine`, `GET /api/admin/reports`, `POST /api/admin/reports/{id}/resolve|reopen`.
+- App categories (AltStore's set: Games, Entertainment, Photo & Video, Social, Utilities, Lifestyle, Developer, Other). Taken from an AltStore source's `category`; admins can set or override it on the app's page (`PATCH /api/admin/apps/{id}` `category`).
+- A logo, used in the header and as the favicon and home-screen icon (`favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`).
+
+### Changed
+- The Apps page is a grid of app cards grouped by category, with category filters, sorting (name, top rated, recently updated), ratings and a *New* tag for builds signed in the last 14 days. The search box is a normal height again (it was 240px tall).
+- **Re-sign all apps** moved from Devices to Sources.
+- On start-up the backend creates the new `reviews` and `issue_reports` tables and adds `apps.category` and `apps.source_category`; no manual migration is needed.
+- Phones: admins get a menu button instead of the row of nav links; nothing on any page scrolls sideways any more (device filters wrap, job logs wrap long paths, and text fields are 16px so iOS doesn't zoom in on them).
+
 ## [0.2.0-rc.2] - 2026-12-21
 
 ### Upgrading

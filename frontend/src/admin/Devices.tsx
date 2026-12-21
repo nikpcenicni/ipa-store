@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError, AppleStatus, Device } from '../api';
 import ApplePanel from '../ApplePanel';
 import ImportDevices from '../ImportDevices';
@@ -72,16 +72,6 @@ export default function Devices() {
     } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { setBusy(false); await changed(); }
   }
 
-  async function resign() {
-    if (!confirm('Re-sign ALL published apps with the current provisioning profile? Only do this after replacing the profile file on the server.')) return;
-    setMsg(null);
-    try {
-      const r = await api.resignAll();
-      setMsg({ kind: 'ok', text: `Re-sign job #${r.job_id} queued. Follow it under Jobs.` });
-      setTick((t) => t + 1);
-    } catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); }
-  }
-
   const count = (f: Facet) => devices.filter(facetTest(f)).length;
   const groups: { title: string; items: { f: Facet; label: string; dot: string }[] }[] = [
     { title: 'Needs attention', items: [{ f: 'unassigned', label: 'Unassigned', dot: 'pending' }, { f: 'pending', label: 'Pending approval', dot: 'pending' }] },
@@ -110,7 +100,7 @@ export default function Devices() {
       {next !== undefined && !auto && (
         <div className="banner warn">
           <strong>Next:</strong> download the Apple import file, import it in the Apple Developer Portal, regenerate the Ad Hoc profile,
-          replace the profile file on the server, then click <em>Re-sign all apps</em>.
+          replace the profile file on the server, then click <em>Re-sign all apps</em> under <Link to="/admin/sources">Sources</Link>.
           {next ? ` (Job #${next} was started automatically but is only useful once the profile is replaced.)` : ''}
         </div>
       )}
@@ -134,7 +124,6 @@ export default function Devices() {
           </div>
           <div className="row wrap">
             <a className="btn sm" href="/api/admin/devices/export.txt" download>Download Apple import file</a>
-            <button type="button" className="btn sm" onClick={resign}>Re-sign all apps</button>
           </div>
           {(facet === 'unassigned' || (facet === 'all' && unowned.length > 0)) && (
             <div className="banner un small">
