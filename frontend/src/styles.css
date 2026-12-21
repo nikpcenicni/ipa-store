@@ -128,9 +128,10 @@ button { cursor:pointer; }
 input[type=text], input[type=url], input[type=email], input[type=search], input:not([type]), select, textarea {
   width:100%; min-height:40px; padding:8px 12px; border:1px solid var(--inputline); border-radius:9px; background:var(--input); color:var(--fg); font-size:15px; }
 input[type=file] { font-size:14px; }
+input[type=date] { width:100%; min-height:40px; padding:6px 10px; border:1px solid var(--inputline); border-radius:9px; background:var(--input); color:var(--fg); font-size:15px; }
 /* iOS Safari zooms into fields under 16px on focus, which pushes the page off the sides */
 @media (max-width: 720px) {
-  input[type=text], input[type=url], input[type=email], input[type=search], input:not([type]), select, textarea, input.mono, textarea.mono { font-size:16px; }
+  input[type=text], input[type=url], input[type=email], input[type=search], input:not([type]), input[type=date], select, textarea, input.mono, textarea.mono { font-size:16px; }
 }
 label.field { display:flex; flex-direction:column; gap:6px; font-size:13px; font-weight:600; color:var(--fg2); }
 .search { display:flex; align-items:center; gap:8px; min-height:40px; padding:0 12px; border:1px solid var(--inputline); border-radius:9px; background:var(--input); flex:1 1 240px; min-width:0; }
@@ -316,5 +317,11 @@ details.card > summary { cursor:pointer; }
   .app-card .icon.lg { width:56px; height:56px; border-radius:13px; }
   .toolbar .search { max-width:none; }
 }
+.audit-filters { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap:10px 12px; align-items:end; }
+.audit-filters .btns { display:flex; gap:8px; flex-wrap:wrap; }
+.list > .item.audit-item { display:block; }
+.audit-item > * + * { margin-top:4px; }
+.audit-item .act { font-family:ui-monospace, Menlo, monospace; font-size:.85rem; font-weight:600; }
+.audit-item .tgt, .audit-item .det { overflow-wrap:anywhere; }
 .steps { margin:0; padding-left:1.2em; display:flex; flex-direction:column; gap:6px; }
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }

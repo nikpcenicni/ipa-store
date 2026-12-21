@@ -64,7 +64,6 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 | App Store bundle-ID conflicts are flagged by hand | Admin sets *App Store conflict* per app; nothing detects it | Optional bundle-ID override at signing (zsign `-b`), with a warning that Google sign-in, keychain sharing etc. may break |
 | Install links are issued to any logged-in user, even one with no approved device | Harmless, because iOS refuses the install, but the error is confusing | Only show Install when the user has an approved device, otherwise link to /register |
 | Uploaded IPAs have no icon | Letter placeholder in the UI | Extract `CFBundleIcons` PNG from the IPA (decode Apple's CgBI PNG variant) |
-| Audit log has no UI | Only visible in the database | Admin → Audit page, CSV export |
 | No certificate or profile expiry warning | Installs silently break when the profile expires (12 months) | With ASC automation the expiry dates are known: warn in the UI and notifications. Manual mode: operator-entered dates (Python must not read cert contents) |
 | No re-sign "after the profile changed" detection | Operator can forget the Re-sign step | Store the mtime and size of `PROV_PATH` (no content read); show a banner when it changes and no re-sign has run since |
 | SQLite and in-process jobs limit you to one backend replica | No HA | Acceptable for under 20 users. Postgres plus an external queue if this ever grows |

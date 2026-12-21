@@ -14,7 +14,7 @@ iPhone / browser ──HTTPS──> Caddy (docker/Caddyfile, :443)
 
 SPA routes (client side, react-router): `/`, `/apps`, `/install/:appId`, `/register`,
 `/admin/users`, `/admin/devices`, `/admin/reports`, `/admin/sources`, `/admin/sources/:sourceKey`,
-`/admin/sources/:sourceKey/apps/:appId`, `/admin/sources/:sourceKey/apps/:appId/history`, `/admin/jobs`
+`/admin/sources/:sourceKey/apps/:appId`, `/admin/sources/:sourceKey/apps/:appId/history`, `/admin/jobs`, `/admin/audit`
 (`:sourceKey` is a source id, `all`, or `uploads` for versions without a source). Note `/register` (SPA page) vs
 `/register/profile` and `/register/udid` (backend) — Caddy matches the two
 backend paths exactly.
@@ -182,6 +182,10 @@ POST /api/admin/resign-all              → 202 {"job_id": int}
 GET  /api/admin/jobs?limit=20           → [Job]
 GET  /api/admin/jobs/{id}               → Job
 
+GET  /api/admin/audit?action=&actor=&q=&since=&until=&before=&limit=50
+                                        → {"items": [AuditEntry], "next_before": int|null}   (see Audit log)
+GET  /api/admin/audit.csv?action=&actor=&q=&since=&until=
+                                        → text/csv, every matching entry (see Audit log)
 
 GET  /api/admin/users                   → [UserSummary]   (every user, ordered by name then email)
 
@@ -220,6 +224,32 @@ job when it finishes (also when it fails), so every approval still ends in a re-
 device also queues `apple_sync`, which, like every sync, ends in a re-sign.
 Operator still must import the export into Apple Portal and replace `PROV_PATH` BEFORE that job is useful; the UI must say so
 and offer a "Re-sign all apps" button for after the profile is replaced.
+
+### Audit log
+
+State changes are recorded in `audit_log` (`action` is dotted: `device.approve`, `device.register`, `source.add`,
+`version.publish`, `report.resolve`, `resign_all`, ...). Entries hold UDIDs, ids, emails, names, source URLs (without
+user info, query or fragment) and counts, never tokens, passwords, keys, certificates or profiles.
+
+Filters (all optional, combined with AND; empty = not set):
+- `action`: entries whose action starts with it (`device.` or `device` for every device action, `device.approve` for one).
+- `actor`: case-insensitive substring of the acting user's email. Entries without a user never match.
+- `q`: case-insensitive substring of `target` or `detail`.
+- `since` / `until`: ISO-8601 date (`2026-12-01`) or date-time; a time without an offset is UTC. `since` is inclusive;
+  `until` is inclusive, and a date-only `until` covers that whole day. Unparseable → 400.
+
+`/audit` returns newest first (by id). `limit` is clamped to 1–200 (default 50). `before` (an id) returns only older
+entries: pass the previous page's `next_before`, which is null on the last page. `/audit.csv` streams every matching
+entry, newest first, `Content-Disposition: attachment; filename="audit-log.csv"`, `Cache-Control: no-store`, header row
+`id,created_at,actor_email,actor_user_id,action,target,detail`, every cell quoted, `\r\n` line endings. A cell that starts
+with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'` so spreadsheets do not run it as a formula (OWASP
+CSV injection).
+
+```
+AuditEntry {"id": int, "created_at": str, "actor_user_id": int|null, "actor_email": str|null, "actor_name": str|null,
+            "action": str, "target": str|null, "detail": str|null}
+            actor_email/actor_name null when there is no actor or the user no longer exists
+```
 
 ### Sources
 

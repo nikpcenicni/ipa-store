@@ -136,10 +136,14 @@ Failures to notify are logged and never block the action.
 
 ## Logs and audit
 - `docker compose logs backend` / `kubectl logs deploy/ipa-store-backend`: the `P12_PASSWORD` value is always redacted.
-- Approvals, rejections, disables, re-signs and source changes are written to the `audit_log` table:
-  ```bash
-  docker compose exec backend python -c "import sqlite3;[print(r) for r in sqlite3.connect('/data/store.db').execute('select * from audit_log order by id desc limit 20')]"
-  ```
+- Enrollments, approvals, rejections, disables, renames, imports and assignments, signing, publishing, re-signs,
+  source changes, App Store Connect jobs and report moderation are written to the audit log. **Admin → Audit** lists
+  them newest first, with filters for the action (`device.` for every device action, `device.approve` for one), the
+  actor's email, text in the target or detail (a UDID, an id, a URL) and a date range in UTC, and **Load more** for older
+  entries. **Download CSV** exports every entry matching the filters (`GET /api/admin/audit.csv`); cells that a
+  spreadsheet would run as a formula start with `'`.
+- Entries never hold tokens, passwords, keys, certificates or profiles. Source URLs are recorded without user info
+  or query string.
 
 ## Rate limiting
 The backend limits `/auth/*` (login and callback), `/register/profile` and `/register/udid` to `RATE_LIMIT_PER_MINUTE`
@@ -163,4 +167,5 @@ is two requests and an enrollment two or three, so people are not affected; it s
 - [ ] Only intended users can log in at the IdP (group or flow restriction)
 - [ ] `/metrics` not reachable from the internet
 - [ ] `RATE_LIMIT_PER_MINUTE` is not `0`, and the backend is reachable only through the proxy (Helm: `networkPolicy.enabled`)
+- [ ] Look through Admin → Audit now and then for approvals, assignments and sources you do not recognise
 - [ ] Backups are taken **and** a restore has been tested

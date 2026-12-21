@@ -24,6 +24,8 @@ const PATHS: Record<string, ReactNode> = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   flag: <path d="M5 21V4m0 0h11l-2 4 2 4H5" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  audit: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h3" /></>,
+  download: <path d="M12 4v12M7 11l5 5 5-5M5 20h14" />,
 };
 
 export function Icon({ name, size = 18 }: { name: keyof typeof PATHS | string; size?: number }) {

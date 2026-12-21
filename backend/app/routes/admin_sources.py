@@ -41,7 +41,7 @@ def add_source(body: schemas.SourceIn, admin: m.User = Depends(require_admin), d
         s.include_prereleases = body.include_prereleases
     db.add(s)
     db.commit()
-    audit.record(db, admin, "source.add", str(s.id), s.url)
+    audit.record(db, admin, "source.add", str(s.id), audit.safe_url(s.url))
     return schemas.source_out(s)
 
 

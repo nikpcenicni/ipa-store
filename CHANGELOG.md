@@ -17,9 +17,11 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 - Devices show their iOS version (`iOS 18.2`) instead of the build they reported (`22C152`). Devices gain an `ios_version` field. The build table ships with the store (`scripts/update-ios-builds.py`, data from ipsw.me) and a weekly workflow keeps it current; set `IOS_BUILDS_URL` to download it on a schedule (`IOS_BUILDS_SYNC_HOURS`, off by default).
 - Contributors: end-to-end browser tests (`e2e/`, Playwright with Chromium) run on every pull request against the real backend and the built frontend: login and the admin boundary, approving a device, publishing and installing an app, and phone-width layout. See [Local development › End-to-end tests](docs/install/09-local-development.md#end-to-end-tests).
 
+- Admin → Audit: the audit log, newest first, filtered by action, actor email, text and date range, with **Load more** and **Download CSV** (`GET /api/admin/audit`, `GET /api/admin/audit.csv`; spreadsheet formulas in cells are neutralised).
 - Rate limiting for `/auth/*`, `/register/profile` and `/register/udid` in the backend, so Compose and Kubernetes get it alike: `RATE_LIMIT_PER_MINUTE` requests per client IP per minute (default 30, Helm `config.rateLimitPerMinute`, `0` off), then `429` with `Retry-After`. New metric `ipa_store_rate_limited_total{route}`.
 
 ### Changed
+- Audit entries for added sources record the URL without user info or query string.
 - **Breaking** (Compose `authentik` profile only): Authentik defaults to `2026.11.1` (was `2025.2.4`). Authentik no longer uses Redis, so the `authentik-redis` service and its volume are gone, and Authentik's files now live in the `authentik_data` volume mounted at `/data` (was `authentik_media` at `/media`). If you run this profile: back up the `authentik_db` volume, read Authentik's release notes between your version and 2026.11, and move any custom media into the new volume. Or pin `AUTHENTIK_TAG` to your current version until you are ready.
 
 ## [0.3.0] - 2026-12-21
