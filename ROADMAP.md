@@ -60,7 +60,7 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 ### Known gaps
 | Gap | Impact | Proposed fix |
 |---|---|---|
-| The zsign per-bundle entitlements patch is carried in this repo | A zsign upgrade can break it; the Dockerfile pins `ZSIGN_COMMIT` and the build fails if the patch no longer applies | Upstream the `ZSIGN_ENTITLEMENTS_DIR` option to zsign |
+| The zsign patches (per-bundle entitlements, password from the environment) are carried in this repo | A zsign upgrade can break them; the Dockerfile pins `ZSIGN_COMMIT` and the build fails if a patch no longer applies | Upstream the `ZSIGN_ENTITLEMENTS_DIR` option (and `ZSIGN_P12_PASSWORD`) to zsign: the PR is prepared in [`backend/zsign/UPSTREAM.md`](backend/zsign/UPSTREAM.md), waiting to be submitted and merged |
 | SQLite and in-process jobs limit you to one backend replica | No HA | Acceptable for under 20 users. Postgres plus an external queue if this ever grows |
 | The UDID payload's signature is not verified | Someone holding a registration token can submit any UDID, not only their phone's. It still lands as `pending`, and enrollment can no longer change or take over existing devices | Verify the CMS signature against Apple's device CA chain (needs a vetted CA bundle and a CMS library, since `cryptography` cannot verify PKCS#7) |
 

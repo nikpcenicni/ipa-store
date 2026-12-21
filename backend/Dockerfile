@@ -8,7 +8,7 @@ ARG ZSIGN_COMMIT=9299685bab7ef99827e06e5dfda93af747386590
 RUN git init -q /src/zsign && cd /src/zsign \
     && git remote add origin https://github.com/zhlynn/zsign.git \
     && git fetch -q --depth 1 origin "$ZSIGN_COMMIT" && git checkout -q FETCH_HEAD
-# The store's zsign patches (see each patch header):
+# The store's zsign patches (see each patch header and zsign/UPSTREAM.md):
 # - per-bundle entitlements (ZSIGN_ENTITLEMENTS_DIR), so app extensions keep their own identity
 # - the p12 password from ZSIGN_P12_PASSWORD, so it is not on the command line
 COPY zsign/per-bundle-entitlements.patch zsign/p12-password-env.patch /src/
