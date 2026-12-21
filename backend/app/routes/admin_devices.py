@@ -1,12 +1,13 @@
 import re
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 from ..db import get_db
 from ..deps import admin_deps, require_admin
 from .. import models as m, schemas
-from ..services import audit, jobs, notify
+from ..config import settings
+from ..services import asc, audit, device_links, jobs, notify
 
 router = APIRouter(prefix="/api/admin", dependencies=admin_deps)
 
@@ -21,7 +22,56 @@ def _dev(db, device_id: int) -> m.Device:
 @router.get("/devices")
 def list_devices(db: Session = Depends(get_db)):
     rows = db.scalars(select(m.Device).options(joinedload(m.Device.user)).order_by(m.Device.id)).all()
-    return {"devices": [schemas.device_out(d, with_email=True) for d in rows], "quota": schemas.quota(db)}
+    claims = {c.device_id: c.email for c in db.scalars(select(m.DeviceClaim))}
+    return {"devices": [schemas.device_out(d, with_email=True, claim_email=claims.get(d.id)) for d in rows],
+            "quota": schemas.quota(db)}
+
+
+def _import_result(db, imported: int, approved: int, skipped: list[dict]):
+    job_id = jobs.after_device_change(db) if approved else None
+    return {"imported": imported, "skipped": skipped, "job_id": job_id, "quota": schemas.quota(db)}
+
+
+@router.post("/devices/import")
+async def import_file(file: UploadFile = File(...), admin: m.User = Depends(require_admin),
+                      db: Session = Depends(get_db)):
+    data = await file.read(1024 * 1024 + 1)
+    if len(data) > 1024 * 1024:
+        raise HTTPException(413, "file too large")
+    try:
+        rows = device_links.parse_device_file(data)
+    except device_links.DeviceFileError as e:
+        raise HTTPException(400, str(e))
+    skipped = [{"udid": u[:64], "reason": f"platform {p!r} is not ios"} for u, _, p in rows if p != "ios"]
+    imported, approved, more = device_links.import_devices(
+        db, admin, [(u, n, "approved") for u, n, p in rows if p == "ios"], "file")
+    return _import_result(db, imported, approved, skipped + more)
+
+
+@router.post("/devices/import-apple")
+def import_apple(admin: m.User = Depends(require_admin), db: Session = Depends(get_db)):
+    if not settings.asc_enabled:
+        raise HTTPException(409, "App Store Connect automation is disabled")
+    try:
+        team = asc.team_devices()
+    except asc.AscError as e:
+        raise HTTPException(502, str(e))
+    rows = [(d["udid"], d["name"], "disabled" if d["status"] == "DISABLED" else "approved") for d in team]
+    imported, approved, skipped = device_links.import_devices(db, admin, rows, "apple")
+    return _import_result(db, imported, approved, skipped)
+
+
+@router.post("/devices/{device_id}/assign")
+def assign(device_id: int, body: schemas.AssignIn, admin: m.User = Depends(require_admin),
+           db: Session = Depends(get_db)):
+    d = _dev(db, device_id)
+    email = device_links.norm_email(body.email)
+    if email and ("@" not in email or len(email) > 320):
+        raise HTTPException(400, "invalid email")
+    device_links.assign(db, admin, d, email)
+    db.refresh(d)
+    c = device_links.claim_for(db, d.id)
+    return schemas.device_out(d, with_email=True, claim_email=c.email if c else None)
 
 
 @router.get("/devices/export.txt")

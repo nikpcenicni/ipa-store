@@ -114,6 +114,16 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class DeviceClaim(Base):
+    """Admin assignment of an unowned device to an email that has not logged in yet."""
+    __tablename__ = "device_claims"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), unique=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    created_by: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class AppleState(Base):
     """Single row (id=1): what the App Store Connect automation created last."""
     __tablename__ = "apple_state"
