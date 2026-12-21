@@ -94,6 +94,9 @@ python3 "$HERE/validate-udid-csv.py" "$TMP/export.txt" >/dev/null && pass "expor
 C="$(code "$BASE_URL/manifest/1.plist?t=bogus")"
 { [ "$C" = 403 ] || [ "$C" = 404 ]; } && pass "bogus manifest token -> $C" || fail "bogus manifest token -> 403/404 (got $C)"
 
+C="$(code -I "$BASE_URL/ipas/1.ipa?t=bogus")"
+[ "$C" = 403 ] && pass "HEAD bogus IPA token -> 403 (not 405)" || fail "HEAD bogus IPA token -> 403 (got $C)"
+
 C="$(code -b "$JAR" "$BASE_URL/api/apps/999999/icon")"
 [ "$C" = 404 ] && pass "icon of unknown app -> 404" || fail "icon of unknown app -> 404 (got $C)"
 
@@ -105,6 +108,8 @@ curl -s -b "$JAR" "$BASE_URL/api/admin/users" | python3 -c 'import json,sys;u=js
   && pass "admin users list" || fail "admin users list"
 curl -s -b "$JAR" "$BASE_URL/api/admin/apps" | python3 -c 'import json,sys;a=json.load(sys.stdin);assert isinstance(a,list) and all("versions" in x for x in a)' 2>/dev/null \
   && pass "admin apps list" || fail "admin apps list"
+C="$(code -X PATCH -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"replaces_app":null}' "$BASE_URL/api/admin/apps/999999")"
+[ "$C" = 404 ] && pass "PATCH unknown app -> 404" || fail "PATCH unknown app -> 404 (got $C)"
 C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"github","url":"not a repo"}' "$BASE_URL/api/admin/sources")"
 [ "$C" = 400 ] && pass "invalid GitHub source -> 400" || fail "invalid GitHub source -> 400 (got $C)"
 
@@ -149,6 +154,7 @@ if [ -n "${SMOKE_IPA:-}" ]; then
         curl -s "$MURL" -o "$TMP/manifest.plist" || true
         python3 -c 'import plistlib,sys;d=plistlib.load(open(sys.argv[1],"rb"));assert d["items"][0]["assets"]' "$TMP/manifest.plist" 2>/dev/null \
           && pass "manifest plist valid" || fail "manifest plist valid"
+        [ "$(code -I "$MURL")" = 200 ] && pass "HEAD manifest -> 200" || fail "HEAD manifest -> 200"
       else fail "install-link"; fi
     fi
   else
