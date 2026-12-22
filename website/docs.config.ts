@@ -98,6 +98,12 @@ export const docGroups: DocGroupConfig[] = [
         summary: "The exact click-path for registering devices and regenerating the profile.",
       },
       {
+        slug: "ios-app",
+        file: "docs/install/10-ios-app.md",
+        title: "iPhone and iPad app",
+        summary: "Publish the store's native app, and how its sign-in works.",
+      },
+      {
         slug: "troubleshooting",
         file: "docs/install/08-troubleshooting.md",
         title: "Troubleshooting",
@@ -148,6 +154,12 @@ export const docGroups: DocGroupConfig[] = [
         file: "CONTRIBUTING.md",
         title: "Contributing",
         summary: "Ground rules, the workflow, changelog entries and versioning.",
+      },
+      {
+        slug: "ios-app-development",
+        file: "ios/README.md",
+        title: "Developing the iOS app",
+        summary: "Build, run and test the iPhone and iPad app.",
       },
       {
         slug: "local-development",

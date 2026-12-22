@@ -10,6 +10,16 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Added
+- iPhone and iPad app: a native app (SwiftUI, iOS and iPadOS 17 or later, Liquid Glass on 26) that works as the store on
+  the device. Browse, search, install and update apps, write reviews, report problems and see your devices. Admins also
+  approve and assign devices, sign, publish and upload apps, manage sources, reports and signing, and read jobs and the
+  audit log. Each release attaches it unsigned (`IPA-Store-X.Y.Z.ipa`): add `nikpcenicni/ipa-store` as a GitHub source, or
+  upload the file, and your store signs it like any other app. See [docs/install/10-ios-app.md](docs/install/10-ios-app.md).
+- App sign-in: the app signs in through the same OIDC login (no change at the identity provider) and gets its own token.
+  A sign-in lasts `APP_TOKEN_MAX_AGE` (30 days; Helm `config.appTokenMaxAge`), and its admin access `SESSION_MAX_AGE`
+  (12 hours), like a web login.
+
 ## [0.4.0] - 2026-12-21
 
 ### Upgrading
