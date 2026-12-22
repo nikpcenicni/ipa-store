@@ -174,7 +174,7 @@ def counts(db) -> dict[int, dict]:
     """app id -> on how many approved devices it is, and how many of those were read by app sync."""
     base = (select(m.Install.app_id, func.count()).join(m.Device, m.Device.id == m.Install.device_id)
             .where(m.Device.status == "approved").group_by(m.Install.app_id))
-    synced = dict(db.execute(base.where(m.Install.device_id.in_(_synced()))).tuples().all()) if settings.mdm_enabled else {}
+    synced = dict(db.execute(base.where(m.Install.device_id.in_(_synced()))).all()) if settings.mdm_enabled else {}
     return {app_id: {"devices": n, "synced": synced.get(app_id, 0)} for app_id, n in db.execute(base)}
 
 

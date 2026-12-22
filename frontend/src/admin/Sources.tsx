@@ -108,7 +108,7 @@ export function SourcesList() {
     setUploading(true); setMsg(null);
     try {
       const v = await api.upload(f);
-      setMsg({ kind: 'ok', text: `Uploaded ${v.app_name || 'the app'} ${v.version}. Open Manual uploads to sign it.` });
+      setMsg({ kind: 'ok', text: `Uploaded ${v.app_name || 'the app'} ${v.version}. Open the app to sign it.` });
     } catch (err) { setMsg({ kind: 'err', text: errMsg(err) }); } finally { setUploading(false); reload(); }
   }
 
@@ -598,8 +598,8 @@ export function VersionHistory() {
   if (!app) return <><Back to={`/admin/sources/${sourceKey}`} label={backLabel} /><div className="banner err">App not found.</div></>;
   const vs = newestFirst(app.versions);
   const act = latestAction(app.versions);
-  const many = app.source_ids.length > 1;
-  const srcName = (v: Version) => (v.source_id === null ? 'Uploaded' : sources?.find((s) => s.id === v.source_id)?.name ?? '');
+  const many = app.source_ids.length > 1 || app.versions.some((v) => v.source_id !== app.source_ids[0]);
+  const srcName = (v: Version) => (v.source_id === null ? (v.uploaded ? '' : 'Deleted source') : sources?.find((s) => s.id === v.source_id)?.name ?? '');
   return (
     <div className="stack" style={{ maxWidth: 900 }}>
       <Back to={`/admin/sources/${sourceKey}/apps/${app.id}`} label={app.name} />
@@ -613,7 +613,8 @@ export function VersionHistory() {
               {v.build_version && <span className="small muted">build {v.build_version}</span>}
               <Badge status={v.status} />
               {i === 0 && <span className="latest-tag">Latest</span>}
-              {many && <span className="tag">{srcName(v)}</span>}
+              {v.uploaded && <span className="tag" title="An admin uploaded this version by hand">Uploaded</span>}
+              {many && srcName(v) && <span className="tag">{srcName(v)}</span>}
               <span className="when">{fmtSize(v.size)} · {shortDate(v.released_at || v.created_at)}</span>
             </div>
             <p className="pre-line small" style={{ margin: '6px 0 0' }}>{v.notes || 'No release notes available.'}</p>

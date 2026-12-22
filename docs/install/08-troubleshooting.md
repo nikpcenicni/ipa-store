@@ -113,7 +113,7 @@ Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): r
 | `502` on sync | Source unreachable or not valid AltStore JSON: `curl -s <url> \| python3 -m json.tool \| head` |
 | Sync says not modified, but the source changed | The server returned `304` for the stored ETag, or the body hash is unchanged. Delete and re-add the source to reset. |
 | A version fails with `release asset is <x>, linked app is <y>` | The IPA in the GitHub release has another bundle ID than the app the repository feeds. Nothing was changed; check the asset pattern, or that it is the right repository. |
-| A version fails with `same IPA as version …` | That release is already in the store (same file, or same version and build). Nothing to do. |
+| A version fails with `same IPA as version …` | Another source already has that release (same file, or same version and build). Nothing to do. |
 | New versions are not picked up by themselves | `SOURCE_SYNC_HOURS` is `0`, or a job is running (the round is retried 10 minutes later). The source's page shows the last and next automatic sync. |
 | *Publish them once signed* is on, but the version is only signed | An admin published a newer version in the meantime; the job log and a notification say so. |
 | Upload fails with `413` | Larger than 4 GiB, or a proxy limit: Caddy `request_body max_size`, ingress-nginx `proxy-body-size` |

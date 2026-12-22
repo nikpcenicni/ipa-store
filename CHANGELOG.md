@@ -10,6 +10,16 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Changed
+- An app you uploaded by hand moves to its source once a source feeds it: it is listed there only, the source's automatic
+  signing and publishing applies to its new versions, and the versions you uploaded are marked **Uploaded**. A release that
+  is the same as an uploaded version takes that version over instead of failing with *same IPA as version …*; old entries
+  like that are cleaned up at the next sync.
+
+### Fixed
+- A new GitHub release with the same version number as a build already in the store (a final release after its release
+  candidates, for example) was taken for the older one, so it was neither offered for signing nor signed automatically.
+
 ### Added
 - Installed filter: the apps page, on the web and in the iPhone and iPad app, can show only the apps this device has
   (updates first) or doesn't have. Web app cards say *Installed* or *Update* instead of always *Get*.

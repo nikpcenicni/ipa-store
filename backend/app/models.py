@@ -132,8 +132,14 @@ class AppVersion(Base):
     signed_profile_size: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     # bundle ID the signed file carries (None = not signed, or signed before this column existed: the app's bundle_id)
     signed_bundle_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # the file came from an admin's upload, also after a source took the version over. None (before 0.5.0): see is_upload
+    uploaded: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     app: Mapped[App] = relationship(back_populates="versions")
     __table_args__ = (UniqueConstraint("app_id", "version", "build_version", name="uq_app_version"),)
+
+    @property
+    def is_upload(self) -> bool:
+        return self.uploaded if self.uploaded is not None else self.download_url is None
 
 
 class SignJob(Base):

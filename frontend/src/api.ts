@@ -16,6 +16,8 @@ export type VersionStatus = 'new' | 'downloading' | 'signing' | 'signed' | 'publ
 export interface Version {
   id: number; app_id: number; version: string; build_version: string | null; status: VersionStatus;
   size: number | null; sha256: string | null; source_id: number | null; download_url: string | null;
+  /** An admin uploaded its file, also when a source has taken it over since. */
+  uploaded: boolean;
   created_at: string; signed_at: string | null; error: string | null; app_name?: string;
   notes: string | null; released_at: string | null;
   /** Bundle ID the signed file carries; null = not signed yet, or signed before this existed (the app's bundle_id). */
@@ -56,7 +58,7 @@ export interface GithubPreview {
   repo: string; releases: number; matching: number;
   items: { tag: string; version: string; asset: string; size: number | null; published_at: string | null; prerelease: boolean }[];
 }
-/** An app with all its versions, newest first (admin only). source_ids: null = uploaded. */
+/** An app with all its versions, newest first (admin only). source_ids: [null] = uploaded, and no source feeds it. */
 export interface AdminApp {
   id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
   description: string | null; replaces_app: string | null; source_ids: (number | null)[]; versions: Version[];

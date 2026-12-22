@@ -418,6 +418,8 @@ only)}` (`auto_publish` without `auto_sign` → 400)
   `include_prereleases` are ignored. A version's `localizedDescription` becomes `notes` and its `date` (ISO-8601)
   `released_at`. An app's `category` (AltStore 2 sources) is stored as the source category when it is a Category;
   anything else is ignored.
+  A version an admin had uploaded (same `version` and `buildVersion`, or the same `version` when the source gives no
+  build) is not added again: it is given to the source, keeping its file, signature, status and `uploaded`.
 - **github**: for apps published as GitHub release assets without an AltStore source. `url` may be `owner/repo`,
   `github.com/owner/repo` or `https://github.com/owner/repo` (a trailing `.git` or path is dropped); it is stored as
   `https://github.com/{owner}/{repo}` and `name` defaults to `owner/repo`. `api.github.com` must be in
@@ -451,11 +453,13 @@ or already identified):
   `CFBundleIdentifier` must equal the app's bundle id. Otherwise nothing is moved, renamed or merged: the version is
   marked `failed` with the error `release asset is <x>, linked app is <y>`, the sign job fails (and notifies), and the
   app and its other versions are untouched.
-- Duplicates of a version from elsewhere (a manual upload, or another source): sync only knows tags and download URLs,
-  so it adds the release as a version; when it is downloaded and either its sha256 or its Info.plist `version` and
-  `build_version` equal another version of the app that did not come from this source, it is marked `failed` with
-  `same IPA as version <v> (<build>), not signed again` and kept, so the next sync does not add it again. The existing
-  version is not changed. Two releases of the same source keep the behaviour above (tag numbers are kept).
+- A release that an admin had already uploaded (its sha256, or its Info.plist `version` and `build_version`, equal an
+  uploaded version of the app; sync only knows tags and URLs, so this shows when it is downloaded): the uploaded version
+  is given to the source, keeping its file, signature, status and `uploaded`, and the release's own entry is removed. The
+  sign job goes on with it, and has nothing to sign when it is signed already. This applies to every GitHub source.
+- A release equal to a version of **another source** is marked `failed` with `same IPA as version <v> (<build>), not signed
+  again` and kept, so the next sync does not add it again. The existing version is not changed. Two releases of the same
+  source keep the behaviour above (tag numbers are kept).
 - Deleting the source (unlinking) keeps the app and every version; versions fed by it get `source_id` null and are
   listed with the uploads. Linking the same repository again later does not re-add releases whose `download_url` an
   existing version of the app already has.
@@ -485,7 +489,8 @@ Notifications) and recorded in the audit log with no actor. `auto_publish` requi
 
 Version ordering: wherever the API returns versions of one app "newest first", they are sorted by version number,
 highest first, comparing dot- or dash-separated parts numerically when both are numbers (so `2.10.0` > `2.9.3`) and as
-text otherwise, then by `build_version` the same way, then by id.
+text otherwise, then by `build_version` the same way, then by id. A version that was not downloaded yet (`sha256` null)
+and has no `build_version` sorts above the other builds of the same version: a source offers it because it is new.
 
 ### Linking existing devices
 
@@ -633,7 +638,7 @@ Category ∈ developer | entertainment | games | lifestyle | other | photo-video
         icon_url = "/api/apps/{id}/icon" when an icon is cached, else null (never the source's URL)
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
         status ∈ new | downloading | signing | signed | published | superseded | failed
-Version also has "notes" (str|null: release notes from the source) and "released_at" (str|null)
+Version also has "uploaded" (bool: an admin uploaded its file, also when a source has taken it over since) and "notes" (str|null: release notes from the source) and "released_at" (str|null)
         and "signed_bundle_id" (str|null): the bundle ID its signed file carries (null = not signed yet, or signed
         before this field existed, which means the app's bundle_id)
 Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_pattern","include_prereleases","app_id",
@@ -650,7 +655,8 @@ AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces
         signing_bundle_id = the bundle ID override (null = sign with bundle_id); resign_needed = a signed or published
         version's signed file carries another bundle ID than the one the next sign would use
         icon_url = "/api/admin/apps/{id}/icon" when cached, else null; versions newest first (see Version ordering);
-        source_ids = the distinct source_id values of its versions (null = uploaded)
+        source_ids = the sources it belongs to: those of its versions, plus the GitHub source linked to it. `[null]` only
+        when no source feeds it (uploads). An uploaded app a source feeds is listed under that source alone
 UserSummary {"id","email","name","is_admin","created_at","last_login_at",
              "devices": {"pending": int, "approved": int, "rejected": int, "disabled": int}}
 Job     {"id","kind","status","target_version_id","created_at","started_at","finished_at","log","error",

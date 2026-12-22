@@ -241,6 +241,7 @@ private struct VersionRow: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if version.uploaded == true { StatusBadge("Uploaded", .gray) }
                 StatusBadge(version.status)
             }
         }

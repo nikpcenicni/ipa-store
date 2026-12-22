@@ -56,6 +56,9 @@ struct VersionOrderTests {
     @Test func sortsByVersionThenBuildThenId() {
         let v = [version("1.9", id: 1), version("1.10", build: "2", id: 2), version("1.10", build: "10", id: 3), version("1.10", build: "10", id: 4)]
         #expect(VersionOrder.newestFirst(v).map(\.id) == [4, 3, 2, 1])
+        // a final release after its candidates, before its build number is known
+        let final = version("1.10", build: nil, id: 9, status: .new)
+        #expect(VersionOrder.newestFirst(v + [final]).first?.id == 9)
     }
 }
 

@@ -87,6 +87,10 @@ struct AppVersion: Decodable, Equatable, Identifiable, Sendable {
     let error: String?
     let notes: String?
     let signedBundleId: String?
+    /// nil until the file was downloaded.
+    var sha256: String? = nil
+    /// An admin uploaded its file, also when a source has taken it over since.
+    var uploaded: Bool? = nil
 }
 
 struct StoreApp: Decodable, Equatable, Identifiable, Sendable {

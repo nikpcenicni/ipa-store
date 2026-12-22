@@ -80,14 +80,16 @@ def test_users_list_with_device_counts(client):
 # ---------------- version ordering ----------------
 
 class V:
-    def __init__(self, version, build="", id=0):
-        self.version, self.build_version, self.id = version, build, id
+    def __init__(self, version, build="", id=0, sha256="x"):
+        self.version, self.build_version, self.id, self.sha256 = version, build, id, sha256
 
 
 def test_version_ordering_numeric():
     vs = [V("2.9.3", id=1), V("2.10.0", id=2), V("2.8.0", id=3), V("5.1.9", id=4), V("10.0", id=5)]
     assert [v.version for v in vsort.newest_first(vs)] == ["10.0", "5.1.9", "2.10.0", "2.9.3", "2.8.0"]
     assert [v.build_version for v in vsort.newest_first([V("1.0", "9"), V("1.0", "10")])] == ["10", "9"]
+    # a release not downloaded yet has no build number, and is new
+    assert [v.id for v in vsort.newest_first([V("1.0", "9", 1), V("1.0", "", 2, None), V("0.9", "", 3, None), V("1.0", "", 4)])] == [2, 1, 4, 3]
 
 
 # ---------------- admin apps ----------------
@@ -207,7 +209,8 @@ def test_github_merge_into_existing_app(admin_client, gh):
     apps = admin_client.get("/api/admin/apps").json()
     assert [a["id"] for a in apps] == [existing]
     assert sorted(v["version"] for v in apps[0]["versions"]) == ["1.0", "1.10.0", "1.9.0"]
-    assert sorted(apps[0]["source_ids"], key=lambda x: (x is None, x or 0)) == [sid, None]
+    assert apps[0]["source_ids"] == [sid]  # the upload moved to the source, still marked
+    assert [v["version"] for v in apps[0]["versions"] if v["uploaded"]] == ["1.0"]
     assert admin_client.get("/api/admin/sources").json()[0]["app_id"] == existing
     # later syncs keep using the merged app
     gh.etag = '"gh3"'

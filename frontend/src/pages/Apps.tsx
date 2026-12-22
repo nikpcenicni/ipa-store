@@ -99,7 +99,7 @@ export default function Apps() {
           <div className="seg full" role="group" aria-label={`On ${device?.name || 'this device'}`}>
             {FILTERS.map(([k, label]) => (
               <button type="button" key={k} aria-pressed={show === k} onClick={() => set('show', k, 'all')}>
-                {label}{k === 'installed' && updates > 0 ? ` · ${updates} update${updates === 1 ? '' : 's'}` : ''}
+                {label}{k === 'installed' && updates > 0 && <> <span className="new-tag" aria-label={`${updates} to update`}>{updates}</span></>}
               </button>
             ))}
           </div>

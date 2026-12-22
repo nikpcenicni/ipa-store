@@ -16,10 +16,13 @@ function cmpKey(a: [number, number, string][], b: [number, number, string][]): n
   }
   return 0;
 }
-export function compareVersions(a: Pick<Version, 'version' | 'build_version' | 'id'>, b: Pick<Version, 'version' | 'build_version' | 'id'>): number {
-  return cmpKey(key(a.version), key(b.version)) || cmpKey(key(a.build_version), key(b.build_version)) || a.id - b.id;
+type Ordered = Pick<Version, 'version' | 'build_version' | 'id'> & { sha256?: string | null };
+/** A release that wasn't downloaded yet has no build number, and counts as newer than the builds already here. */
+const buildKey = (v: Ordered): [number, number, string][] => (!v.build_version && v.sha256 === null ? [[2, 0, '']] : key(v.build_version));
+export function compareVersions(a: Ordered, b: Ordered): number {
+  return cmpKey(key(a.version), key(b.version)) || cmpKey(buildKey(a), buildKey(b)) || a.id - b.id;
 }
-export function newestFirst<T extends Pick<Version, 'version' | 'build_version' | 'id'>>(vs: T[]): T[] {
+export function newestFirst<T extends Ordered>(vs: T[]): T[] {
   return [...vs].sort((a, b) => compareVersions(b, a));
 }
 

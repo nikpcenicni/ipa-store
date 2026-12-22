@@ -18,12 +18,17 @@ enum VersionOrder {
         return x.count == y.count ? .orderedSame : x.count < y.count ? .orderedAscending : .orderedDescending
     }
 
+    private static func isUndownloaded(_ v: AppVersion) -> Bool { v.sha256 == nil && (v.buildVersion ?? "").isEmpty }
+
     static func newestFirst(_ versions: [AppVersion]) -> [AppVersion] {
         versions.sorted { a, b in
-            for r in [compare(a.version, b.version), compare(a.buildVersion, b.buildVersion)] where r != .orderedSame {
-                return r == .orderedDescending
-            }
-            return a.id > b.id
+            let number = compare(a.version, b.version)
+            if number != .orderedSame { return number == .orderedDescending }
+            // a release that wasn't downloaded yet has no build number, and counts as newer than the builds already here
+            let unknown = (isUndownloaded(a), isUndownloaded(b))
+            if unknown.0 != unknown.1 { return unknown.0 }
+            let build = compare(a.buildVersion, b.buildVersion)
+            return build == .orderedSame ? a.id > b.id : build == .orderedDescending
         }
     }
 }

@@ -6,7 +6,7 @@ const app = (id: number, name: string, category: Category | null, avg: number | 
   id, bundle_id: `b${id}`, name, developer: id === 1 ? 'Acme' : null, icon_url: null, description: id === 2 ? 'photo editor' : null,
   replaces_app: null, category, rating: { average: avg, count, histogram: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } },
   published_version: { id, app_id: id, version: '1.0', build_version: null, status: 'published', size: null, sha256: null,
-    source_id: null, download_url: null, created_at: '2026-01-01T00:00:00Z', signed_at: signed, error: null, notes: null, released_at: null,
+    source_id: null, download_url: null, uploaded: false, created_at: '2026-01-01T00:00:00Z', signed_at: signed, error: null, notes: null, released_at: null,
     signed_bundle_id: null },
 });
 const apps = [app(1, 'Zap', 'games', 4.5, 2, '2026-12-01T00:00:00Z'), app(2, 'Alpha', 'photo-video', null, 0, '2026-12-20T00:00:00Z'),

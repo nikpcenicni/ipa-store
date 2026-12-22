@@ -40,7 +40,8 @@ def test_link_happy_path(admin_client, gh):
     apps = admin_client.get("/api/admin/apps").json()
     assert len(apps) == 1 and apps[0]["bundle_id"] == "com.example.ghapp"  # no placeholder app
     assert [v["version"] for v in apps[0]["versions"]] == ["1.10.0", "1.9.0", "1.0"]
-    assert apps[0]["source_ids"] == [s["id"], None]
+    assert apps[0]["source_ids"] == [s["id"]]  # no longer under the uploads
+    assert [v["uploaded"] for v in apps[0]["versions"]] == [False, False, True]
     newest = apps[0]["versions"][0]
     job = sign(admin_client, newest["id"])
     assert job["status"] == "succeeded", job
@@ -135,20 +136,71 @@ def test_unlink_keeps_app_and_versions(admin_client, gh):
 
 
 @pytest.mark.parametrize("same_bytes", [True, False])
-def test_duplicate_of_manual_upload_is_not_signed_again(admin_client, gh, same_bytes):
+def test_release_that_was_uploaded_takes_the_upload_over(admin_client, gh, same_bytes):
     ipa = gh.ipa if same_bytes else make_ipa("com.example.ghapp", "1.10.0", "110", "Rebuilt")  # same sha / same numbers
     manual = upload(admin_client, ipa)
     sid = add_gh(admin_client, app_id=manual["app_id"]).json()["id"]
     admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
     app = app_of(admin_client, manual["app_id"])
     gh_v = [v for v in app["versions"] if v["source_id"] == sid and v["version"] == "1.10.0"][0]
+    assert app["versions"][0]["id"] == gh_v["id"]  # not downloaded yet, so taken for the newer one
     job = sign(admin_client, gh_v["id"])
-    assert job["status"] == "failed" and "same IPA as version 1.10.0 (110), not signed again" in job["error"]
+    assert job["status"] == "succeeded" and job["target_version_id"] == manual["id"]
     app = app_of(admin_client, manual["app_id"])
     by_id = {v["id"]: v for v in app["versions"]}
-    assert by_id[manual["id"]]["status"] == "new" and by_id[manual["id"]]["source_id"] is None
-    assert by_id[gh_v["id"]]["status"] == "failed" and by_id[gh_v["id"]]["build_version"] is None
-    # kept, so a later sync does not add the release again
+    assert gh_v["id"] not in by_id and app["source_ids"] == [sid]
+    now = by_id[manual["id"]]
+    assert (now["status"], now["source_id"], now["uploaded"], now["sha256"]) == ("signed", sid, True, manual["sha256"])
+    # a later sync does not add the release again
     gh.etag = '"gh9"'
     assert admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H).json()["new_versions"] == 0
-    assert len(app_of(admin_client, manual["app_id"])["versions"]) == 3
+    assert len(app_of(admin_client, manual["app_id"])["versions"]) == 2
+
+
+def test_taking_over_a_live_upload_changes_nothing_for_users(admin_client, gh):
+    """Unlinked: the source's own placeholder app turns out to be the uploaded one."""
+    manual = upload(admin_client, gh.ipa)
+    sign(admin_client, manual["id"])
+    admin_client.post(f"/api/admin/versions/{manual['id']}/publish", headers=H)
+    signed_at = app_of(admin_client, manual["app_id"])["versions"][0]["signed_at"]
+    sid = add_gh(admin_client).json()["id"]
+    admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
+    placeholder = next(a for a in admin_client.get("/api/admin/apps").json() if a["id"] != manual["app_id"])
+    job = sign(admin_client, placeholder["versions"][0]["id"])
+    assert job["status"] == "succeeded" and "now belongs to the source" in job["log"]
+    app, = admin_client.get("/api/admin/apps").json()
+    live = next(v for v in app["versions"] if v["status"] == "published")
+    assert (live["id"], live["signed_at"], live["source_id"], live["uploaded"]) == (manual["id"], signed_at, sid, True)
+    assert app["source_ids"] == [sid]
+
+
+def test_failed_duplicates_from_before_are_settled(admin_client, gh):
+    from app import db as dbm, models as m
+    manual = upload(admin_client, gh.ipa)
+    sid = add_gh(admin_client, app_id=manual["app_id"]).json()["id"]
+    admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
+    vid = app_of(admin_client, manual["app_id"])["versions"][0]["id"]
+    db = dbm.SessionLocal()
+    v = db.get(m.AppVersion, vid)
+    v.status, v.error, v.sha256 = "failed", "same IPA as version 1.10.0 (110), not signed again", manual["sha256"]
+    db.commit()
+    db.close()
+    admin_client.post(f"/api/admin/sources/{sid}/sync", headers=H)
+    versions = {v["id"]: v for v in app_of(admin_client, manual["app_id"])["versions"]}
+    assert vid not in versions and versions[manual["id"]]["source_id"] == sid
+
+
+def test_final_release_after_its_candidates_is_the_newest(admin_client, gh):
+    """Candidates and the final release all say 1.10.0 inside and differ in the build number only."""
+    manual = upload(admin_client, make_ipa("com.example.ghapp", "1.10.0", "105", "Candidate"))
+    sign(admin_client, manual["id"])
+    admin_client.post(f"/api/admin/versions/{manual['id']}/publish", headers=H)
+    r = admin_client.post("/api/admin/sources", json={"kind": "github", "url": "o/r", "app_id": manual["app_id"],
+                                                      "auto_sign": True, "auto_publish": True}, headers=H)
+    assert r.status_code == 201, r.text
+    assert len(admin_client.post(f"/api/admin/sources/{r.json()['id']}/sync", headers=H).json()["auto_sign_jobs"]) == 1
+    from app.services import jobs
+    assert jobs.wait_all(20)
+    versions = app_of(admin_client, manual["app_id"])["versions"]
+    assert [(v["version"], v["build_version"], v["status"]) for v in versions[:2]] == [
+        ("1.10.0", "110", "published"), ("1.10.0", "105", "superseded")]

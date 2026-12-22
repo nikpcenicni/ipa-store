@@ -90,7 +90,7 @@ def _run(job_id: int):
                 elif job.kind == "apple_certificate":
                     asc.generate_certificate(db, logf)
                 else:
-                    signer.sign_version(db, db.get(m.AppVersion, job.target_version_id), logf)
+                    job.target_version_id = signer.sign_version(db, db.get(m.AppVersion, job.target_version_id), logf).id
                 job.status = "succeeded"
             except Exception as e:  # noqa: BLE001
                 db.rollback()

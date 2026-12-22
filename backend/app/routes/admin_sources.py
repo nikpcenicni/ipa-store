@@ -129,6 +129,11 @@ def github_preview(body: schemas.GithubPreviewIn):
         raise HTTPException(502, str(e))
 
 
+def _feeds(db) -> dict[int, int]:
+    """app id -> the GitHub source linked to it, which may not have a version of it yet."""
+    return dict(db.execute(select(m.Source.app_id, m.Source.id).where(m.Source.app_id.is_not(None))).all())
+
+
 @router.get("/apps")
 def list_apps(db: Session = Depends(get_db)):
     by_app: dict[int, list] = {}
@@ -136,8 +141,8 @@ def list_apps(db: Session = Depends(get_db)):
         by_app.setdefault(v.app_id, []).append(v)
     apps = db.scalars(select(m.App).where(m.App.id.in_(list(by_app)))).all() if by_app else []
     apps = sorted(apps, key=lambda a: ((a.name or a.bundle_id).lower(), a.id))
-    counts = installs.counts(db)
-    return [schemas.admin_app_out(a, vsort.newest_first(by_app[a.id]), counts.get(a.id)) for a in apps]
+    counts, feeds = installs.counts(db), _feeds(db)
+    return [schemas.admin_app_out(a, vsort.newest_first(by_app[a.id]), counts.get(a.id), feeds.get(a.id)) for a in apps]
 
 
 @router.get("/apps/{app_id}/installs")
@@ -178,7 +183,7 @@ def update_app(app_id: int, body: schemas.AppPatch, admin: m.User = Depends(requ
         if changed:  # the next sign uses it; resign_needed tells the admin until then
             audit.record(db, admin, "app.signing_bundle_id", str(a.id), val or "(cleared)")
     db.commit()
-    return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)), installs.counts(db).get(a.id))
+    return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)), installs.counts(db).get(a.id), _feeds(db).get(a.id))
 
 
 @router.get("/apps/{app_id}/icon")
@@ -267,7 +272,7 @@ def upload(file: UploadFile = File(...), admin: m.User = Depends(require_admin),
         db.rollback()
         raise HTTPException(409, "this version already exists")
     v = m.AppVersion(app_id=app.id, version=info["version"], build_version=info["build_version"],
-                     status="new", size=size, sha256=sha)
+                     status="new", size=size, sha256=sha, uploaded=True)
     db.add(v)
     db.commit()
     icons.from_ipa(db, app.id, final)
