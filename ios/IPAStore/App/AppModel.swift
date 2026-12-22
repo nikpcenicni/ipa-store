@@ -119,7 +119,9 @@ final class AppModel {
 
     func switchTo(_ account: SavedSession) {
         guard account.id != session?.id, let account = accounts.first(where: { $0.id == account.id }) else { return }
+        let onAccountPage = navigator.isOnAccount
         use(account)
+        if onAccountPage { navigator.open(.account) }
         notice = Notice(kind: .success, text: "Now using \(account.me.displayName).")
     }
 

@@ -24,6 +24,9 @@ final class StoreFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 20), "signed in and showing the apps")
     }
 
+    /// Only admins have these: a tab on iPhone, sidebar rows on iPad.
+    private var adminPages: XCUIElement { isPad ? app.staticTexts["Audit Log"].firstMatch : app.tabBars.buttons["Admin"] }
+
     private func snap(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         a.name = "\(isPad ? "ipad" : "iphone")-\(name)"
@@ -123,24 +126,22 @@ final class StoreFlowTests: XCTestCase {
 
     func testSwitchingBetweenAccounts() throws {
         try launch(email: "sam@example.com,admin@example.com", admin: "0,1")
-        XCTAssertFalse(app.buttons["account-menu"].exists, "no switcher with a single account")
         open("Account", tab: "Account")
         app.buttons["Add Account"].tap()
         XCTAssertTrue(app.staticTexts["You can switch between accounts at any time, without signing in again."].waitForExistence(timeout: 5))
         snap("10-add-account")
         app.buttons["Sign In"].tap()  // apart from Safari, so iOS doesn't ask about sharing its sign-in
-        let menu = app.buttons["account-menu"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 20))
-        XCTAssertEqual(menu.label, "Account: admin")
-        snap("10-as-admin")
-        menu.tap()
-        snap("10-switcher")
-        app.buttons["sam"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Account: sam"].firstMatch.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["Audit Log"].exists || app.tabBars.buttons["Admin"].exists, "nothing of the admin is left")
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(adminPages.waitForExistence(timeout: 10), "now the admin")
+
+        open("Account", tab: "Account")
+        snap("10-accounts")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'sam, sam@example.com'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Sign Out of sam"].waitForExistence(timeout: 5) || app.staticTexts["Now using sam."].exists)
+        XCTAssertTrue(app.navigationBars["Account"].exists, "still on the Account page")
+        XCTAssertTrue(adminPages.waitForNonExistence(timeout: 5), "nothing of the admin is left")
 
         // signing out asks how to go on
-        open("Account", tab: "Account")
         let signOut = app.buttons["Sign Out of sam"]
         for _ in 0..<3 where !(signOut.exists && signOut.isHittable) { app.swipeUp() }
         signOut.tap()

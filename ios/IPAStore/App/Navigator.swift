@@ -133,6 +133,8 @@ final class Navigator {
         }
     }
 
+    var isOnAccount: Bool { (isRegular == true ? screen : tab.root) == .account }
+
     func reset() {
         category = .all
         screen = .apps

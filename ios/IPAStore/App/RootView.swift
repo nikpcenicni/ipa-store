@@ -55,11 +55,7 @@ private struct TabLayout: View {
     }
 
     private func tab(_ tab: AppTab) -> some View {
-        NavigationStack(path: navigator.path(tab)) {
-            ScreenView(screen: tab.root)
-                .toolbar { ToolbarItem(placement: .topBarLeading) { AccountMenu() } }
-                .routes()
-        }
+        NavigationStack(path: navigator.path(tab)) { ScreenView(screen: tab.root).routes() }
             .tabItem { Label(tab.root.title, systemImage: tab.root.symbol) }
             .tag(tab)
     }
@@ -111,7 +107,6 @@ private struct SidebarLayout: View {
             .navigationTitle(model.session?.store.display ?? "IPA Store")
             .navigationBarTitleDisplayMode(.inline)
             .navigationSplitViewColumnWidth(min: 240, ideal: 280)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu() } }
         } detail: {
             NavigationStack(path: navigator.detailPath) {
                 // a new identity per row, so scroll position and search don't carry over between places

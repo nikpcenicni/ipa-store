@@ -47,26 +47,3 @@ struct AccountRow: View {
         .accessibilityElement(children: .combine)
     }
 }
-
-/// Switches accounts from anywhere: in every tab's bar on iPhone, above the sidebar on iPad. Only with more than one.
-struct AccountMenu: View {
-    @Environment(AppModel.self) private var model
-    @Environment(Navigator.self) private var navigator
-
-    var body: some View {
-        if model.accounts.count > 1, let current = model.session {
-            Menu {
-                Picker("Account", selection: Binding { current.id } set: { id in
-                    if let account = model.accounts.first(where: { $0.id == id }) { model.switchTo(account) }
-                }) {
-                    ForEach(model.accounts) { a in
-                        Text(a.me.isAdmin ? "\(a.me.displayName) (Admin)" : a.me.displayName).tag(a.id)
-                    }
-                }
-                Button("Manage Accounts", systemImage: "person.2") { navigator.open(.account) }
-            } label: { Avatar(account: current, size: 30) }
-            .accessibilityLabel("Account: \(current.me.displayName)")
-            .accessibilityIdentifier("account-menu")
-        }
-    }
-}

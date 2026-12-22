@@ -31,7 +31,7 @@ To get release candidates too, tick **Include pre-releases** when you add the so
 - **Registering another device** still happens in Safari on that device; the app links to it.
 
 ## Several accounts
-For example a personal and an admin account, or accounts at two stores. **Account → Add Account** signs in to another one, apart from Safari, so Safari's own sign-in is not reused. Then switch with the initials at the top of every tab (above the sidebar on iPad) or under **Account**.
+For example a personal and an admin account, or accounts at two stores. **Account → Add Account** signs in to another one, apart from Safari, so Safari's own sign-in is not reused. Then tap an account under **Account** to switch to it.
 
 - Each account keeps its own sign-in, devices and reports. Apps install with the account this device is registered to; the app says so in the others.
 - When an account's sign-in ends, or you sign out of it, the app asks which one to continue with. It never carries on as someone else by itself.
