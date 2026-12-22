@@ -144,12 +144,15 @@ extension InstallStatus {
 
 /// Shown while the account has no approved device.
 struct DeviceNotice: View {
+    /// Also say so when this device isn't one of the account's: it only matters for updates.
+    var mentionsUnlinked = false
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         switch model.access {
-        case .approved, nil: EmptyView()
+        case .approved: ThisDeviceNotice(mentionsUnlinked: mentionsUnlinked)
+        case nil: EmptyView()
         case .pending:
             Banner(.info, title: "Waiting for approval",
                    "Your device is registered. Once an admin approves it and the apps are signed for it, you can install them here.")
@@ -171,29 +174,123 @@ extension AppModel {
     var registerURL: URL? { session?.store.url.appending(path: "register") }
 }
 
+/// Shown when the store can't tell which of the account's devices this is.
+private struct ThisDeviceNotice: View {
+    let mentionsUnlinked: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        switch model.thisDevice {
+        case .ambiguous(let devices):
+            card("Which device is this?", "You have more than one it could be. Installed apps and updates are tracked for each device separately.") {
+                Menu("Choose Device") {
+                    ForEach(devices) { d in Button("\(d.displayName) (…\(d.udid.suffix(4)))") { Task { await model.choose(d) } } }
+                }
+            }
+        case .unlinked where mentionsUnlinked:
+            card("This device isn’t in your account", "Without it, the store can’t tell which apps are installed here. Register it once in Safari to link it to you.") {
+                Button("Register in Safari") { if let url = model.registerURL { openURL(url) } }
+            }
+        case .known, .unlinked, nil: EmptyView()
+        }
+    }
+
+    private func card(_ title: String, _ text: String, @ViewBuilder action: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline)
+            Text(text).font(.subheadline).foregroundStyle(.secondary)
+            action().prominentButton()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+    }
+}
+
 struct UpdatesView: View {
     @Environment(AppModel.self) private var model
+    @State private var marking = false
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
+                DeviceNotice(mentionsUnlinked: true)
                 AppGrid(apps: Catalog.sort(model.updates, by: .updated))
-                if !model.updates.isEmpty {
-                    Text("Updates are found for this app and for apps you installed with it. iOS doesn’t show it apps installed another way.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
+                if !model.updates.isEmpty { markButton }
             }
             .padding(.horizontal).padding(.bottom, 24)
         }
         .background(Color(.systemGroupedBackground))
         .overlay {
             if model.apps != nil, model.updates.isEmpty {
-                ContentUnavailableView("Up to Date", systemImage: "checkmark.circle",
-                                       description: Text("Updates appear here for apps you install with this app. iOS doesn’t show it apps installed another way."))
+                ContentUnavailableView {
+                    Label("Up to Date", systemImage: "checkmark.circle")
+                } description: {
+                    Text("Updates for the apps this device got from the store appear here. Missing one you already had?")
+                } actions: { markButton }
             }
         }
         .loadState(model.apps != nil, error: model.loadError) { await model.refresh() }
         .navigationTitle("Updates")
         .refreshable { await model.refresh() }
+        .sheet(isPresented: $marking) { MarkInstalledSheet() }
+    }
+
+    @ViewBuilder private var markButton: some View {
+        if model.thisDevice?.device != nil { Button("Mark Installed Apps") { marking = true }.quietButton() }
+    }
+}
+
+/// Tells the store about apps that were installed before it kept records.
+private struct MarkInstalledSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(Catalog.sort((model.apps ?? []).filter { !RunningApp.current.isSame(as: $0) }, by: .name)) { app in
+                        HStack(spacing: 14) {
+                            AppIcon(name: app.name, path: app.iconUrl, size: 44)
+                            Text(app.name).font(.headline)
+                            Spacer()
+                            InstalledMenu(app: app)
+                        }
+                    }
+                } footer: {
+                    Text("iOS doesn’t let apps see what else is installed, so say which of these are on \(model.thisDevice?.device?.displayName ?? "this device"). "
+                        + "New installs are noticed automatically. You can look up an app’s version in Settings → General → iPhone or iPad Storage.")
+                }
+            }
+            .navigationTitle("Installed Apps").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
+
+/// Corrects what the store thinks is installed on this device.
+struct InstalledMenu: View {
+    let app: StoreApp
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let record = model.installs[app.id]
+        Menu {
+            if let v = app.publishedVersion {
+                Button("Version \(v.version)") { Task { await model.markInstalled(app, versionId: v.id) } }
+                Button("An Older Version") { Task { await model.markInstalled(app, versionId: nil) } }
+            }
+            if record != nil { Button("Not Installed", role: .destructive) { Task { await model.markNotInstalled(app) } } }
+        } label: {
+            HStack(spacing: 4) {
+                Text(record.map { $0.version ?? "Older version" } ?? "Not installed")
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            }
+            .font(.subheadline)
+        }
+        .accessibilityLabel("Installed version of \(app.name)")
+        .accessibilityValue(record.map { $0.version ?? "Older version" } ?? "Not installed")
     }
 }
