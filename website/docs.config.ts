@@ -104,6 +104,12 @@ export const docGroups: DocGroupConfig[] = [
         summary: "Publish the store's native app, and how its sign-in works.",
       },
       {
+        slug: "app-sync",
+        file: "docs/install/11-app-sync.md",
+        title: "App sync",
+        summary: "An optional profile that lets the store read which versions of its apps a device has.",
+      },
+      {
         slug: "troubleshooting",
         file: "docs/install/08-troubleshooting.md",
         title: "Troubleshooting",
