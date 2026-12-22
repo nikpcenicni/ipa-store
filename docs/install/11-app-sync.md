@@ -47,6 +47,8 @@ Include `AuthKey.p8` as well if you use App Store Connect automation. Then set `
 
 The backend must be able to reach `api.push.apple.com` on port 443, over HTTP/2. No new route is needed in the proxy.
 
+Enter the certificate's expiry date (`-enddate` in step 1) under **Admin → Devices → Certificate and profile expiry**, so the store can warn you before it runs out.
+
 ## 3. Install the profile on a device
 In Safari on the registered and approved device:
 1. **My devices → App sync → Get the app sync profile** → **Allow**.
@@ -56,7 +58,7 @@ In Safari on the registered and approved device:
 The device is asked again two minutes after each download, when the app is opened, and every `MDM_SYNC_HOURS` (24). A locked device answers when it is next unlocked.
 
 ## Renewing every year
-Before the certificate expires, repeat step 1, but choose **Renew** next to the existing certificate at identity.apple.com, **with the same Apple Account**. Replace the file (and the key, if you made a new one). A new certificate instead of a renewed one has another identity: every user would have to remove the profile and install it again.
+Before the certificate expires, repeat step 1, but choose **Renew** next to the existing certificate at identity.apple.com, **with the same Apple Account**. Replace the file (and the key, if you made a new one) and enter the new date under **Admin → Devices → Certificate and profile expiry**. The store warns you 30, 7 and 1 days before it; without a date it cannot. A new certificate instead of a renewed one has another identity: every user would have to remove the profile and install it again.
 
 ## Troubleshooting
 | Symptom | Cause |

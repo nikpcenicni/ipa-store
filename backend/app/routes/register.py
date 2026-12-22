@@ -1,3 +1,5 @@
+import asyncio
+import hmac
 import logging
 import secrets
 from datetime import timedelta
@@ -9,7 +11,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import session_user
 from .. import models as m
-from ..services import mobileconfig, udid_parse, notify, audit, device_links
+from ..services import mobileconfig, udid_parse, notify, audit, device_links, enroll_signature
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -37,13 +39,21 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
     rt = db.scalar(select(m.RegistrationToken).where(m.RegistrationToken.token == token)) if token else None
     if rt is None or rt.expires_at < m.utcnow():
         raise HTTPException(400, "invalid or expired registration token")
+    signed = await asyncio.to_thread(enroll_signature.signed_content, body)
     try:
-        data = udid_parse.parse_udid_body(body)
+        # with a valid signature, read only what it covers
+        data = udid_parse.parse_udid_body(body if signed is None else signed)
     except udid_parse.BadUdidBody as e:
         raise HTTPException(400, str(e))
     udid_v = str(data["UDID"]).strip()
     if not device_links.UDID_RE.match(udid_v):
         raise HTTPException(400, "invalid UDID")
+    # the challenge is this token, so an answer signed for another enrollment does not count
+    verified = signed is not None and hmac.compare_digest(str(data.get("CHALLENGE") or "").encode(), token.encode())
+    if signed is not None and not verified:
+        log.warning("enrollment answer is signed, but for another registration token")
+    if settings.enroll_require_signature and not verified:
+        raise HTTPException(400, "the answer is not signed by an Apple device")
     if rt.used_at is not None:
         # iOS posts again when the user taps Install a second time. Same device: answer as before.
         if rt.used_udid and rt.used_status and rt.used_udid.lower() == udid_v.lower():
@@ -59,7 +69,7 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
     # exact, case-insensitive match (never LIKE: user input must not act as a pattern)
     dev = db.scalar(select(m.Device).where(func.lower(m.Device.udid) == udid_v.lower()))
     if dev is None:
-        dev = m.Device(udid=udid_v, status="pending", user_id=rt.user_id, **fields)
+        dev = m.Device(udid=udid_v, status="pending", user_id=rt.user_id, udid_verified=verified, **fields)
         db.add(dev)
         outcome, new = "pending", True
     else:
@@ -67,11 +77,13 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
         if outcome != "owned-by-other":  # someone else's device: change nothing
             for k, v in fields.items():
                 setattr(dev, k, v)
+            dev.udid_verified = verified
     rt.used_status = outcome
     db.commit()
-    audit.record(db, rt.user_id, "device.register", udid_v, outcome)
+    audit.record(db, rt.user_id, "device.register", udid_v, outcome if verified else f"{outcome}, not verified")
     if new:
-        notify.send("Device registered", f"{dev.name or dev.udid} ({dev.model}) is pending approval")
+        notify.send("Device registered", f"{dev.name or dev.udid} ({dev.model}) is pending approval"
+                    + ("" if verified else ". The store could not verify that this device sent it: check the UDID with its owner"))
     elif outcome == "linked":
         audit.record(db, rt.user_id, "device.link", udid_v, "enrollment")
         notify.send("Device linked", f"{dev.name or dev.udid} was linked to an account by enrolling it")

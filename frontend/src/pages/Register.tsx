@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api, Device } from '../api';
 import { askDeviceName, Badge, errMsg, fmtDate, osLabel, useLoad } from '../util';
 import { Icon, PageHead } from '../admin/ui';
+import { AppSignIns } from '../AppSignIns';
 import { useThisDevice } from './thisDevice';
 import { ThisDeviceLine } from './DeviceLine';
 
@@ -66,6 +67,11 @@ export default function Register() {
           ))}
         </div>
       )}
+      <section className="card stack tight" id="app-sign-ins">
+        <h2>App sign-ins</h2>
+        <p className="muted small" style={{ margin: 0 }}>Where the IPA Store app is signed in to your account. End the sign-in of a phone you lost or gave away.</p>
+        <AppSignIns load={api.appSignIns} end={api.endAppSignIn} empty="The app isn’t signed in anywhere." />
+      </section>
       {canSync && (
         <section className="card" id="app-sync">
           <h2>App sync <span className="tag">Optional</span></h2>

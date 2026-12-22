@@ -22,6 +22,9 @@ Legend: **AUTO** = runnable command, **MANUAL** = human step.
 | 16 | Installed apps per device, from Safari and the app | AUTO `cd backend && python -m pytest -q tests/test_installs.py`; `cd e2e && npx playwright test tests/this-device.spec.ts`. MANUAL: install from Safari on an iPhone, the app shows it as installed, and the web page names the right device |
 | 17 | App sync (optional) | AUTO `cd backend && python -m pytest -q tests/test_mdm.py` (simulated device). MANUAL: install the profile, *Synced* appears within a minute, delete an app, open the store's app, it goes back to *Get* |
 | 18 | Uploads move to their source; unpublish | AUTO `cd backend && python -m pytest -q tests/test_link_github.py tests/test_source_automation.py tests/test_unpublish.py`. MANUAL: unpublish an old version, its install link answers 404 |
+| 19 | Enrollment signature | AUTO `cd backend && python -m pytest -q tests/test_enroll_signature.py` (stand-in CA). MANUAL: register a real iPhone, it must **not** show *Not verified* under Admin → Devices; then try `ENROLL_REQUIRE_SIGNATURE=1` |
+| 20 | End app sign-ins | AUTO `cd e2e && npx playwright test tests/app-sign-ins.spec.ts`. MANUAL: end the app's sign-in from the web, the app asks to sign in again |
+| 21 | MDM push certificate warning | AUTO `cd backend && python -m pytest -q tests/test_signing_health.py`. MANUAL: enter its date under Admin → Devices |
 
 ## Pre-launch (MANUAL)
 - [ ] DNS + HTTPS valid (`docs/https.md`), `BASE_URL` is https, `ALLOW_DEV_LOGIN=0`, `SESSION_SECRET` random.

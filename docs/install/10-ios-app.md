@@ -48,7 +48,11 @@ Admins (the same OIDC group as on the web) get devices, library (sign, publish, 
 | `APP_TOKEN_MAX_AGE` (Helm `config.appTokenMaxAge`) | 30 days | the sign-in |
 | `SESSION_MAX_AGE` (Helm `config.sessionMaxAge`) | 12 hours | its admin pages, which then ask to sign in again |
 
-Both count from the sign-in. Someone removed at the identity provider keeps browsing and installing in the app until their sign-in ends, so lower `APP_TOKEN_MAX_AGE` if that is too long; it applies to existing sign-ins at once. To sign everyone out now, web and app, restart the backend with a new `SESSION_SECRET`.
+Both count from the sign-in. Someone removed at the identity provider keeps browsing and installing in the app until their sign-in ends, so lower `APP_TOKEN_MAX_AGE` if that is too long; it applies to existing sign-ins at once.
+
+**A lost phone:** its owner opens **My devices → App sign-ins** in any browser and ends that sign-in, or an admin does it under **Admin → People**. The app on the phone is signed out at its next request. Apps already installed keep working.
+
+To sign everyone out now, web and app, restart the backend with a new `SESSION_SECRET`.
 
 ## Troubleshooting
 | Message | Cause |

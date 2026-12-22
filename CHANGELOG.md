@@ -10,6 +10,16 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Added
+- App sign-ins: **My devices** lists where the iPhone and iPad app is signed in to your account and ends the sign-in of a
+  lost phone. Admins do the same for anyone under **People**. Sign-ins made with the 0.6 app name the device model.
+- Verified enrollment: the store checks that a registering iPhone or iPad signed its answer with the certificate Apple built
+  into it. Admins see *Not verified* on a device that did not, and in the notification about it. Set
+  `ENROLL_REQUIRE_SIGNATURE=1` (Helm `config.enrollRequireSignature`) to refuse such devices; first check that your own
+  devices enroll as verified. Devices already in the store carry no mark.
+- Push certificate warnings: with app sync on, the store warns 30, 7 and 1 days before the MDM push certificate expires. Enter
+  its date once under **Admin → Devices → Certificate and profile expiry**.
+
 ## [0.5.0] - 2026-12-22
 
 ### Upgrading

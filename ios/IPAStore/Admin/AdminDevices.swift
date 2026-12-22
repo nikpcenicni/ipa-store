@@ -67,6 +67,10 @@ struct AdminDevicesView: View {
         VStack(alignment: .leading, spacing: 12) {
             DeviceRow(device: d, owner: d.userEmail.flatMap { $0.isEmpty ? nil : $0 } ?? d.claimEmail.map { "Links to \($0) at sign-in" }
                 ?? (d.userId == nil ? "No owner" : "User \(d.userId!)"))
+            if d.udidVerified == false, d.status == .pending {
+                Label("Not verified. Compare the UDID with the owner’s before you approve.", systemImage: "exclamationmark.shield")
+                    .font(.caption).foregroundStyle(.orange)
+            }
             if d.status == .pending {
                 HStack {
                     AsyncButton("Approve") { await approve(d) }.buttonStyle(.borderedProminent).disabled(admin.quota?.blocked == true)

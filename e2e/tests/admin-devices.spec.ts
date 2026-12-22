@@ -18,6 +18,7 @@ test('admin approves a pending device and gets the portal and re-sign guidance',
   await main.getByRole('searchbox', { name: 'Search devices' }).fill(udid);
   await expect(main.getByText(udid)).toBeVisible();
   await expect(main.getByText(name)).toBeVisible();
+  await expect(main.getByText('Not verified')).toBeVisible();  // the fake answer has no signature
   await expect(main.getByText('pending', { exact: true }).filter({ visible: true })).toBeVisible();
 
   await main.getByRole('button', { name: 'Approve', exact: true }).click();

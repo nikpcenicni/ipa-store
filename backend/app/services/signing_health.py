@@ -1,4 +1,4 @@
-"""Certificate and profile expiry, and "profile changed since the published apps were signed".
+"""Certificate, profile and MDM push certificate expiry, and "profile changed since the published apps were signed".
 
 Never reads the certificate or profile files: expiry dates come from the App Store Connect API (stored by asc.py)
 or from the operator, and change detection uses os.stat only.
@@ -16,7 +16,10 @@ from . import asc, notify
 
 log = logging.getLogger(__name__)
 DOCS_URL = "https://pcenicni.dev/ipa-store/docs.html?p=operations#yearly-renewals"
-KINDS = {"certificate": "Distribution certificate", "profile": "Ad Hoc provisioning profile"}
+PUSH_DOCS_URL = "https://pcenicni.dev/ipa-store/docs.html?p=app-sync#renewing-every-year"
+KINDS = {"certificate": "Distribution certificate", "profile": "Ad Hoc provisioning profile",
+         "push_certificate": "MDM push certificate"}
+COLUMNS = {"certificate": "cert", "profile": "profile", "push_certificate": "push"}  # prefixes in SigningState
 CHECK_SECONDS = 24 * 3600
 
 _stop = threading.Event()
@@ -69,27 +72,25 @@ def profile_changed(db) -> bool:
 # ---------------------------------------------------------------- expiry
 
 def _apple_dates(db) -> dict[str, datetime | None]:
-    if not settings.asc_enabled:
-        return {"certificate": None, "profile": None}
-    st = db.get(m.AppleState, 1)
+    st = db.get(m.AppleState, 1) if settings.asc_enabled else None
     if st is None:
-        return {"certificate": None, "profile": None}
+        return {}
     managed_prov = os.path.exists(asc.managed_path(asc.PROFILE_FILE))
     return {"certificate": st.cert_expires_at, "profile": st.profile_expires_at if managed_prov else None}
 
 
 def _manual_dates(st: m.SigningState | None) -> dict[str, datetime | None]:
-    if st is None:
-        return {"certificate": None, "profile": None}
-    return {"certificate": st.cert_manual_expires_at, "profile": st.profile_manual_expires_at}
+    return {} if st is None else {k: getattr(st, f"{c}_manual_expires_at") for k, c in COLUMNS.items()}
 
 
 def effective(db) -> dict[str, tuple[datetime | None, str | None, datetime | None, datetime | None]]:
-    """kind -> (expires_at, source, apple, manual)."""
+    """kind -> (expires_at, source, apple, manual). The push certificate only counts while app sync is on."""
     apple, manual = _apple_dates(db), _manual_dates(db.get(m.SigningState, 1))
     out = {}
     for k in KINDS:
-        a, mn = apple[k], manual[k]
+        if k == "push_certificate" and not settings.mdm_enabled:
+            continue
+        a, mn = apple.get(k), manual.get(k)
         out[k] = (a, "apple", a, mn) if a else (mn, "manual", a, mn) if mn else (None, None, a, mn)
     return out
 
@@ -134,6 +135,7 @@ def status(db) -> dict:
         "warn_days": settings.expiry_warn_days,
         "certificate": _expiry_out(*eff["certificate"], now),
         "profile": _expiry_out(*eff["profile"], now),
+        "push_certificate": _expiry_out(*eff["push_certificate"], now) if "push_certificate" in eff else None,
         "profile_present": profile_stat() is not None,
         "profile_changed": profile_changed(db),
         "last_resign_at": schemas.iso(last),
@@ -141,13 +143,13 @@ def status(db) -> dict:
 
 
 def set_manual(db, fields: dict) -> None:
-    """fields: {"certificate_expires_at"?: str|None, "profile_expires_at"?: str|None}. Raises ValueError."""
+    """fields: {"certificate_expires_at"?: str|None, "profile_expires_at"?: str|None,
+    "push_certificate_expires_at"?: str|None}. Raises ValueError."""
     parsed = {k: (None if v is None else parse_date(v)) for k, v in fields.items()}
     st = get_state(db)
-    if "certificate_expires_at" in parsed:
-        st.cert_manual_expires_at = parsed["certificate_expires_at"]
-    if "profile_expires_at" in parsed:
-        st.profile_manual_expires_at = parsed["profile_expires_at"]
+    for kind, column in COLUMNS.items():
+        if f"{kind}_expires_at" in parsed:
+            setattr(st, f"{column}_manual_expires_at", parsed[f"{kind}_expires_at"])
     db.commit()
 
 
@@ -155,16 +157,20 @@ def set_manual(db, fields: dict) -> None:
 
 def _message(kind: str, expires: datetime, lvl: int, now: datetime) -> tuple[str, str]:
     what = KINDS[kind]
+    push = kind == "push_certificate"
+    lower = what if push else what.lower()  # "MDM push certificate" keeps its capitals
     when = expires.strftime("%Y-%m-%d %H:%M UTC")
     if lvl == 0:
         title = f"{what} expired"
-        body = f"The {what.lower()} expired on {when}. Installs and app launches fail until it is renewed."
+        body = f"The {lower} expired on {when}. " + (
+            "App sync has stopped." if push else "Installs and app launches fail until it is renewed.")
     else:
         d = days_left(expires, now)
         title = f"{what} expires in {d} day{'' if d == 1 else 's'}"
-        body = f"The {what.lower()} expires on {when}."
-    body += (f" Renew it and re-sign all apps: {DOCS_URL}"
-             f" (status: {settings.base_url}/admin/devices).")
+        body = f"The {lower} expires on {when}."
+    body += (" Renew it with the same Apple Account, or everyone has to install the app sync profile again, "
+             f"and enter the new date: {PUSH_DOCS_URL}" if push else f" Renew it and re-sign all apps: {DOCS_URL}")
+    body += f" (status: {settings.base_url}/admin/devices)."
     return title, body
 
 
@@ -181,7 +187,7 @@ def check(db, now: datetime | None = None) -> list[str]:
         lvl = level(expires, now)
         if lvl is None:
             continue
-        prefix = "cert" if kind == "certificate" else "profile"
+        prefix = COLUMNS[kind]
         n_for, n_lvl = getattr(st, f"{prefix}_notified_for"), getattr(st, f"{prefix}_notified_level")
         if n_for == expires and n_lvl is not None and n_lvl <= lvl:
             continue

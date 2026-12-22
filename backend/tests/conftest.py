@@ -54,7 +54,7 @@ if d:  # like the store's patched zsign: record the files and log each bundle it
     for k in ("GOTIFY_URL", "GOTIFY_TOKEN", "SMTP_HOST", "NOTIFY_EMAIL_TO", "METRICS_TOKEN",
               "DEVICE_LIMIT", "DEVICE_WARN", "SOURCES_CONFIG", "OIDC_ISSUER", "APP_VERSION",
               "SIGNING_TEAM_ID", "SOURCE_ALLOW_HTTP", "SESSION_MAX_AGE", "SMTP_TLS", "SMTP_USER", "OIDC_CLIENT_ID",
-              "OIDC_REQUIRE_EMAIL_VERIFIED"):
+              "OIDC_REQUIRE_EMAIL_VERIFIED", "ENROLL_REQUIRE_SIGNATURE", "MDM_ENABLED"):
         monkeypatch.delenv(k, raising=False)
     for k, v in vals.items():
         monkeypatch.setenv(k, v)

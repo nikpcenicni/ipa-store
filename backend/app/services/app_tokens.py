@@ -6,12 +6,13 @@ import hashlib
 import hmac
 import secrets
 from datetime import timedelta
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from ..config import settings
 from .. import models as m
 
 CODE_TTL = 120
 MAX_PER_USER = 10
+USED_STEP = timedelta(minutes=10)  # how exact last_used_at is, so that not every request writes
 
 
 def _hash(kind: str, value: str) -> str:
@@ -40,7 +41,7 @@ def issue_code(db, user: m.User, challenge: str) -> str:
     return code
 
 
-def redeem_code(db, code: str, verifier: str) -> dict | None:
+def redeem_code(db, code: str, verifier: str, device_model: str | None = None) -> dict | None:
     """AppToken for a valid code and verifier, else None. The code is used up either way."""
     row = db.scalar(select(m.AppLoginCode).where(m.AppLoginCode.code_hash == _hash("code", code)))
     if row is None:
@@ -54,7 +55,8 @@ def redeem_code(db, code: str, verifier: str) -> dict | None:
             or not hmac.compare_digest(_challenge(verifier), challenge):
         return None
     token = secrets.token_urlsafe(32)
-    db.add(m.AppToken(token_hash=_hash("token", token), user_id=user_id, created_at=now))
+    db.add(m.AppToken(token_hash=_hash("token", token), user_id=user_id, created_at=now, last_used_at=now,
+                      device_model=device_model))
     db.flush()
     db.execute(delete(m.AppToken).where(m.AppToken.created_at <= now - _max_age()))
     keep = select(m.AppToken.id).where(m.AppToken.user_id == user_id).order_by(m.AppToken.id.desc()).limit(MAX_PER_USER)
@@ -77,7 +79,37 @@ def verify(db, token: str | None) -> m.AppToken | None:
     if not token:
         return None
     row = db.scalar(select(m.AppToken).where(m.AppToken.token_hash == _hash("token", token)))
-    return row if row is not None and m.utcnow() - row.created_at < _max_age() else None
+    now = m.utcnow()
+    if row is None or now - row.created_at >= _max_age():
+        return None
+    if row.last_used_at is None or now - row.last_used_at >= USED_STEP:
+        # an UPDATE by id: a sign-in ended at this moment stays ended
+        db.execute(update(m.AppToken).where(m.AppToken.id == row.id).values(last_used_at=now))
+        db.commit()
+    return row
+
+
+def _live():
+    return m.AppToken.created_at > m.utcnow() - _max_age()
+
+
+def listed(db, user_id: int, current: m.AppToken | None = None) -> list[dict]:
+    """The user's sign-ins that still work, newest first."""
+    rows = db.scalars(select(m.AppToken).where(m.AppToken.user_id == user_id, _live()).order_by(m.AppToken.id.desc()))
+    return [{"id": r.id, "device_model": r.device_model, "created_at": _iso(r.created_at),
+             "last_used_at": _iso(r.last_used_at) if r.last_used_at else None,
+             "expires_at": _iso(r.created_at + _max_age()), "current": current is not None and r.id == current.id}
+            for r in rows]
+
+
+def counts(db) -> dict[int, int]:
+    return dict(db.execute(select(m.AppToken.user_id, func.count()).where(_live()).group_by(m.AppToken.user_id)).all())
+
+
+def end(db, user_id: int, token_id: int) -> bool:
+    found = db.execute(delete(m.AppToken).where(m.AppToken.id == token_id, m.AppToken.user_id == user_id)).rowcount == 1
+    db.commit()
+    return found
 
 
 def admin_fresh(row: m.AppToken) -> bool:

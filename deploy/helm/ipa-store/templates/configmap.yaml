@@ -33,6 +33,7 @@ data:
   DEVICE_WARN: {{ $c.deviceWarn | quote }}
   INSTALL_TOKEN_TTL: {{ $c.installTokenTtl | quote }}
   REG_TOKEN_TTL: {{ $c.regTokenTtl | quote }}
+  ENROLL_REQUIRE_SIGNATURE: {{ ternary "1" "0" (eq $c.enrollRequireSignature true) | quote }}
   SESSION_MAX_AGE: {{ $c.sessionMaxAge | quote }}
   APP_TOKEN_MAX_AGE: {{ int64 (default 2592000 $c.appTokenMaxAge) | quote }}
   RATE_LIMIT_PER_MINUTE: {{ ternary 30 $c.rateLimitPerMinute (kindIs "invalid" $c.rateLimitPerMinute) | quote }}

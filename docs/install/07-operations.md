@@ -68,7 +68,7 @@ Jobs that were `queued` or `running` when the backend stopped are marked **faile
 |---|---|---|
 | Apple Distribution certificate | 1 year | New CSR → new certificate → new `dist.p12` ([02](02-apple-signing.md)). Edit the Ad Hoc profile to use the new certificate and download it. Replace **both** files, update `P12_PASSWORD` if it changed, restart the backend, then **Re-sign all apps**. |
 | Ad Hoc profile | 1 year (or until the certificate expires) | Edit → Save → Download → replace → **Re-sign all apps** |
-| MDM push certificate (only with app sync) | 1 year | **Renew** it at identity.apple.com with the **same Apple Account** and replace the file ([11](11-app-sync.md#renewing-every-year)). The store does not warn about this one: put it in your calendar. |
+| MDM push certificate (only with app sync) | 1 year | **Renew** it at identity.apple.com with the **same Apple Account** and replace the file ([11](11-app-sync.md#renewing-every-year)). Enter its new date in the store, which then [warns you](#expiry-warnings) next year. |
 | Apple Developer membership | 1 year | At renewal Apple lets you remove devices to free slots. Disable those devices in the store **before** renewing, and remove them in the portal during renewal. |
 | Let's Encrypt | 90 days | Automatic (Caddy / cert-manager). Check `docker compose logs caddy` or `kubectl get certificate`. |
 
@@ -77,8 +77,9 @@ Apps installed on phones stop launching when the profile they were signed with e
 With App Store Connect automation: **Generate distribution certificate** replaces the first row's manual work (then revoke the old certificate in the portal), and **Sync with Apple now** replaces the second.
 
 ### Expiry warnings
-The store warns before the certificate or the profile expires, on every admin page and through notifications.
+The store warns before the certificate, the profile or (with app sync) the MDM push certificate expires, on every admin page and through notifications.
 - **Where the dates come from.** With App Store Connect automation, from Apple: the certificate's date when the store generates it or a sync uses it, the profile's date when a sync creates it. Without automation, enter them in **Admin → Devices → Certificate and profile expiry**: the *Expires* dates of the certificate and the profile in the Apple Developer Portal (Certificates, Identifiers & Profiles). The store never opens the files to find them. Enter the new dates after every renewal; Apple's dates win over entered ones.
+- **MDM push certificate.** With app sync on, the same form has a field for it. Apple has no API for this date, so always enter it: identity.apple.com lists it, or `openssl x509 -in mdm-push.pem -noout -enddate`.
 - **Banner.** From `EXPIRY_WARN_DAYS` (30) days before a date, admin pages show a yellow banner, red once it has passed, with a link to these steps.
 - **Notifications** (Gotify or email, see [Notifications](#notifications)): one message at 30, 7 and 1 days before each date and one when it has passed. Restarts don't repeat them, and a new date starts again.
 - **Profile changed.** After you replace the profile file, admin pages show *The provisioning profile changed since the last re-sign* with a **Re-sign all apps** button until every published app has been signed with the new file. The store compares the file's modification time and size with those recorded at signing (it never reads the file). Apps published before upgrading to this version are compared from their next sign or re-sign on.

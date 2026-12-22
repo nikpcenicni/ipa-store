@@ -279,6 +279,33 @@ def test_jumping_past_thresholds_sends_one_message(sent):
         db.close()
 
 
+def test_push_certificate_only_with_app_sync(admin_client, monkeypatch):
+    s = put(admin_client, {"push_certificate_expires_at": "2099-01-01"}).json()
+    assert s["push_certificate"] is None
+    monkeypatch.setenv("MDM_ENABLED", "1")
+    s = status(admin_client)["push_certificate"]
+    assert (s["expires_at"], s["source"], s["warning"]) == ("2099-01-01T00:00:00Z", "manual", False)
+    s = put(admin_client, {"certificate_expires_at": "2099-02-01"}).json()
+    assert s["push_certificate"]["manual_expires_at"] == "2099-01-01T00:00:00Z"
+    assert put(admin_client, {"push_certificate_expires_at": None}).json()["push_certificate"]["expires_at"] is None
+
+
+def test_push_certificate_notifications(sent, monkeypatch):
+    from app.services import signing_health as sh
+    db = _db()
+    try:
+        sh.set_manual(db, {"push_certificate_expires_at": "2027-01-21"})
+        assert sh.check(db, datetime(2027, 1, 1)) == []  # app sync is off
+        monkeypatch.setenv("MDM_ENABLED", "1")
+        assert sh.check(db, datetime(2027, 1, 1)) == ["push_certificate"]
+        assert sent[-1][0] == "MDM push certificate expires in 20 days"
+        assert "same Apple Account" in sent[-1][1] and "re-sign" not in sent[-1][1]
+        assert sh.check(db, datetime(2027, 1, 2)) == []
+        assert sh.check(db, datetime(2027, 1, 22)) == ["push_certificate"] and "App sync has stopped" in sent[-1][1]
+    finally:
+        db.close()
+
+
 def test_nothing_recorded_without_a_channel(env):
     from app.services import signing_health as sh
     from app import models as m

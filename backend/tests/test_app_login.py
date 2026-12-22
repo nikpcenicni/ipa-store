@@ -176,6 +176,65 @@ def test_config_and_login_without_any_provider(client, monkeypatch):
     assert start(client).status_code == 503
 
 
+# ------------------------------------------------------------------ listing and ending sign-ins
+
+def test_users_list_and_end_their_own_sign_ins(client):
+    code = app_params(start(client, email="u@example.com"))["code"]
+    phone = client.post("/auth/app/token", json={"code": code, "code_verifier": VERIFIER, "device_model": "iPhone18,1"}).json()["token"]
+    old = app_login(client)["token"]
+    other = app_login(client, "other@example.com")["token"]
+    rows = client.get("/api/app-sign-ins", headers=bearer(phone)).json()
+    assert [(r["device_model"], r["current"]) for r in rows] == [(None, False), ("iPhone18,1", True)]
+    assert not any(k in rows[0] for k in ("token", "token_hash"))
+    lost, theirs = rows[1]["id"], client.get("/api/app-sign-ins", headers=bearer(other)).json()[0]["id"]
+    login(client)  # from the web, as after losing the phone
+    assert client.delete(f"/api/app-sign-ins/{lost}").status_code == 403  # CSRF header
+    assert client.delete(f"/api/app-sign-ins/{theirs}", headers=H).status_code == 404
+    assert client.delete(f"/api/app-sign-ins/{lost}", headers=H).status_code == 204
+    assert client.delete(f"/api/app-sign-ins/{lost}", headers=H).status_code == 404
+    assert client.get("/api/me", headers=bearer(phone)).status_code == 401
+    assert client.get("/api/me", headers=bearer(old)).status_code == 200
+
+
+def test_admins_end_anyones_sign_in(client):
+    token = app_login(client)["token"]
+    uid = client.get("/api/me", headers=bearer(token)).json()["id"]
+    path = f"/api/admin/users/{uid}/app-sign-ins"
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=bearer(token)).status_code == 403
+    login(client, "admin@example.com", True)
+    assert {u["email"]: u["app_sign_ins"] for u in client.get("/api/admin/users").json()} == {"admin@example.com": 0, "u@example.com": 1}
+    sid = client.get(path).json()[0]["id"]
+    assert client.delete(f"{path}/{sid}").status_code == 403
+    assert client.delete(f"/api/admin/users/{uid + 1}/app-sign-ins/{sid}", headers=H).status_code == 404
+    assert client.get("/api/admin/users/999/app-sign-ins").status_code == 404
+    assert client.delete(f"{path}/{sid}", headers=H).status_code == 204
+    assert client.get("/api/me", headers=bearer(token)).status_code == 401
+    entry = client.get("/api/admin/audit", params={"action": "user.app_sign_out"}).json()["items"][0]
+    assert (entry["actor_email"], entry["target"]) == ("admin@example.com", "u@example.com")
+
+
+def test_expired_sign_ins_are_not_listed(client):
+    app_login(client)
+    age_tokens(days=30)
+    login(client)
+    assert client.get("/api/app-sign-ins").json() == []
+
+
+def test_last_use_is_recorded_and_a_bad_model_ignored(client):
+    code = app_params(start(client))["code"]
+    token = client.post("/auth/app/token", json={"code": code, "code_verifier": VERIFIER, "device_model": "<b>x"}).json()["token"]
+    db = dbm.SessionLocal()
+    row = db.scalar(select(m.AppToken))
+    assert row.device_model is None
+    row.last_used_at = before = row.last_used_at - timedelta(hours=1)
+    db.commit()
+    client.get("/api/me", headers=bearer(token))
+    db.refresh(row)
+    assert row.last_used_at > before + timedelta(minutes=59)
+    db.close()
+
+
 # ------------------------------------------------------------------ through the IdP (real Authlib, mocked HTTP)
 
 @pytest.fixture

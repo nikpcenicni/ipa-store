@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from urllib.parse import quote
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from fastapi.responses import FileResponse
 from sqlalchemy import select
@@ -9,7 +9,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import api_deps, require_user
 from .. import models as m, schemas
-from ..services import audit, icons, install_tokens, installs, mdm
+from ..services import app_tokens, audit, icons, install_tokens, installs, mdm
 
 router = APIRouter(prefix="/api", dependencies=api_deps)
 
@@ -29,6 +29,18 @@ def my_devices(user: m.User = Depends(require_user), db: Session = Depends(get_d
 def _app_sync(db, d: m.Device) -> dict | None:
     e = mdm.for_device(db, d.id)
     return {"last_sync_at": schemas.iso(e.last_sync_at)} if e else None
+
+
+@router.get("/app-sign-ins")
+def my_app_sign_ins(request: Request, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
+    return app_tokens.listed(db, user.id, getattr(request.state, "app_token", None))
+
+
+@router.delete("/app-sign-ins/{sign_in_id}", status_code=204)
+def end_my_app_sign_in(sign_in_id: int, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
+    if not app_tokens.end(db, user.id, sign_in_id):
+        raise HTTPException(404, "sign-in not found")
+    audit.record(db, user, "user.app_sign_out", user.email, f"sign-in {sign_in_id}")
 
 
 @router.get("/app-sync")

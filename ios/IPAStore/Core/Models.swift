@@ -175,6 +175,8 @@ struct Device: Decodable, Equatable, Identifiable, Sendable {
     let claimEmail: String?
     /// Set while the app sync profile is installed (own devices only): the store knows what is on the device.
     var appSync: AppSync? = nil
+    /// Whether Apple's signature showed that the device itself sent its UDID. Nil when imported, or enrolled before 0.6.
+    var udidVerified: Bool? = nil
 
     struct AppSync: Decodable, Equatable, Sendable { let lastSyncAt: Date? }
 
@@ -370,6 +372,8 @@ struct SigningStatus: Decodable, Equatable, Sendable {
     let profilePresent: Bool
     let profileChanged: Bool
     let lastResignAt: Date?
+    /// The MDM push certificate of app sync; nil while app sync is off, and from stores before 0.6.
+    var pushCertificate: SigningExpiry? = nil
 }
 
 struct AppleStatus: Decodable, Equatable, Sendable {

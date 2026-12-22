@@ -90,7 +90,8 @@ final class AppModel {
         let callback = try await authenticate(login.url(for: store, extra: devLogin(expecting)), privately)
         let code = try login.code(from: callback)
         let issued: AppTokenResponse = try await makeClient(store, nil)
-            .send("POST", "/auth/app/token", body: ["code": .string(code), "code_verifier": .string(login.verifier)])
+            .send("POST", "/auth/app/token", body: ["code": .string(code), "code_verifier": .string(login.verifier),
+                                                      "device_model": .string(hardware)])
         let client = makeClient(store, issued.token)
         let me: Me = try await client.get("/api/me")
         let new = SavedSession(store: store, token: issued.token, me: me, privately: privately)
