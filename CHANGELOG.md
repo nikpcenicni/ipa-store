@@ -10,6 +10,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.5.0-rc.3] - 2026-12-21
+
 ### Added
 - iPhone and iPad app: several accounts, such as a personal and an admin one. Add them and switch between them
   under **Account**. The account you are signed in to now is kept.
@@ -269,7 +271,8 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.2...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.3...HEAD
+[0.5.0-rc.3]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.2...v0.5.0-rc.3
 [0.5.0-rc.2]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.1...v0.5.0-rc.2
 [0.5.0-rc.1]: https://github.com/nikpcenicni/ipa-store/compare/v0.4.0...v0.5.0-rc.1
 [0.4.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.3.0...v0.4.0
