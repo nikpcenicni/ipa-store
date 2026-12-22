@@ -347,3 +347,18 @@ def test_push_request(env, monkeypatch, tmp_path, status, body, error):
     assert str(r.url) == "https://api.push.apple.com/3/device/" + "ab" * 32
     assert r.headers["apns-topic"] == TOPIC and r.headers["apns-push-type"] == "mdm" and r.read() == b'{"mdm":"MAGIC"}'
     monkeypatch.setattr(mdm_push, "_client", None)
+
+
+def test_refused_certificate_is_not_called_a_network_problem(env, monkeypatch, tmp_path):
+    push_files(tmp_path)
+    monkeypatch.setenv("MDM_PUSH_CERT_PATH", str(tmp_path / "push.pem"))
+    monkeypatch.setenv("MDM_PUSH_KEY_PATH", str(tmp_path / "push.key"))
+
+    def hang_up(request):
+        raise httpx.ReadError("[SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca")  # what Apple's server really does
+
+    monkeypatch.setattr(mdm_push, "_client", None)
+    monkeypatch.setattr(mdm_push, "_make_client", lambda: httpx.Client(transport=httpx.MockTransport(hang_up)))
+    with pytest.raises(mdm_push.PushError, match="refused the MDM push certificate"):
+        mdm_push.wake("ab" * 32, "MAGIC")
+    monkeypatch.setattr(mdm_push, "_client", None)

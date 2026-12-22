@@ -78,7 +78,7 @@ export default function Register() {
             <li>It can’t change settings, install or remove anything, or lock or erase your device.</li>
             <li>You can remove it any time in Settings → General → VPN &amp; Device Management.</li>
           </ul>
-          <a className="btn block pill" href="/api/mdm/profile">Get the app sync profile</a>
+          <a className="btn block" href="/api/mdm/profile">Get the app sync profile</a>
           <p className="muted small" style={{ margin: 0 }}>
             Open this page in Safari on the device itself, then finish in Settings → Profile Downloaded within an hour. iOS warns that
             an administrator can manage the device; it allows only what is listed above. Not possible on a device that a company or

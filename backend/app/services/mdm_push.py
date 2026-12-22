@@ -74,6 +74,8 @@ def wake(push_token: str, push_magic: str):
         r = _get_client().post(f"{APNS}/3/device/{push_token}", json={"mdm": push_magic},
                                headers={"apns-topic": topic(), "apns-push-type": "mdm", "apns-priority": "10"})
     except httpx.HTTPError as e:
+        if "alert" in str(e).lower():  # TLS alert: Apple looked at the certificate and hung up
+            raise PushError("Apple refused the MDM push certificate: it is expired, revoked or not from identity.apple.com") from e
         raise PushError(f"cannot reach Apple's push service: {type(e).__name__}") from e
     if r.status_code == 200:
         return

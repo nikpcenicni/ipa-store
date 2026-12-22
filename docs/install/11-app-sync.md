@@ -62,4 +62,4 @@ Before the certificate expires, repeat step 1, but choose **Renew** next to the 
 |---|---|
 | No **App sync** section under My devices | It is off, you have no approved device, or the push certificate cannot be read. The backend log says `MDM_ENABLED=1 but app sync cannot work: …` |
 | iOS refuses to install the profile | The device is not registered to your account and approved, the profile is older than an hour, or another management profile is installed |
-| *Waiting for first sync* does not go away | The push does not get through. Look for `app sync:` in the backend log: `BadCertificate` means the wrong or an expired certificate, *cannot reach Apple's push service* a blocked connection |
+| *Waiting for first sync* does not go away | The push does not get through. Look for `app sync:` in the backend log: *Apple refused the MDM push certificate* means a wrong or expired one, *cannot reach Apple's push service* a blocked connection |
