@@ -45,7 +45,7 @@ struct ModelTests {
         #expect(m.apps == [] && m.access == .unregistered && m.loadError == nil)
 
         await m.signOut()
-        #expect(m.session == nil && m.apps == nil && keychain.load() == nil && m.suggestedAddress == store.origin)
+        #expect(m.session == nil && m.apps == nil && keychain.load() == SavedAccounts() && m.suggestedAddress == store.origin)
         let last = try #require(StubProtocol.requests.last)
         #expect(last.url?.path == "/auth/app/logout" && last.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
     }
@@ -74,11 +74,103 @@ struct ModelTests {
         #expect(defaults.data(forKey: "installs.\(store.origin)") == nil)
     }
 
+    /// Two people at one store; the identity provider signs in whoever `person` names.
+    private func twoPeople(_ person: @escaping () -> String) {
+        StubProtocol.reset { r in
+            let token = r.value(forHTTPHeaderField: "Authorization")?.replacingOccurrences(of: "Bearer ", with: "")
+            return switch r.url!.path {
+            case "/auth/app/token": .init(body: #"{"token":"\#(person())","expires_at":"2027-01-20T10:00:00Z","admin_expires_at":null}"#)
+            case "/auth/app/logout": .init(status: 204, body: "")
+            case "/api/me": .init(body: token!.hasPrefix("admin") ? #"{"id":1,"email":"","name":"Admin","is_admin":true}"# : #"{"id":7,"email":"","name":"Alice","is_admin":false}"#)
+            case let p where p.hasPrefix("/api/admin"): .init(status: 403, body: #"{"detail":"admin sign-in expired"}"#)
+            default: Self.answer(r)
+            }
+        }
+    }
+
+    @Test func switchingBetweenAccounts() async throws {
+        var person = "alice"
+        twoPeople { person }
+        let m = model()
+        try await m.signIn(address: "store.example.com", privately: false, authenticate: approve)
+        await m.refresh()
+        person = "admin"
+        try await m.signIn(address: "store.example.com", privately: true, authenticate: approve)
+        #expect(m.accounts.map(\.me.name) == ["Alice", "Admin"] && m.me?.name == "Admin")
+        #expect(m.apps == nil)  // nothing of Alice's is left on screen
+
+        m.switchTo(m.accounts[0])
+        #expect(m.me?.name == "Alice" && model().me?.name == "Alice" && model().accounts.count == 2)
+        #expect(!StubProtocol.requests.contains { $0.url?.path == "/auth/app/logout" })
+
+        // signing out never continues as someone else by itself
+        await m.signOut()
+        #expect(m.session == nil && m.accounts.map(\.me.name) == ["Admin"] && model().session == nil)
+        m.switchTo(m.accounts[0])
+        #expect(m.me?.name == "Admin")
+    }
+
+    @Test func signingInAgainReplacesTheAccount() async throws {
+        var person = "alice"
+        twoPeople { person }
+        let m = model()
+        try await m.signIn(address: "store.example.com", privately: false, authenticate: approve)
+        person = "alice-2"
+        try await m.signIn(address: "store.example.com", privately: false, authenticate: approve)
+        #expect(m.accounts.map(\.token) == ["alice-2"])
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(StubProtocol.requests.last?.value(forHTTPHeaderField: "Authorization") == "Bearer alice")  // the old token ends
+    }
+
+    @Test func renewingAsSomeoneElseChangesNothing() async throws {
+        var person = "admin"
+        twoPeople { person }
+        let m = model()
+        try await m.signIn(address: "store.example.com", privately: false, authenticate: approve)
+        await m.refresh()
+        #expect(m.admin.locked)
+        person = "alice"  // Safari is signed in as Alice
+        await #expect(throws: APIError.self) { try await m.renewSignIn(authenticate: approve) }
+        #expect(m.session?.token == "admin" && m.accounts.count == 1 && m.admin.locked)
+        // the next try leaves Safari out of it
+        person = "admin-2"
+        var asked: Bool?
+        try await m.renewSignIn { url, privately in asked = privately; return try await approve(url, privately) }
+        #expect(asked == true && m.session?.token == "admin-2" && !m.admin.locked)
+    }
+
+    @Test func anEndedSessionLeavesTheOthersAlone() async throws {
+        var person = "alice"
+        twoPeople { person }
+        let m = model()
+        try await m.signIn(address: "store.example.com", privately: false, authenticate: approve)
+        person = "admin"
+        try await m.signIn(address: "store.example.com", privately: true, authenticate: approve)
+        StubProtocol.reset { _ in .init(status: 401, body: #"{"detail":"not authenticated"}"#) }
+        await m.refresh()
+        #expect(m.session == nil && m.accounts.map(\.me.name) == ["Alice"] && m.signedOutReason?.contains("Admin") == true)
+    }
+
+    @Test func accountsAreEasyToTellApart() {
+        func hue(_ id: Int) -> Double { Avatar.hue(SavedSession(store: store, token: "", me: Me(id: id, email: "", name: "", isAdmin: false))) }
+        for id in 1..<20 {
+            let d = abs(hue(id) - hue(id + 1))
+            #expect(min(d, 1 - d) > 0.3 && hue(id) == hue(id))
+        }
+    }
+
+    @Test func theSingleAccountOfOlderVersionsIsKept() throws {
+        struct Old: Encodable { let store: StoreAddress; let token: String; let me: Me }
+        let old = Old(store: store, token: "t", me: Me(id: 7, email: "", name: "Alice", isAdmin: false))
+        let saved = Keychain.decode(try JSONEncoder().encode(old))
+        #expect(saved.accounts.map(\.token) == ["t"] && saved.active == saved.accounts[0].id)
+    }
+
     @Test func aReinstallStartsSignedOut() async throws {
         StubProtocol.reset { Self.answer($0) }
         try await model().signIn(address: "store.example.com", privately: false, authenticate: approve)
         defaults.removePersistentDomain(forName: "app.ipa-store.tests")  // deleting the app clears these, not the Keychain
-        #expect(model().session == nil && keychain.load() == nil)
+        #expect(model().session == nil && keychain.load() == SavedAccounts())
     }
 
     @Test func somethingElseAtTheAddressIsExplained() async {
@@ -94,7 +186,7 @@ struct ModelTests {
         try await m.signIn(address: "store.example.com", privately: false, authenticate: approve)
         StubProtocol.reset { _ in .init(status: 401, body: #"{"detail":"not authenticated"}"#) }
         await m.refresh()
-        #expect(m.session == nil && keychain.load() == nil && m.signedOutReason != nil)
+        #expect(m.session == nil && keychain.load() == SavedAccounts() && m.signedOutReason != nil)
     }
 
     @Test func beingOfflineDoesNotSignOut() async throws {

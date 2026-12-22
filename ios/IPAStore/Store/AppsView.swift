@@ -146,6 +146,7 @@ extension InstallStatus {
 struct DeviceNotice: View {
     /// Also say so when this device isn't one of the account's: it only matters for updates.
     var mentionsUnlinked = false
+    private var others: [SavedSession] { model.otherAccounts.filter { $0.store == model.session?.store } }
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
 
@@ -156,6 +157,15 @@ struct DeviceNotice: View {
         case .pending:
             Banner(.info, title: "Waiting for approval",
                    "Your device is registered. Once an admin approves it and the apps are signed for it, you can install them here.")
+        case .unregistered where !others.isEmpty:
+            VStack(alignment: .leading, spacing: 12) {
+                Text("No device in this account").font(.headline)
+                Text("Apps install with the account this device is registered to.").font(.subheadline).foregroundStyle(.secondary)
+                ForEach(others) { a in Button("Switch to \(a.me.displayName)") { model.switchTo(a) }.prominentButton() }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
         case .unregistered:
             VStack(alignment: .leading, spacing: 12) {
                 Text("Register this device to install apps").font(.headline)

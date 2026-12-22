@@ -7,9 +7,10 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         Group {
-            if model.session == nil { ConnectView() } else { MainView() }
+            // a new identity per account, so nothing on screen carries over
+            if let session = model.session { MainView().id(session.id) } else { ConnectView() }
         }
-        .animation(.default, value: model.session == nil)
+        .animation(.default, value: model.session?.id)
         .overlay(alignment: .bottom) { NoticeToast() }
         .alert("Something went wrong", isPresented: Binding { model.notice?.kind == .error } set: { if !$0 { model.notice = nil } }) {
             Button("OK") {}
@@ -54,7 +55,11 @@ private struct TabLayout: View {
     }
 
     private func tab(_ tab: AppTab) -> some View {
-        NavigationStack(path: navigator.path(tab)) { ScreenView(screen: tab.root).routes() }
+        NavigationStack(path: navigator.path(tab)) {
+            ScreenView(screen: tab.root)
+                .toolbar { ToolbarItem(placement: .topBarLeading) { AccountMenu() } }
+                .routes()
+        }
             .tabItem { Label(tab.root.title, systemImage: tab.root.symbol) }
             .tag(tab)
     }
@@ -106,6 +111,7 @@ private struct SidebarLayout: View {
             .navigationTitle(model.session?.store.display ?? "IPA Store")
             .navigationBarTitleDisplayMode(.inline)
             .navigationSplitViewColumnWidth(min: 240, ideal: 280)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { AccountMenu() } }
         } detail: {
             NavigationStack(path: navigator.detailPath) {
                 // a new identity per row, so scroll position and search don't carry over between places
