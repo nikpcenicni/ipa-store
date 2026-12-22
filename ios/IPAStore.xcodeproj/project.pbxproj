@@ -1,0 +1,254 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		1A5700000000000000000001 = {isa = PBXContainerItemProxy; containerPortal = 1A5700000000000000000002; proxyType = 1; remoteGlobalIDString = 1A5700000000000000000003; remoteInfo = IPAStore; };
+		1A5700000000000000000004 = {isa = PBXContainerItemProxy; containerPortal = 1A5700000000000000000002; proxyType = 1; remoteGlobalIDString = 1A5700000000000000000003; remoteInfo = IPAStore; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		1A5700000000000000000005 /* IPAStore.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = IPAStore.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A5700000000000000000006 /* IPAStoreTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IPAStoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A5700000000000000000007 /* IPAStoreUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = IPAStoreUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A5700000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = Config/Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		1A5700000000000000000009 /* IPAStore */ = {isa = PBXFileSystemSynchronizedRootGroup; path = IPAStore; sourceTree = "<group>"; };
+		1A570000000000000000000A /* IPAStoreTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = IPAStoreTests; sourceTree = "<group>"; };
+		1A570000000000000000000B /* IPAStoreUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = IPAStoreUITests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXGroup section */
+		1A570000000000000000000C = {isa = PBXGroup; children = (1A5700000000000000000009, 1A570000000000000000000A, 1A570000000000000000000B, 1A5700000000000000000008, 1A570000000000000000000D, ); sourceTree = "<group>"; };
+		1A570000000000000000000D /* Products */ = {isa = PBXGroup; children = (1A5700000000000000000005, 1A5700000000000000000006, 1A5700000000000000000007, ); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1A5700000000000000000003 /* IPAStore */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A570000000000000000000E;
+			buildPhases = (1A570000000000000000000F, 1A5700000000000000000010, 1A5700000000000000000011, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (1A5700000000000000000009, );
+			name = IPAStore;
+			productName = IPAStore;
+			productReference = 1A5700000000000000000005;
+			productType = "com.apple.product-type.application";
+		};
+		1A5700000000000000000013 /* IPAStoreTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A5700000000000000000014;
+			buildPhases = (1A5700000000000000000015, 1A5700000000000000000016, 1A5700000000000000000017, );
+			buildRules = ();
+			dependencies = (1A5700000000000000000012, );
+			fileSystemSynchronizedGroups = (1A570000000000000000000A, );
+			name = IPAStoreTests;
+			productName = IPAStoreTests;
+			productReference = 1A5700000000000000000006;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		1A5700000000000000000019 /* IPAStoreUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1A570000000000000000001A;
+			buildPhases = (1A570000000000000000001B, 1A570000000000000000001C, 1A570000000000000000001D, );
+			buildRules = ();
+			dependencies = (1A5700000000000000000018, );
+			fileSystemSynchronizedGroups = (1A570000000000000000000B, );
+			name = IPAStoreUITests;
+			productName = IPAStoreUITests;
+			productReference = 1A5700000000000000000007;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1A5700000000000000000002 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2630;
+				LastUpgradeCheck = 2630;
+				TargetAttributes = {
+					1A5700000000000000000013 = { TestTargetID = 1A5700000000000000000003; };
+					1A5700000000000000000019 = { TestTargetID = 1A5700000000000000000003; };
+				};
+			};
+			buildConfigurationList = 1A570000000000000000001E;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, );
+			mainGroup = 1A570000000000000000000C;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 1A570000000000000000000D;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (1A5700000000000000000003, 1A5700000000000000000013, 1A5700000000000000000019, );
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1A570000000000000000000F = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		1A5700000000000000000015 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		1A570000000000000000001B = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1A5700000000000000000010 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		1A5700000000000000000016 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		1A570000000000000000001C = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1A5700000000000000000011 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		1A5700000000000000000017 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		1A570000000000000000001D = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1A5700000000000000000012 = {isa = PBXTargetDependency; target = 1A5700000000000000000003; targetProxy = 1A5700000000000000000001; };
+		1A5700000000000000000018 = {isa = PBXTargetDependency; target = 1A5700000000000000000003; targetProxy = 1A5700000000000000000004; };
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1A570000000000000000001F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.0.0;
+				CURRENT_PROJECT_VERSION = 0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_VERSION = 6.0;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		1A5700000000000000000020 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.0.0;
+				CURRENT_PROJECT_VERSION = 0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SWIFT_VERSION = 6.0;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		1A5700000000000000000021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "app.ipa-store.client";
+				PRODUCT_NAME = IPAStore;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "IPA Store";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				SUPPORTS_MACCATALYST = NO;
+				IPA_STORE_DEFAULT_ADDRESS = "";
+			};
+			name = Debug;
+		};
+		1A5700000000000000000022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "app.ipa-store.client";
+				PRODUCT_NAME = IPAStore;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "IPA Store";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				SUPPORTS_MACCATALYST = NO;
+				IPA_STORE_DEFAULT_ADDRESS = "";
+			};
+			name = Release;
+		};
+		1A5700000000000000000023 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "app.ipa-store.client.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/IPAStore.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/IPAStore";
+			};
+			name = Debug;
+		};
+		1A5700000000000000000024 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "app.ipa-store.client.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/IPAStore.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/IPAStore";
+			};
+			name = Release;
+		};
+		1A5700000000000000000025 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "app.ipa-store.client.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = IPAStore;
+			};
+			name = Debug;
+		};
+		1A5700000000000000000026 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = "app.ipa-store.client.uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = IPAStore;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1A570000000000000000001E = {isa = XCConfigurationList; buildConfigurations = (1A570000000000000000001F, 1A5700000000000000000020, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		1A570000000000000000000E = {isa = XCConfigurationList; buildConfigurations = (1A5700000000000000000021, 1A5700000000000000000022, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		1A5700000000000000000014 = {isa = XCConfigurationList; buildConfigurations = (1A5700000000000000000023, 1A5700000000000000000024, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		1A570000000000000000001A = {isa = XCConfigurationList; buildConfigurations = (1A5700000000000000000025, 1A5700000000000000000026, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = 1A5700000000000000000002 /* Project object */;
+}
