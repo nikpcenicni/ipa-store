@@ -50,11 +50,11 @@ Certificates (`.p12`, `.mobileprovision`) never go in this repo; they are mounte
 ## Quick start
 ```bash
 git clone https://github.com/nikpcenicni/ipa-store.git && cd ipa-store
-git checkout v0.4.0 && cd docker          # a release tag; see CHANGELOG.md
-cp .env.example .env && $EDITOR .env      # set IPA_STORE_VERSION=0.4.0; see docs/install/04-docker-compose.md
+git checkout v0.5.0 && cd docker          # a release tag; see CHANGELOG.md
+cp .env.example .env && $EDITOR .env      # set IPA_STORE_VERSION=0.5.0; see docs/install/04-docker-compose.md
 docker compose pull backend frontend && docker compose up -d
 ```
-Kubernetes: `helm install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.4.0 -f my-values.yaml` ([guide](docs/install/05-kubernetes.md)).
+Kubernetes: `helm install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.5.0 -f my-values.yaml` ([guide](docs/install/05-kubernetes.md)).
 
 ## Versions
 Releases follow [semantic versioning](CONTRIBUTING.md#versioning) and are tagged `vX.Y.Z`. Each release publishes

@@ -10,6 +10,56 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+### Upgrading
+From 0.4.0. Back up first; new database tables and columns are added on start-up. There are no breaking changes.
+1. Upgrade the store before you publish the new iPhone and iPad app: the app needs a store of its own version or newer.
+   Install links made before the upgrade stop working; they last an hour at most.
+2. Optional: publish the [iPhone and iPad app](docs/install/10-ios-app.md). Add `nikpcenicni/ipa-store` as a GitHub
+   source, or upload `IPA-Store-0.5.0.ipa`.
+3. The store starts to record what each device has with this version. People mark the apps they already have once per
+   device, in the app under **Updates → Mark Installed Apps**.
+4. Optional: set up [app sync](docs/install/11-app-sync.md), which reads it from the devices instead. It needs an MDM push
+   certificate from Apple and stays off until you turn it on.
+5. Uploaded apps that a source also feeds are now listed under that source, with the uploaded versions marked. If the source
+   signs and publishes automatically, that now covers those apps as well.
+
+### Added
+- iPhone and iPad app: a native app (SwiftUI, iOS and iPadOS 17 or later, Liquid Glass on 26) that works as the store on
+  the device. Browse, search, install and update apps, write reviews, report problems and see your devices. Admins also
+  approve and assign devices, sign, publish and upload apps, manage sources, reports and signing, and read jobs and the
+  audit log. It holds several accounts, such as a personal and an admin one. Each release attaches it unsigned
+  (`IPA-Store-X.Y.Z.ipa`), and your store signs it like any other app. See
+  [docs/install/10-ios-app.md](docs/install/10-ios-app.md).
+- App sign-in: the app signs in through the same OIDC login (no change at the identity provider) and gets its own token.
+  A sign-in lasts `APP_TOKEN_MAX_AGE` (30 days; Helm `config.appTokenMaxAge`), and its admin access `SESSION_MAX_AGE`
+  (12 hours), like a web login.
+- Installed apps per device: the store records which version it delivered to each registered device, from Safari or the
+  app. The apps page can show only what this device has (updates first) or doesn't have, and says *Installed* or *Update*
+  instead of always *Get*.
+- Device detection: the web store finds out which of your devices it is opened on, by the screen, from registering the
+  device, from the app's **Open in Safari**, or from an install. It asks only when two devices can't be told apart.
+- App sync (opt-in): users can install a management profile that lets the store and its admins read which versions of the
+  store's own apps are on their device, also after an app was deleted. Its only permission is reading installed apps, and
+  the store asks iOS only about the apps it publishes. Needs an MDM push certificate from Apple; see
+  [docs/install/11-app-sync.md](docs/install/11-app-sync.md). Off unless `MDM_ENABLED=1` (Helm `config.mdm.enabled`).
+- Install overview: every app shows admins on how many devices it is, and lists the devices with app sync that have it, with
+  their version.
+- Unpublish: take back a version, live or old, from the version history on the web and in the app. Its install links stop
+  working and its signed file is deleted. It can be signed and published again, which is also how to go back to an older
+  version.
+
+### Changed
+- An app you uploaded by hand moves to its source once a source feeds it: it is listed there only, the source's automatic
+  signing and publishing applies to its new versions, and the versions you uploaded are marked **Uploaded**. A release that
+  is the same as an uploaded version takes that version over instead of failing with *same IPA as version …*; old entries
+  like that are cleaned up at the next sync.
+
+### Fixed
+- A new GitHub release with the same version number as a build already in the store (a final release after its release
+  candidates, for example) was taken for the older one, so it was neither offered for signing nor signed automatically.
+
 ## [0.5.0-rc.5] - 2026-12-22
 
 ### Changed
@@ -300,7 +350,8 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.5...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.5...v0.5.0
 [0.5.0-rc.5]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.4...v0.5.0-rc.5
 [0.5.0-rc.4]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.3...v0.5.0-rc.4
 [0.5.0-rc.3]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.2...v0.5.0-rc.3
