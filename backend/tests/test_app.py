@@ -502,24 +502,24 @@ def test_manifest_token_invalid_expired_tampered(admin_client):
     from app.services import signer
     os.makedirs(os.path.dirname(signer.signed_path(vid)), exist_ok=True)
     open(signer.signed_path(vid), "wb").write(b"ipa")
-    tok, _ = install_tokens.make_token(app_id, vid)
+    tok, _ = install_tokens.make_token(app_id, vid, 1)
     admin_client.cookies.clear()
     assert admin_client.get(f"/manifest/{app_id}.plist?t={tok}").status_code == 200
     assert admin_client.get(f"/manifest/{app_id}.plist").status_code == 403
     assert admin_client.get(f"/manifest/{app_id}.plist?t=garbage").status_code == 403
     tampered = tok[:-3] + ("AAA" if not tok.endswith("AAA") else "BBB")
     assert admin_client.get(f"/manifest/{app_id}.plist?t={tampered}").status_code == 403
-    a, v, e, s = tok.split(".")
-    forged = f"{a}.{v}.{int(e) + 999}.{s}"
+    a, v, e, rest = tok.split(".", 3)
+    forged = f"{a}.{v}.{int(e) + 999}.{rest}"
     assert admin_client.get(f"/manifest/{app_id}.plist?t={forged}").status_code == 403
-    expired, _ = install_tokens.make_token(app_id, vid, ttl=-5)
+    expired, _ = install_tokens.make_token(app_id, vid, 1, ttl=-5)
     assert admin_client.get(f"/manifest/{app_id}.plist?t={expired}").status_code == 403
     assert admin_client.get(f"/ipas/{vid}.ipa?t={expired}").status_code == 403
     # token for another app id / version
     assert admin_client.get(f"/manifest/{app_id + 1}.plist?t={tok}").status_code == 403
     assert admin_client.get(f"/ipas/{vid + 1}.ipa?t={tok}").status_code == 403
     assert admin_client.get(f"/ipas/{vid}.ipa?t={tok}").content == b"ipa"
-    tok2, _ = install_tokens.make_token(9999, 9999)
+    tok2, _ = install_tokens.make_token(9999, 9999, 1)
     assert admin_client.get(f"/manifest/9999.plist?t={tok2}").status_code == 404
 
 
@@ -758,8 +758,8 @@ def test_gotify_token_sent_in_header(env, monkeypatch):
 
 def test_install_token_uses_derived_key(env):
     import base64, hmac as _hmac
-    tok, _ = install_tokens.make_token(1, 2)
-    assert install_tokens.verify_token(tok) == (1, 2)
+    tok, _ = install_tokens.make_token(1, 2, 1)
+    assert install_tokens.verify_token(tok) == (1, 2, 1, 0)
     payload = tok.rsplit(".", 1)[0]
     raw = base64.urlsafe_b64encode(_hmac.new(b"test-secret", payload.encode(), hashlib.sha256).digest()).decode().rstrip("=")
     assert install_tokens.verify_token(f"{payload}.{raw}") is None

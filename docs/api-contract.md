@@ -187,13 +187,37 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
   Icons are fetched from the source's `iconURL` after each successful sync, through the same `SOURCE_ALLOWED_HOSTS` / https / redirect checks as IPAs, capped at 1 MiB, and kept only when the bytes are PNG, JPEG, GIF or WebP. Browsers never contact source hosts.
   An app without an `iconURL` (uploaded IPAs, GitHub sources, source entries without one) gets its icon from the IPA
   instead, when it is uploaded or signed (also by *Re-sign all*) and no icon is cached yet (see *Icons from IPAs*).
-- `POST /api/apps/{id}/install-link` → `{"itms_url": "itms-services://?action=download-manifest&url=<urlencoded manifest url>", "manifest_url": "...", "expires_at": "..."}`
+- `POST /api/apps/{id}/install-link` (optional body `{"device_id": int}`: the registered device it is for, when the client knows; 404 unless it is one of the user's own) → `{"itms_url": "itms-services://?action=download-manifest&url=<urlencoded manifest url>", "manifest_url": "...", "expires_at": "..."}`
   `409 {"detail": "no approved device"}` when the user has no device with status `approved` (admins included: an admin
   without an approved device gets 409 too). The SPA checks `GET /api/devices/mine` first: with no approved device it shows
   *Register this device* (a link to `/register`) instead of Install, and *waiting for approval* when the user only has
   `pending` devices.
-  manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.sig`, sig = urlsafe-base64 HMAC-SHA256 over `app_id.version_id.exp` with the key
+  manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.user_id.device_id.sig` (`device_id` 0 when unknown), sig = urlsafe-base64 HMAC-SHA256 over everything before it with the key
   HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
+
+### Installs
+iOS does not let an app see which other apps are installed, so the store records what it delivers, **per registered
+device**: when an IPA is downloaded with an install link (`GET /ipas/...`, not `HEAD`), that version counts as installed on
+the device. This covers installs from Safari and from the app. The device is, in this order:
+1. the link's `device_id`, unless iOS names another model than that device's;
+2. the link user's approved device whose model equals the `model/<id>` part of the User-Agent iOS sends for the manifest or
+   the IPA, when exactly one does (or, when none does, their only approved device without a recorded model, as imported
+   devices have none);
+3. without a model in the User-Agent, the user's only approved device.
+
+When that doesn't give exactly one device, nothing is recorded: two devices never share a record. One record per device
+and app, the newest wins. Records belong to the device, so they stay with it when it is reassigned. The store never learns
+that an app was deleted, or that a started download was cancelled, so the user can correct it.
+All three answer 404 for a device that is not the user's own.
+- `GET /api/installs?device_id=1` → `[Install]`
+- `PUT /api/installs/{app_id} {"device_id": int, "version_id": int|null}` → 200 `Install`. Marks an app as installed by
+  hand; null = an older version than any the store can name. 404 unknown app, or a version that is not one of its
+  published or superseded ones
+- `DELETE /api/installs/{app_id}?device_id=1` → 204 (also when there was none)
+
+`Install {"app_id": int, "version_id": int|null, "version": str|null, "build_version": str|null, "signed_at": str|null,
+"installed_at": str}` (`signed_at` = when the downloaded file had been signed; `version_id` null also when that version was
+removed)
 
 ### Icons from IPAs
 Only `Payload/<name>.app/Info.plist` and PNG files directly inside `Payload/<name>.app/` are read, in memory; nothing

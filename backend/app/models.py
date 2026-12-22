@@ -171,6 +171,18 @@ class DeviceClaim(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class Install(Base):
+    """What the store last delivered of an app to a registered device (docs/api-contract.md › Installs)."""
+    __tablename__ = "installs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    device_id: Mapped[int] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    app_id: Mapped[int] = mapped_column(ForeignKey("apps.id", ondelete="CASCADE"))
+    version_id: Mapped[Optional[int]] = mapped_column(ForeignKey("app_versions.id", ondelete="SET NULL"), nullable=True)
+    signed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    installed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    __table_args__ = (UniqueConstraint("device_id", "app_id", name="uq_install_device_app"),)
+
+
 class AppleState(Base):
     """Single row (id=1): what the App Store Connect automation created last."""
     __tablename__ = "apple_state"

@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -8,7 +9,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import api_deps, require_user
 from .. import models as m, schemas
-from ..services import audit, icons, install_tokens
+from ..services import audit, icons, install_tokens, installs
 
 router = APIRouter(prefix="/api", dependencies=api_deps)
 
@@ -28,10 +29,7 @@ def my_devices(user: m.User = Depends(require_user), db: Session = Depends(get_d
 @router.patch("/devices/{device_id}")
 def rename_my_device(device_id: int, body: schemas.DeviceRename, user: m.User = Depends(require_user),
                      db: Session = Depends(get_db)):
-    d = db.get(m.Device, device_id)
-    if d is None or d.user_id != user.id:
-        raise HTTPException(404, "device not found")
-    return schemas.device_out(_rename(db, user, d, body.name))
+    return schemas.device_out(_rename(db, user, _own_device(db, user, device_id), body.name))
 
 
 def _rename(db, actor, d: m.Device, name: str) -> m.Device:
@@ -85,13 +83,54 @@ def get_icon(app_id: int, db: Session = Depends(get_db)):
         "Content-Security-Policy": "default-src 'none'; sandbox"})
 
 
+class InstallLinkIn(BaseModel):
+    device_id: int | None = None
+
+
+class InstallIn(BaseModel):
+    device_id: int
+    version_id: int | None = None
+
+
+def _own_device(db, user: m.User, device_id: int) -> m.Device:
+    d = db.get(m.Device, device_id)
+    if d is None or d.user_id != user.id:
+        raise HTTPException(404, "device not found")
+    return d
+
+
+@router.get("/installs")
+def my_installs(device_id: int, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
+    return installs.listed(db, _own_device(db, user, device_id).id)
+
+
+@router.put("/installs/{app_id}")
+def mark_installed(app_id: int, body: InstallIn, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
+    d = _own_device(db, user, body.device_id)
+    if db.get(m.App, app_id) is None:
+        raise HTTPException(404, "app not found")
+    ver = None
+    if body.version_id is not None:
+        ver = db.get(m.AppVersion, body.version_id)
+        if ver is None or ver.app_id != app_id or ver.status not in ("published", "superseded"):
+            raise HTTPException(404, "version not found")
+    return installs.out(installs.save(db, d.id, app_id, ver), ver)
+
+
+@router.delete("/installs/{app_id}", status_code=204)
+def unmark_installed(app_id: int, device_id: int, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
+    installs.remove(db, _own_device(db, user, device_id).id, app_id)
+
+
 @router.post("/apps/{app_id}/install-link")
-def install_link(app_id: int, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
+def install_link(app_id: int, body: InstallLinkIn | None = None, user: m.User = Depends(require_user),
+                 db: Session = Depends(get_db)):
     a, pv = _get_published(db, app_id)
+    device_id = _own_device(db, user, body.device_id).id if body and body.device_id is not None else 0
     # iOS refuses an Ad Hoc install on a device that is not in the profile; say so up front (admins too)
     if db.scalar(select(m.Device.id).where(m.Device.user_id == user.id, m.Device.status == "approved").limit(1)) is None:
         raise HTTPException(409, "no approved device")
-    token, exp = install_tokens.make_token(a.id, pv.id)
+    token, exp = install_tokens.make_token(a.id, pv.id, user.id, device_id)
     manifest_url = f"{settings.base_url}/manifest/{a.id}.plist?t={token}"
     return {"itms_url": "itms-services://?action=download-manifest&url=" + quote(manifest_url, safe=""),
             "manifest_url": manifest_url,
