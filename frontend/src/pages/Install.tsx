@@ -7,7 +7,7 @@ import { AppIcon, Icon, Stars } from '../admin/ui';
 import { categoryLabel } from '../catalog';
 import { ReportProblem, Reviews } from './Feedback';
 import { fmtSize, shortDate } from '../admin/model';
-import { readInstalled, rememberInstall, resignedSince } from './installMemory';
+import { devicesHere, readInstalled, readThisDevice, rememberInstall, rememberThisDevice, resignedSince } from './installMemory';
 
 export function browserIssue(ua: string): 'non-ios' | 'not-safari' | null {
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
@@ -30,10 +30,14 @@ export default function Install() {
   const pv = app?.published_version ?? null;
   const resigned = !!app && resignedSince(readInstalled(app.id), pv);
 
+  const candidates = devicesHere(devices ?? [], navigator.userAgent);
+  const [picked, setPicked] = useState<number | null>(readThisDevice);
+  const device = candidates.length === 1 ? candidates[0] : candidates.find((d) => d.id === picked) ?? null;
+
   async function install() {
     setBusy(true); setErr(null);
     try {
-      const r = await api.installLink(appId);
+      const r = await api.installLink(appId, device?.id ?? null);
       if (app && pv) rememberInstall(app.id, pv);
       window.location.href = r.itms_url;
     } catch (e) { setErr(errMsg(e)); }
@@ -81,6 +85,14 @@ export default function Install() {
               </div>
             )}
             {err && <div className="banner err">{err}</div>}
+            {state === 'approved' && issue === null && candidates.length > 1 && (
+              <label className="field">Which device is this?
+                <select value={device?.id ?? ''} onChange={(e) => { const id = Number(e.target.value) || null; setPicked(id); rememberThisDevice(id); }}>
+                  <option value="">Choose, so updates are tracked for the right one</option>
+                  {candidates.map((d) => <option key={d.id} value={d.id}>{d.name || 'Unnamed device'} (…{d.udid.slice(-4)})</option>)}
+                </select>
+              </label>
+            )}
             {state === 'approved'
               ? <button className="btn primary block pill" disabled={busy} onClick={install}>{busy ? 'Preparing…' : `Install ${app.name}`}</button>
               : state && <DeviceNotice state={state} />}

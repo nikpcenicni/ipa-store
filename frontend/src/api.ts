@@ -169,8 +169,10 @@ export const api = {
     request<Report>(`/api/admin/reports/${id}/resolve`, { method: 'POST', ...json({ note: note.trim() || null }) }),
   reopenReport: (id: number) => request<Report>(`/api/admin/reports/${id}/reopen`, { method: 'POST' }),
   adminDeleteReview: (id: number) => request<void>(`/api/admin/reviews/${id}`, { method: 'DELETE' }),
-  installLink: (id: number | string) =>
-    request<{ itms_url: string; manifest_url: string; expires_at: string }>(`/api/apps/${id}/install-link`, { method: 'POST' }),
+  installLink: (id: number | string, deviceId: number | null = null) =>
+    request<{ itms_url: string; manifest_url: string; expires_at: string }>(`/api/apps/${id}/install-link`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_id: deviceId }),
+    }),
   adminDevices: () => request<{ devices: Device[]; quota: Quota }>('/api/admin/devices'),
   approve: (id: number) =>
     request<{ device: Device; job_id: number | null; quota: Quota }>(`/api/admin/devices/${id}/approve`, { method: 'POST' }),
