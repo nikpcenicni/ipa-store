@@ -10,6 +10,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.6.0-rc.1] - 2026-12-22
+
 ### Added
 - App sign-ins: **My devices** lists where the iPhone and iPad app is signed in to your account and ends the sign-in of a
   lost phone. Admins do the same for anyone under **People**. Sign-ins made with the 0.6 app name the device model.
@@ -360,7 +362,8 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.6.0-rc.1...HEAD
+[0.6.0-rc.1]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0...v0.6.0-rc.1
 [0.5.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.5...v0.5.0
 [0.5.0-rc.5]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.4...v0.5.0-rc.5
 [0.5.0-rc.4]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.3...v0.5.0-rc.4
