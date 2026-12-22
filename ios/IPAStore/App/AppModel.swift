@@ -25,6 +25,8 @@ final class AppModel {
     private(set) var reports: [Report]?
     private(set) var loadError: String?
     private(set) var installs: [Int: InstallRecord] = [:]
+    private var chosenDevice: Int?
+    @ObservationIgnored private var watching: Task<Void, Never>?
     var notice: Notice?
 
     let navigator = Navigator()
@@ -32,20 +34,23 @@ final class AppModel {
 
     private let keychain: Keychain
     private let defaults: UserDefaults
+    private let hardware: String
     private let makeClient: @Sendable (StoreAddress, String?) -> APIClient
     private static let addressKey = "storeAddress"
 
-    init(keychain: Keychain = Keychain(), defaults: UserDefaults = .standard,
+    init(keychain: Keychain = Keychain(), defaults: UserDefaults = .standard, hardware: String = Hardware.model,
          makeClient: @escaping @Sendable (StoreAddress, String?) -> APIClient = { APIClient(store: $0, token: $1) }) {
         self.keychain = keychain
         self.defaults = defaults
+        self.hardware = hardware
         self.makeClient = makeClient
         let builtIn = Bundle.main.object(forInfoDictionaryKey: "IPAStoreDefaultAddress") as? String ?? ""
-        suggestedAddress = defaults.string(forKey: Self.addressKey) ?? builtIn
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
-        if env["IPA_STORE_RESET"] == "1" { keychain.clear(); defaults.removeObject(forKey: Self.addressKey) }
-        if let address = env["IPA_STORE_ADDRESS"] { suggestedAddress = address }
+        if env["IPA_STORE_RESET"] == "1" { keychain.clear(); defaults.removePersistentDomain(forName: RunningApp.current.bundleId) }
+        suggestedAddress = env["IPA_STORE_ADDRESS"] ?? defaults.string(forKey: Self.addressKey) ?? builtIn
+        #else
+        suggestedAddress = defaults.string(forKey: Self.addressKey) ?? builtIn
         #endif
         // The Keychain outlives the app. After a reinstall, start signed out instead of resuming an old session.
         if defaults.string(forKey: Self.addressKey) == nil { keychain.clear() }
@@ -55,6 +60,7 @@ final class AppModel {
 
     var me: Me? { session?.me }
     var access: DeviceAccess? { devices.map(DeviceAccess.init) }
+    var thisDevice: ThisDevice? { devices.map { ThisDevice($0, model: hardware, chosen: chosenDevice) } }
 
     // MARK: Signing in and out
 
@@ -114,7 +120,7 @@ final class AppModel {
         api = makeClient(saved.store, saved.token)
         suggestedAddress = saved.store.origin
         signedOutReason = nil
-        installs = Self.decodeInstalls(defaults.data(forKey: installsKey(saved.store)))
+        chosenDevice = defaults.object(forKey: deviceKey(saved.store)) as? Int
     }
 
     func signOut() async {
@@ -133,7 +139,8 @@ final class AppModel {
         session = nil
         api = nil
         apps = nil; devices = nil; reports = nil; loadError = nil; notice = nil
-        installs = [:]
+        installs = [:]; chosenDevice = nil
+        watching?.cancel()
         IconCache.shared.clear()
         navigator.reset()
         admin.reset()
@@ -193,6 +200,7 @@ final class AppModel {
             }
             (self.apps, self.devices, self.reports) = (loaded.1, loaded.2, loaded.3)
             loadError = nil
+            await loadInstalls()
         } catch is CancellationError {
         } catch {
             loadError = error.localizedDescription
@@ -214,26 +222,81 @@ final class AppModel {
     /// Hands the install to iOS, which asks the user to confirm and shows the progress on the Home Screen.
     func install(_ app: StoreApp, open: (URL) async -> Bool) async {
         await act {
-            let link: InstallLink = try await request { try await $0.send("POST", "/api/apps/\(app.id)/install-link") }
+            let link: InstallLink = try await request {
+                try await $0.send("POST", "/api/apps/\(app.id)/install-link", body: ["device_id": thisDevice?.device.map { .int($0.id) } ?? .null])
+            }
             guard let url = URL(string: link.itmsUrl), url.scheme == "itms-services" else { throw APIError.badResponse }
             guard await open(url) else { throw APIError.offline("iOS didn’t accept the install. Installing works on a real iPhone or iPad only.") }
-            if let v = app.publishedVersion {
-                remember(InstallRecord(versionId: v.id, version: v.version, build: v.buildVersion, signedAt: v.signedAt), for: app.id)
-            }
+            watch(app)
             return nil
         }
     }
 
-    func remember(_ record: InstallRecord?, for appId: Int) {
-        guard let store = session?.store else { return }
-        installs[appId] = record
-        defaults.set(try? JSONEncoder().encode(installs), forKey: installsKey(store))
+    /// The store knows an install happened once iOS downloads the app, a moment after the user agreed.
+    private func watch(_ app: StoreApp) {
+        watching?.cancel()
+        watching = Task {
+            for _ in 0..<30 where !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                await loadInstalls()
+                if let v = app.publishedVersion, installs[app.id]?.versionId == v.id, status(of: app) == .installed { return }
+            }
+        }
     }
 
-    private func installsKey(_ store: StoreAddress) -> String { "installs.\(store.origin)" }
+    func loadInstalls() async {
+        guard let device = thisDevice?.device else { installs = [:]; return }
+        await handOverLocalRecords(to: device)
+        guard let list: [InstallRecord] = try? await request({ try await $0.get("/api/installs", query: ["device_id": String(device.id)]) }),
+              thisDevice?.device?.id == device.id else { return }
+        installs = Dictionary(list.map { ($0.appId, $0) }) { $1 }
+    }
 
-    private static func decodeInstalls(_ data: Data?) -> [Int: InstallRecord] {
-        data.flatMap { try? JSONDecoder().decode([Int: InstallRecord].self, from: $0) } ?? [:]
+    /// Records that `app` is installed here: the version with this id, or an older one the store can't name.
+    func markInstalled(_ app: StoreApp, versionId: Int?) async {
+        await act {
+            guard let device = thisDevice?.device else { return nil }
+            installs[app.id] = try await put(app.id, versionId: versionId, device: device)
+            return nil
+        }
+    }
+
+    func markNotInstalled(_ app: StoreApp) async {
+        await act {
+            guard let device = thisDevice?.device else { return nil }
+            try await request { try await $0.perform("DELETE", "/api/installs/\(app.id)?device_id=\(device.id)") }
+            installs[app.id] = nil
+            return nil
+        }
+    }
+
+    private func put(_ appId: Int, versionId: Int?, device: Device) async throws -> InstallRecord {
+        try await request {
+            try await $0.send("PUT", "/api/installs/\(appId)", body: ["device_id": .int(device.id), "version_id": versionId.map { .int($0) } ?? .null])
+        }
+    }
+
+    func choose(_ device: Device) async {
+        guard let store = session?.store else { return }
+        chosenDevice = device.id
+        defaults.set(device.id, forKey: deviceKey(store))
+        installs = [:]
+        await loadInstalls()
+    }
+
+    private func deviceKey(_ store: StoreAddress) -> String { "device.\(store.origin)" }
+
+    /// 0.5.0-rc.1 kept its install records on the device; the store has them now.
+    private func handOverLocalRecords(to device: Device) async {
+        struct Old: Decodable { let versionId: Int }
+        guard let store = session?.store, let data = defaults.data(forKey: "installs.\(store.origin)") else { return }
+        for (appId, old) in (try? JSONDecoder().decode([Int: Old].self, from: data)) ?? [:] {
+            do { _ = try await put(appId, versionId: old.versionId, device: device) } catch APIError.http(404, _) {
+                // the app or version is gone
+            } catch { return }  // try again next time
+        }
+        defaults.removeObject(forKey: "installs.\(store.origin)")
     }
 
     // MARK: Devices and reports

@@ -94,6 +94,9 @@ def main():
     admin.register("00008120-000A1B2C3D4E5F60", "Admin’s iPhone", "iPhone16,1", "22C152")
     sam.register("00008130-001122334455667E", "Sam’s iPhone", "iPhone15,4", "22C152")
     sam.register("00008112-00AABBCCDDEEFF01", "Sam’s iPad", "iPad14,8", "22C152")
+    # no model, like devices imported from Apple: the app has to ask which one it runs on
+    kim.register("00008150-00112233445566A1", "Kim’s work device", "", "")
+    kim.register("00008150-00112233445566B2", "Kim’s own device", "", "")
     for d in admin.call("GET", "/api/admin/devices")["devices"]:
         admin.call("POST", f"/api/admin/devices/{d['id']}/approve")
     robin.register("00008140-0099887766554433", "Robin’s iPhone", "iPhone17,3", "22C152")

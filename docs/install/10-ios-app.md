@@ -23,7 +23,9 @@ To get release candidates too, tick **Include pre-releases** when you add the so
 
 ## What to expect
 - **Installing** hands over to iOS, which asks to confirm and shows the progress on the Home Screen, exactly as from Safari.
-- **Updates** are listed for this app and for apps installed *with* it on that device. iOS does not tell an app what else is installed. If an install was cancelled in the iOS prompt, tap **I Don't Have It** on the app's page.
+- **Updates** are listed for the apps this device got from the store, whether from Safari or from the app. iOS does not let an app see what else is installed, so the store keeps a record per registered device of the versions it delivered. It can't see an app being deleted: correct that under **On this device** on the app's page.
+- **Apps you already had** before the store kept records (0.5.0-rc.1 and earlier): **Updates → Mark Installed Apps**, once per device.
+- **Which device is this?** The app recognises its device by model. With two of the same model in your account, or a device imported without one, it asks once; change it later by touching and holding a device under **My Devices**. The web store asks the same on an app's page.
 - **Updating the app itself** closes it for a moment. If it was only *re-signed* (same version), delete it and install it again from Safari, as for any re-signed app.
 - **Registering another device** still happens in Safari on that device; the app links to it.
 

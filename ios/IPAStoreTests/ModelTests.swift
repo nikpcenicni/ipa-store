@@ -17,7 +17,7 @@ struct ModelTests {
     }
 
     func client(_ token: String? = "secret") -> APIClient { APIClient(store: store, token: token, session: StubProtocol.session()) }
-    func model() -> AppModel { AppModel(keychain: keychain, defaults: defaults) { APIClient(store: $0, token: $1, session: StubProtocol.session()) } }
+    func model() -> AppModel { AppModel(keychain: keychain, defaults: defaults, hardware: "iPhone18,1") { APIClient(store: $0, token: $1, session: StubProtocol.session()) } }
 
     static func answer(_ r: URLRequest, isAdmin: Bool = false) -> StubProtocol.Answer {
         switch r.url!.path {
@@ -48,6 +48,30 @@ struct ModelTests {
         #expect(m.session == nil && m.apps == nil && keychain.load() == nil && m.suggestedAddress == store.origin)
         let last = try #require(StubProtocol.requests.last)
         #expect(last.url?.path == "/auth/app/logout" && last.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
+    }
+
+    @Test func installsComeFromTheStoreForThisDevice() async throws {
+        let device = { (id: Int, model: String) in
+            #"{"id":\#(id),"udid":"u","name":"","model":"\#(model)","os_version":"","ios_version":null,"status":"approved","user_id":7,"created_at":"2026-12-21T10:00:00Z"}"#
+        }
+        let record = #"{"app_id":4,"version_id":9,"version":"1.0","build_version":null,"signed_at":null,"installed_at":"2026-12-21T10:00:00Z"}"#
+        StubProtocol.reset { r in
+            switch r.url!.path {
+            case "/api/devices/mine": .init(body: "[\(device(1, "iPad13,4")),\(device(2, "iPhone18,1"))]")
+            case "/api/installs": .init(body: "[\(record)]")
+            case "/api/installs/4": .init(body: record)
+            default: Self.answer(r)
+            }
+        }
+        let m = model()
+        try await m.signIn(address: "store.example.com", privately: false, authenticate: approve)
+        // what rc.1 kept on the device goes to the store first, once
+        defaults.set(Data(#"{"4":{"versionId":9,"version":"1.0"}}"#.utf8), forKey: "installs.\(store.origin)")
+        await m.refresh()
+        #expect(m.thisDevice?.device?.id == 2 && m.installs[4]?.versionId == 9)
+        let calls = StubProtocol.requests.filter { $0.url!.path.hasPrefix("/api/installs") }
+        #expect(calls.map(\.httpMethod) == ["PUT", "GET"] && calls.last?.url?.query() == "device_id=2")
+        #expect(defaults.data(forKey: "installs.\(store.origin)") == nil)
     }
 
     @Test func aReinstallStartsSignedOut() async throws {

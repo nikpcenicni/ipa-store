@@ -122,7 +122,8 @@ private struct InstallAdvice: View {
             DeviceNotice()
             if case .update(let from) = status {
                 Banner(.info, title: "Version \(app.publishedVersion?.version ?? "") is available",
-                       isSelf ? "You have \(from). This app closes while it updates; open it again from the Home Screen." : "You installed \(from) from here.")
+                       isSelf ? "You have \(from ?? "an older version"). This app closes while it updates; open it again from the Home Screen."
+                           : "This device has \(from ?? "an older version").")
             }
             if let other = app.replacesApp, !other.isEmpty, status == .notInstalled {
                 Banner(.warning, title: "Delete the App Store version of \(other) first",
@@ -135,11 +136,11 @@ private struct InstallAdvice: View {
                         + "Installing over the old copy keeps the old one, which may not open."
                         + (isSelf ? " Since this is the app you’re using, delete it and install it again from the web store in Safari." : ""))
             }
-            if status != .notInstalled, !isSelf {
+            if !isSelf, model.thisDevice?.device != nil {
                 HStack {
-                    Text("Installed with this app on this device.").font(.footnote).foregroundStyle(.secondary)
+                    Text("On this device").font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
-                    Button("I Don’t Have It") { model.remember(nil, for: app.id) }.font(.footnote)
+                    InstalledMenu(app: app)
                 }
             }
         }

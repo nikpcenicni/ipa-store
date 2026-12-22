@@ -55,8 +55,13 @@ struct MyDevicesView: View {
                         prompt = TextPrompt(title: "Rename Device", message: "Only changes the name shown in this store.", initial: d.name) {
                             await model.rename(d, to: $0)
                         }
-                    } label: { DeviceRow(device: d) }
+                    } label: { DeviceRow(device: d, owner: d == model.thisDevice?.device ? "This device" : nil) }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        if d.status == .approved, d != model.thisDevice?.device {
+                            Button("This Is the Device I’m Using", systemImage: "checkmark") { Task { await model.choose(d) } }
+                        }
+                    }
                     .accessibilityHint("Renames the device")
                 }
                 if model.devices?.isEmpty == true { Text("No devices registered yet.").foregroundStyle(.secondary) }

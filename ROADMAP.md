@@ -89,7 +89,7 @@ A companion app the store signs and publishes like any other app. After a user r
 - [x] Sign-in with OIDC through the system sign-in sheet; the session is stored in the Keychain, with PKCE and bearer tokens in the API ([App sign-in](docs/api-contract.md#app-sign-in-iphone-and-ipad-app))
 - [x] Browse, search and filter apps by category; app pages with What's new, ratings and reviews
 - [x] Install and update through `itms-services://` install links opened from the app, with the same tokens and manifest as the web store
-- [x] Updates for the app itself and for apps installed through it. iOS doesn't let an app see other installed apps, so installs made elsewhere are not known; a re-signed app shows the web store's "delete it first" notice
+- [x] Install and update state per registered device. iOS doesn't let an app see other installed apps, so the store records what it delivers to each device (from Safari or the app) and users can correct it; a re-signed app shows the web store's "delete it first" notice
 - [x] Write reviews and report problems; see your reports and the admin's reply
 - [x] Device status (pending/approved) and a link to registration for new devices
 - [x] Admin views: devices, library (sign, publish, upload, settings), sources, reports, signing, jobs, people and audit log. Bulk device import and certificate generation stay on the web

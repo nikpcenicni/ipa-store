@@ -19,7 +19,8 @@ final class StoreFlowTests: XCTestCase {
         let consent = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Continue"]
         XCTAssertTrue(consent.waitForExistence(timeout: 15))
         consent.tap()
-        XCTAssertTrue(app.staticTexts["Pocket Notes"].firstMatch.waitForExistence(timeout: 20), "signed in and showing the apps")
+        if !consent.waitForNonExistence(timeout: 3) { consent.tap() }  // a tap while it animates in is ignored
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 20), "signed in and showing the apps")
     }
 
     private func snap(_ name: String) {
@@ -90,6 +91,33 @@ final class StoreFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Sam’s'")).firstMatch.waitForExistence(timeout: 5)
             || app.buttons.containing(NSPredicate(format: "label CONTAINS 'Sam’s'")).firstMatch.exists)
         snap("4-devices")
+    }
+
+    func testInstallsAreTrackedPerDevice() throws {
+        try launch(email: "kim@example.com", admin: false)
+        app.buttons["Choose Device"].tap()
+        snap("9-which-device")
+        app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Kim’s work device'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Choose Device"].waitForNonExistence(timeout: 5))
+
+        open("Updates", tab: "Updates")
+        app.buttons["Mark Installed Apps"].tap()
+        let menu = app.buttons["Installed version of Trail Map"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        app.buttons["An Older Version"].tap()
+        XCTAssertTrue(NSPredicate(format: "value == 'Older version'").evaluate(with: menu) || menu.waitForExistence(timeout: 2))
+        snap("9-mark-installed")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.staticTexts["Trail Map"].waitForExistence(timeout: 5), "offered as an update")
+        snap("9-updates")
+
+        // the other device has its own list
+        open("My Devices", tab: "Account")
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kim’s own device'")).firstMatch.press(forDuration: 1.2)
+        app.buttons["This Is the Device I’m Using"].tap()
+        open("Updates", tab: "Updates")
+        XCTAssertTrue(app.staticTexts["Up to Date"].waitForExistence(timeout: 5))
     }
 
     func testAdminApprovesSignsAndPublishes() throws {

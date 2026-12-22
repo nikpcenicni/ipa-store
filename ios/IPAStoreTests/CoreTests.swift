@@ -62,8 +62,8 @@ struct VersionOrderTests {
 struct InstallStatusTests {
     let other = RunningApp(bundleId: "app.ipa-store.client", version: "1.0", build: "5")
 
-    func record(_ v: String, id: Int = 1, signed: String? = "2026-12-01T00:00:00Z") -> InstallRecord {
-        InstallRecord(versionId: id, version: v, build: "1", signedAt: signed.map(date))
+    func record(_ v: String?, id: Int? = 1, signed: String? = "2026-12-01T00:00:00Z") -> InstallRecord {
+        InstallRecord(appId: 1, versionId: id, version: v, buildVersion: "1", signedAt: signed.map(date))
     }
 
     @Test func otherApps() {
@@ -71,6 +71,7 @@ struct InstallStatusTests {
         #expect(InstallStatus.of(app(), record: record("1.0"), running: other) == .installed)
         #expect(InstallStatus.of(app(live: version("1.1", id: 2)), record: record("1.0"), running: other) == .update(from: "1.0"))
         #expect(InstallStatus.of(app(live: version("1.0", build: "2", id: 2)), record: record("1.0"), running: other) == .update(from: "1.0"))
+        #expect(InstallStatus.of(app(), record: record(nil, id: nil, signed: nil), running: other) == .update(from: nil))
         // the admin went back to an older version: not an update
         #expect(InstallStatus.of(app(live: version("0.9", id: 2)), record: record("1.0"), running: other) == .installed)
         #expect(InstallStatus.of(app(live: version("1.0", signed: "2026-12-02T00:00:00Z")), record: record("1.0"), running: other) == .resigned)
@@ -89,6 +90,31 @@ struct InstallStatusTests {
         // signed under another bundle ID it is still this app
         let renamed = app(bundle: "app.ipa-store.client", live: version("1.1", signedAs: "com.me.store"))
         #expect(InstallStatus.of(renamed, record: nil, running: RunningApp(bundleId: "com.me.store", version: "1.0", build: "1")) == .update(from: "1.0"))
+    }
+}
+
+struct ThisDeviceTests {
+    func device(_ id: Int, _ model: String, _ status: DeviceStatus = .approved) -> Device {
+        Device(id: id, udid: "\(id)", name: "d\(id)", model: model, osVersion: "", iosVersion: nil, status: status, userId: 1,
+               createdAt: .distantPast, userEmail: nil, claimEmail: nil)
+    }
+
+    func find(_ devices: [Device], chosen: Int? = nil) -> ThisDevice { ThisDevice(devices, model: "iPhone18,1", chosen: chosen) }
+
+    @Test func foundByModel() {
+        let phone = device(1, "iPhone18,1")
+        #expect(find([phone, device(2, "iPad13,4"), device(3, "")]) == .known(phone))
+        #expect(find([device(2, "iPad13,4")]) == .unlinked)
+        #expect(find([device(1, "iPhone18,1", .pending)]) == .unlinked)
+        // imported devices have no model
+        #expect(find([device(2, "iPad13,4"), device(3, "")]) == .known(device(3, "")))
+    }
+
+    @Test func twoOfTheSameModelAreAskedAboutOnce() {
+        let a = device(1, "iPhone18,1"), b = device(2, "iPhone18,1")
+        #expect(find([a, b]) == .ambiguous([a, b]))
+        #expect(find([a, b], chosen: 2) == .known(b))
+        #expect(find([a, b], chosen: 9) == .ambiguous([a, b]))
     }
 }
 

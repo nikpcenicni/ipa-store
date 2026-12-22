@@ -1,11 +1,13 @@
 import Foundation
 
-/// What this device last installed of an app *through this app*. iOS doesn't let an app see which other apps are
-/// installed, so this record (made when the user starts an install) is the closest it gets.
-struct InstallRecord: Codable, Equatable, Sendable {
-    let versionId: Int
-    let version: String
-    let build: String?
+/// What the store last delivered of an app to this device, from Safari or from here. iOS doesn't let an app see which
+/// other apps are installed, so the store's record, corrected by the user, is the closest it gets.
+struct InstallRecord: Decodable, Equatable, Sendable {
+    let appId: Int
+    /// nil: some older version.
+    let versionId: Int?
+    let version: String?
+    let buildVersion: String?
     let signedAt: Date?
 }
 
@@ -25,7 +27,7 @@ struct RunningApp: Sendable {
 enum InstallStatus: Equatable, Sendable {
     case notInstalled
     case installed
-    case update(from: String)
+    case update(from: String?)
     /// The same version was signed again after it was installed. iOS keeps the old copy when it is installed over, so
     /// the app has to be deleted first.
     case resigned
@@ -37,7 +39,8 @@ enum InstallStatus: Equatable, Sendable {
             installed = (running.version, running.build)
         } else if let record {
             if record.versionId == live.id { return wasResigned(live, since: record) ? .resigned : .installed }
-            installed = (record.version, record.build)
+            guard let version = record.version else { return .update(from: nil) }
+            installed = (version, record.buildVersion)
         } else {
             return .notInstalled
         }

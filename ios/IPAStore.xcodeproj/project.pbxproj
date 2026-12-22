@@ -169,7 +169,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_BUNDLE_IDENTIFIER = "app.ipa-store.client";
-				PRODUCT_NAME = IPAStore;
+				PRODUCT_NAME = "IPA Store";
+				PRODUCT_MODULE_NAME = IPAStore;
+				EXECUTABLE_NAME = IPAStore;
+				WRAPPER_NAME = IPAStore.app;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "IPA Store";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
@@ -188,7 +191,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				PRODUCT_BUNDLE_IDENTIFIER = "app.ipa-store.client";
-				PRODUCT_NAME = IPAStore;
+				PRODUCT_NAME = "IPA Store";
+				PRODUCT_MODULE_NAME = IPAStore;
+				EXECUTABLE_NAME = IPAStore;
+				WRAPPER_NAME = IPAStore.app;
 				INFOPLIST_FILE = Config/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "IPA Store";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
