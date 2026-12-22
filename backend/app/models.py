@@ -179,8 +179,27 @@ class Install(Base):
     app_id: Mapped[int] = mapped_column(ForeignKey("apps.id", ondelete="CASCADE"))
     version_id: Mapped[Optional[int]] = mapped_column(ForeignKey("app_versions.id", ondelete="SET NULL"), nullable=True)
     signed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # what app sync read from the device, for versions the store doesn't have
+    found_version: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    found_build: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     installed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     __table_args__ = (UniqueConstraint("device_id", "app_id", name="uq_install_device_app"),)
+
+
+class MdmEnrollment(Base):
+    """An app sync profile (docs/api-contract.md › App sync). Only an HMAC of its URL token is stored."""
+    __tablename__ = "mdm_enrollments"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    device_id: Mapped[Optional[int]] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"), nullable=True, index=True)
+    push_token: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    push_magic: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    command_uuid: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)  # asked, not answered yet
+    next_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True, index=True)
+    last_push_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_sync_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class AppleState(Base):

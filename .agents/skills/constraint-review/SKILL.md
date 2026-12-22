@@ -12,7 +12,7 @@ Run the searches below on the changed files, read every hit and decide whether i
 ## Hard-rule checks
 ```bash
 git diff --name-only origin/main...HEAD
-# 1. signing material never read; the only allowed hit is the .p8 read in services/asc.py
+# 1. signing material never read; the only allowed hits are the .p8 read in services/asc.py and the push certificate in services/mdm_push.py
 grep -rnE --include=*.py "open\(.*(p12|prov|mobileprovision|p8|key_path)|read_bytes|read_text" backend/app | grep -iE "p12|prov|p8|key"
 # 2. password never logged (hits must only pass it to zsign or redact it)
 grep -rn --include=*.py "p12_password\|P12_PASSWORD" backend/app | grep -viE "redact|\*\*\*|config.py|cmd"

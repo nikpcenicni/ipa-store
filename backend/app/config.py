@@ -81,6 +81,15 @@ class _Settings:
     def session_max_age(self): return max(300, _int("SESSION_MAX_AGE", 12 * 3600))
     @property
     def app_token_max_age(self): return max(300, _int("APP_TOKEN_MAX_AGE", 30 * 24 * 3600))
+    # --- App sync (opt-in MDM profile) ---
+    @property
+    def mdm_enabled(self): return _env("MDM_ENABLED", "0") == "1"
+    @property
+    def mdm_push_cert_path(self): return _env("MDM_PUSH_CERT_PATH", "/certs/mdm-push.pem")
+    @property
+    def mdm_push_key_path(self): return _env("MDM_PUSH_KEY_PATH", "/certs/mdm-push.key")
+    @property
+    def mdm_sync_hours(self): return max(1, _int("MDM_SYNC_HOURS", 24))
     @property
     def metrics_token(self): return _env("METRICS_TOKEN")
     @property
