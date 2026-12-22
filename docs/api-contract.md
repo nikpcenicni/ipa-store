@@ -192,7 +192,7 @@ Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `
   without an approved device gets 409 too). The SPA checks `GET /api/devices/mine` first: with no approved device it shows
   *Register this device* (a link to `/register`) instead of Install, and *waiting for approval* when the user only has
   `pending` devices.
-  manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.user_id.device_id.sig` (`device_id` 0 when unknown), sig = urlsafe-base64 HMAC-SHA256 over everything before it with the key
+  manifest url = `{BASE_URL}/manifest/{app_id}.plist?t=<token>`; token = `app_id.version_id.exp.user_id.device_id.nonce.sig` (`device_id` 0 when unknown; the random `nonce` makes every link unique), sig = urlsafe-base64 HMAC-SHA256 over everything before it with the key
   HMAC-SHA256(SESSION_SECRET, `ipa-store install-token v1`) (a key of its own, not the cookie key).
 
 ### Installs

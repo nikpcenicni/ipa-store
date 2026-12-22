@@ -151,11 +151,25 @@ def test_only_your_own_devices(client):
     assert client.get("/api/installs", params={"device_id": mine}).status_code == 401
 
 
+def test_links_opened_on_two_devices_at_the_same_moment(client, monkeypatch):
+    from app.services import install_tokens
+    now = install_tokens.time.time()
+    monkeypatch.setattr(install_tokens.time, "time", lambda: now)
+    app_id, vid = publish(client)
+    phone, pad = user_with(client, PHONE, PAD)
+    on_phone, on_pad = links(client, app_id), links(client, app_id)
+    assert on_phone != on_pad
+    client.get(on_phone[0], headers={"User-Agent": UA.format(PHONE)})
+    client.get(on_pad[0], headers={"User-Agent": UA.format(PAD)})
+    client.get(on_phone[1], headers={"User-Agent": "x"})
+    assert installed(client, phone) == [(app_id, vid)] and installed(client, pad) == []
+
+
 def test_a_changed_token_is_refused(client):
     app_id, _ = publish(client)
     a, b = user_with(client, PHONE, PHONE)
     u = urlsplit(links(client, app_id, a)[1])
-    app, ver, exp, user, device, sig = u.query.removeprefix("t=").split(".")
+    app, ver, exp, user, device, nonce, sig = u.query.removeprefix("t=").split(".")
     assert device == str(a)
-    assert client.get(f"{u.path}?t={app}.{ver}.{exp}.{user}.{b}.{sig}").status_code == 403
-    assert client.get(f"{u.path}?t={app}.{ver}.{exp}.{int(user) + 1}.{device}.{sig}").status_code == 403
+    assert client.get(f"{u.path}?t={app}.{ver}.{exp}.{user}.{b}.{nonce}.{sig}").status_code == 403
+    assert client.get(f"{u.path}?t={app}.{ver}.{exp}.{int(user) + 1}.{device}.{nonce}.{sig}").status_code == 403
