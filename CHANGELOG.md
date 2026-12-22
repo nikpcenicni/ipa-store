@@ -10,13 +10,13 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
-## [0.5.0-rc.3] - 2026-12-21
-
 ### Added
 - App sync (opt-in): users can install a management profile that lets the store read which versions of its own apps are
   on their device, so Install and Update are always right, also after deleting an app. Its only permission is reading
   installed apps, and the store asks iOS only about the apps it publishes. Needs an MDM push certificate from Apple; see
   [docs/install/11-app-sync.md](docs/install/11-app-sync.md). Off unless `MDM_ENABLED=1` (Helm `config.mdm.enabled`).
+
+## [0.5.0-rc.3] - 2026-12-21
 
 ### Added
 - iPhone and iPad app: several accounts, such as a personal and an admin one. Add them and switch between them
