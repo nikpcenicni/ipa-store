@@ -52,6 +52,7 @@ backend paths exactly.
 | `INSTALL_TOKEN_TTL` | `3600` | seconds, for manifest/IPA links |
 | `REG_TOKEN_TTL` | `900` | seconds, for one-time registration token |
 | `SESSION_MAX_AGE` | `43200` | seconds a login lasts (minimum 300). Absolute: activity does not extend it, so admin rights and IdP removals apply within this time |
+| `APP_TOKEN_MAX_AGE` | `2592000` | seconds a sign-in of the iPhone/iPad app lasts (30 days; minimum 300). Absolute, like `SESSION_MAX_AGE`, and lowering it applies to existing sign-ins. Admin routes are open to an app only for `SESSION_MAX_AGE` after its sign-in (see *App sign-in*) |
 | `METRICS_TOKEN` | `` | if set, `/metrics` requires `Authorization: Bearer <token>` |
 | `RATE_LIMIT_PER_MINUTE` | `30` | requests per client IP per rolling minute to `/auth/*`, `/register/profile` and `/register/udid` together (see *Rate limiting*). `0` disables |
 | `EXPIRY_WARN_DAYS` | `30` | the certificate and profile expiry warning starts this many days before the date (1-365; see *Signing health*) |
@@ -90,13 +91,48 @@ as logged out.
 - `GET /auth/dev-login?email=a@b.c&admin=1&next=/apps` → only when `ALLOW_DEV_LOGIN=1`, else 404.
 - `GET /api/me` → `200 {"id":1,"email":"..","name":"..","is_admin":true}` or `401 {"detail":"not authenticated"}`.
 
-All `/api/*` routes require a session (401 otherwise). All `/api/admin/*` require admin (403 otherwise).
+All `/api/*` routes require a session, or an app token (see *App sign-in*) (401 otherwise). All `/api/admin/*` require admin (403 otherwise).
 All state-changing `/api/*` requests (POST/PUT/DELETE) must also send header
 `X-Requested-With: ipa-store` (CSRF guard; 403 if missing).
 
+### App sign-in (iPhone and iPad app)
+
+A native app cannot use the session cookie, so it signs in through the system browser sheet
+(`ASWebAuthenticationSession`) and gets an opaque bearer token. It is an OAuth-style code exchange with PKCE (S256)
+between the app and the store; the IdP sees the same client and the same `{BASE_URL}/auth/callback` redirect URI as for the
+web login, so nothing changes at the IdP.
+
+- `GET /auth/app/config` → `200 {"login": bool}`; no authentication. `login` is false when neither OIDC nor dev login is
+  configured. The app calls it to check an address the user typed: a 404 means a store too old for the app.
+- `GET /auth/app/login?code_challenge=<43 base64url characters>&state=<16-128 of A-Z a-z 0-9 - _>` → 302 to the IdP
+  (400 for a malformed parameter, 503 when OIDC is not configured). Always goes through the IdP, also when the browser has a
+  store session. With `ALLOW_DEV_LOGIN=1` and no OIDC configured it signs in a dev user directly (optional `email` and
+  `admin=1`, as `/auth/dev-login`; ignored otherwise).
+- `GET /auth/callback` for such a login updates the user exactly as for the web, then → 302
+  `ipa-store://auth?code=<one-time code>&state=<state>`, or `ipa-store://auth?error=login_failed&state=<state>`. It
+  neither creates nor changes the browser's store session. The target is fixed: no redirect URI is accepted.
+- `POST /auth/app/token {"code": str, "code_verifier": str}` (no session, no CSRF header) → `200 AppToken`. The code works
+  once, for 120 seconds, and only with the verifier whose base64url SHA-256 is the `code_challenge`. Everything else → 400
+  `{"detail": "invalid or expired code"}`; a wrong verifier also uses up the code.
+- `POST /auth/app/logout` (`Authorization: Bearer <token>`, `X-Requested-With: ipa-store`) → `204`, ends that token (also
+  204 for an unknown one).
+
+`AppToken {"token": str, "expires_at": str, "admin_expires_at": str|null}` (`admin_expires_at` null for non-admins).
+
+The app sends `Authorization: Bearer <token>` on `/api/*`. A request with an `Authorization` header is judged by that
+header alone: an invalid, expired or non-Bearer one gets 401 even with a valid session cookie. State-changing requests
+still need `X-Requested-With`. `/register/profile` takes only the web session, because enrollment happens in Safari.
+
+Admin rights are only re-read at login, so `/api/admin/*` accepts an app token only within `SESSION_MAX_AGE` of its
+sign-in, as for a web login. Afterwards it answers `403 {"detail": "admin sign-in expired"}` (the user routes keep working)
+and the app asks the admin to sign in again.
+
+Tokens and codes are stored only as an HMAC keyed from `SESSION_SECRET`, so changing it signs every app out too. A user
+keeps at most 10 app sign-ins; a new one drops the oldest.
+
 ### Rate limiting
 
-Requests to `/auth/*` (login, callback, logout, dev-login), `GET /register/profile` and `POST /register/udid` are
+Requests to `/auth/*` (login, callback, logout, dev-login, app sign-in), `GET /register/profile` and `POST /register/udid` are
 limited in the backend, so it works the same behind Caddy, an ingress or a gateway: at most `RATE_LIMIT_PER_MINUTE`
 requests per client IP in any rolling 60 seconds, all of these paths sharing one budget. Beyond it:
 `429 {"detail":"too many requests"}` with `Retry-After: <seconds>` (whole seconds until the oldest counted request

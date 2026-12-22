@@ -74,6 +74,7 @@ Optional:
 | `DEVICE_LIMIT` / `DEVICE_WARN` | quota (100 / 80) |
 | `INSTALL_TOKEN_TTL` / `REG_TOKEN_TTL` | lifetime of install links (3600 s) / enrollment tokens (900 s) |
 | `SESSION_MAX_AGE` | how long a login lasts, however active (43200 s = 12 h) |
+| `APP_TOKEN_MAX_AGE` | how long a sign-in of the [iPhone and iPad app](10-ios-app.md) lasts (2592000 s = 30 days) |
 | `SOURCE_SYNC_HOURS` | how often sources sync by themselves (6; `0` off). See [Operations › Automatic source sync](07-operations.md#automatic-source-sync) |
 | `EXPIRY_WARN_DAYS` | how long before the certificate or profile expires admins are warned (30). See [Operations › Expiry warnings](07-operations.md#expiry-warnings) |
 | `IOS_BUILDS_URL`, `IOS_BUILDS_SYNC_HOURS` | keep the iOS version table current between upgrades (off). See [Operations › Device names and iOS versions](07-operations.md#device-names-and-ios-versions) |
