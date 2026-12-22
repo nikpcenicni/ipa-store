@@ -23,15 +23,16 @@ Only distribute apps you have the right to; see [docs/ip-responsibility.md](docs
    Helm values or configuration, or touches signing. Small fixes can go straight to a pull request.
 2. **Branch from `main`**: `feature/<topic>`, `fix/<topic>` or `docs/<topic>`. `main` must always be releasable.
 3. **Keep commits logical.** One change per commit, subject line `area: imperative summary`
-   (`backend: …`, `frontend: …`, `helm: …`, `docker: …`, `ci: …`, `docs: …`, `scripts: …`, `build: …`).
+   (`backend: …`, `frontend: …`, `ios: …`, `helm: …`, `docker: …`, `ci: …`, `docs: …`, `scripts: …`, `build: …`).
 4. **API first.** When an API shape changes, update [docs/api-contract.md](docs/api-contract.md) first, then the backend,
-   frontend and `scripts/smoke.sh` in the same pull request.
+   frontend, `ios/IPAStore/Core/Models.swift` and `scripts/smoke.sh` in the same pull request.
 5. **Run the checks** for the areas you touched:
 
    | Area | Command |
    |---|---|
    | Backend | `cd backend && python -m pytest -q` |
    | Frontend | `cd frontend && npm run build && npx vitest run` |
+   | iPhone and iPad app (macOS, Xcode 26) | see [ios/README.md](ios/README.md#test-it) |
    | Scripts and versions | `python3 -m pytest -q tests/ && python3 scripts/version.py check` |
    | Compose | `cp docker/.env.example docker/.env && docker compose -f docker/docker-compose.yml config -q` |
    | Helm | `helm lint deploy/helm/ipa-store --set baseUrl=https://x.example --set certs.existingSecret=c` |
@@ -65,8 +66,8 @@ change under `## [Unreleased]`, in the right heading:
 The project follows [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html): `MAJOR.MINOR.PATCH`, with
 pre-releases as `X.Y.Z-rc.N`.
 
-**One version for everything.** The backend image, the frontend image, the Helm chart (`version` and `appVersion`)
-and the git tag `vX.Y.Z` all carry the same number, kept in the root [`VERSION`](VERSION) file and checked by
+**One version for everything.** The backend image, the frontend image, the Helm chart (`version` and `appVersion`),
+the iPhone and iPad app and the git tag `vX.Y.Z` all carry the same number, kept in the root [`VERSION`](VERSION) file and checked by
 `scripts/version.py check`. A chart-only fix is a patch release of the whole project.
 
 ### What the version protects (the public interface)

@@ -23,7 +23,7 @@ For Kubernetes, see [05-kubernetes.md](05-kubernetes.md#prerequisites).
 ## Network
 - **Inbound TCP 80 and 443** from the internet (or at least from wherever your iPhones are). Port 80 is needed for the Let's Encrypt HTTP-01 challenge.
 - **DNS:** an `A` (and `AAAA` if you use IPv6) record, e.g. `ipa.example.com`, pointing at the host. If you run Authentik on the same host, add `auth.example.com` too.
-- **Outbound HTTPS** to your identity provider, Let's Encrypt, and every host your app sources download from.
+- **Outbound HTTPS** to your identity provider, Let's Encrypt, every host your app sources download from, and Apple: `api.appstoreconnect.apple.com` with App Store Connect automation, `api.push.apple.com` with [app sync](11-app-sync.md).
 
 If the store must not be public, it can stay behind a VPN (WireGuard or Tailscale). The phones still need a publicly trusted certificate, though, so use a DNS-01 challenge. See [https.md](../https.md).
 

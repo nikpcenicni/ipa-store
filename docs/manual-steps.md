@@ -39,3 +39,7 @@ Skip this section if App Store Connect automation is enabled: it registers devic
 
 ## 5. HTTPS
 Point DNS at the server, open 80/443, set `SITE_ADDRESS`/`BASE_URL`, start Caddy, and verify renewal — see `https.md`.
+
+## 6. Optional: the iPhone and iPad app, and app sync
+1. **App:** add `nikpcenicni/ipa-store` as a GitHub source, sign and publish it, and install it once from Safari ([install/10-ios-app.md](install/10-ios-app.md)).
+2. **App sync:** get an MDM push certificate with your Apple Account, put it with the other certificates and set `MDM_ENABLED=1`. Each user then decides whether to install the profile ([install/11-app-sync.md](install/11-app-sync.md)). Renew the certificate every year with the same Apple Account.

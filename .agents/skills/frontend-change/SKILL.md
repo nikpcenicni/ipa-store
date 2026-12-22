@@ -9,7 +9,7 @@ metadata:
 
 ## Map
 - `src/api.ts`: the **only** place that calls `fetch`. Sends `credentials: 'same-origin'`, adds `X-Requested-With: ipa-store` on mutating requests, redirects to `/auth/login?next=` on 401. Types mirror `docs/api-contract.md`.
-- `src/App.tsx`: layout, navigation, routes. `src/pages/*`: Register, Apps, Install, AdminDevices, AdminSources. `src/JobsPanel.tsx`: job polling.
+- `src/App.tsx`: layout, navigation, routes. `src/pages/*`: Register, Apps, Install (`thisDevice.ts` finds out which registered device the browser runs on). `src/admin/*`: the admin pages. `src/JobsPanel.tsx`: job polling.
 - `src/styles.css`: a single stylesheet; mobile-first; light and dark via `prefers-color-scheme`.
 
 ## Rules

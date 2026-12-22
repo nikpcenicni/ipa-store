@@ -78,6 +78,9 @@ Check, in order:
 - **The app keeps an App Store bundle ID** (tweaked apps such as YouTube builds keep `com.google.ios.youtube`) and the official app is installed or offloaded. iOS treats the build as an update to it. Delete the official app (Settings → General → iPhone Storage → the app → **Delete App**, not *Offload App*), then install again. Admins: set **App Store conflict** on the app's page (Admin → Sources → the app) so its install page warns users first. Or set **Bundle ID override** on the same page to sign the build under its own ID, so it installs next to the official app (Google sign-in, keychain sharing, push, App Groups and universal links may then stop working).
 - A stuck install blocks every install after it, so other apps then hang too. Touch and hold the stuck icon → **Cancel Download**, restart the phone, then install again.
 
+### The store shows the wrong apps as installed
+It goes by what it delivered, so it doesn't notice a deleted app or one installed another way. Correct it in the iPhone and iPad app, under **On this device** on the app's page or **Updates → Mark Installed Apps**, or use [app sync](11-app-sync.md), which reads it from the device. If an install was not recorded at all, the store could not tell which device it was for: the backend log says `install of version … not recorded`. Choose the device under **This device** on the install page.
+
 ### Installed the new build but nothing changed
 Installing over a copy that was signed differently (after **Re-sign all apps**, a new profile or new entitlements) can leave the old binary in place, and the app keeps failing the same way. Delete the app, then install again. The install page shows when the build was last signed, and tells a user who installed the same version from that phone before the re-sign to delete it first.
 
@@ -113,6 +116,8 @@ Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): r
 | `502` on sync | Source unreachable or not valid AltStore JSON: `curl -s <url> \| python3 -m json.tool \| head` |
 | Sync says not modified, but the source changed | The server returned `304` for the stored ETag, or the body hash is unchanged. Delete and re-add the source to reset. |
 | A version fails with `release asset is <x>, linked app is <y>` | The IPA in the GitHub release has another bundle ID than the app the repository feeds. Nothing was changed; check the asset pattern, or that it is the right repository. |
+| An uploaded app is no longer under *Manual uploads* | A source feeds it now, and it is listed there ([07](07-operations.md#uploads-and-sources)). |
+| Unpublish returns `409 a job is signing it` | A sign or re-sign job is running. Try again when it has finished (**Admin → Jobs**). |
 | A version fails with `same IPA as version …` | Another source already has that release (same file, or same version and build). Nothing to do. |
 | New versions are not picked up by themselves | `SOURCE_SYNC_HOURS` is `0`, or a job is running (the round is retried 10 minutes later). The source's page shows the last and next automatic sync. |
 | *Publish them once signed* is on, but the version is only signed | An admin published a newer version in the meantime; the job log and a notification say so. |
@@ -139,3 +144,6 @@ Use Safari on the phone. Install links expire after `INSTALL_TOKEN_TTL` (1 h): r
 | Helm: `baseUrl must start with https://` | Intentional; iOS requires TLS |
 | Kubernetes: new profile not picked up | Wait 1–2 min after `kubectl apply`; check `sha256sum /certs/adhoc.mobileprovision` in the pod. A `subPath` mount would never update, which is why the chart does not use one. |
 | Kubernetes: PVC `Pending` | No default StorageClass: set `persistence.*.storageClass` |
+
+## iPhone and iPad app, app sync
+See the tables at the end of [10-ios-app.md](10-ios-app.md#troubleshooting) and [11-app-sync.md](11-app-sync.md#troubleshooting).

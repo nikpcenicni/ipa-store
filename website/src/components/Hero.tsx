@@ -3,7 +3,7 @@ import { ButtonLink } from "@/components/Button"
 import { GitHubIcon } from "@/components/GitHubIcon"
 import { Phone } from "@/components/Phone"
 import { doc, intro, URLS } from "@/content"
-import { phone } from "@/shots"
+import { native, phone } from "@/shots"
 import site from "virtual:site"
 import { cn, focus } from "@/cn"
 
@@ -54,7 +54,7 @@ export function Hero() {
 
         <div className="relative mx-auto w-full max-w-md lg:max-w-none">
           <div aria-hidden="true" className="parallax absolute top-[6%] right-[4%] w-[46%] max-w-[220px] [--parallax:-70px]">
-            <Phone shot={phone.appsDark} decorative className="float-slow [--tilt:6deg] rotate-6" />
+            <Phone shot={native.apps} decorative className="float-slow [--tilt:6deg] rotate-6" />
           </div>
           <div className="relative mr-auto ml-[4%] w-[58%] max-w-[270px] lg:ml-[8%]">
             <Phone shot={phone.apps} className="-rotate-2" />

@@ -47,7 +47,7 @@ Then, for the app (the button only ever acts on its newest version):
 1. **Sign** → a `sign` job runs (seconds to a minute) → status **signed**.
 2. **Publish** → status **published**; any previously published version of the same app becomes **superseded**.
 
-To take a version back, open the app's **Version history → Unpublish**. Its install links stop working and the signed file is deleted; copies on devices stay. If it was the live one, the app leaves the store. To go back to an older version, unpublish it, **Sign** it again and **Publish** it.
+**Taking a version back:** open the app's **Version history → Unpublish**, for the live version or an old one. Its install links stop working and the signed file is deleted; copies on devices stay. If it was the live one, the app leaves the store. To go back to an older version, unpublish it, **Sign** it again and **Publish** it.
 
 To skip these clicks for a source you trust, open it and tick **Sign new versions automatically** (and **Publish them once signed**), or tick them in **Add source**. After each sync, manual or automatic, the newest new version of each of its apps is signed (and published, superseding the previous one). Older versions that show up later are left alone, and you are notified of each step if notifications are set up.
 
@@ -60,8 +60,12 @@ In Safari on the registered phone: **Apps** → pick the app → **Install** →
 
 Ad Hoc apps need **no** “trust developer” step and no Developer Mode. If the install fails, see [troubleshooting](08-troubleshooting.md#unable-to-install-app).
 
+The store remembers which version each device got from it, so **Apps** can show only what is installed, with updates first, and an app's admin page shows on how many devices it is. If you have several devices, the install page says which one it thinks you are on; use **Change** if it is wrong.
+
+Two optional additions: the [iPhone and iPad app](10-ios-app.md), and [app sync](11-app-sync.md), which lets the device itself report what is installed.
+
 ## 5.7 Optional: remove the enrollment profile
-It was already removed automatically after reporting. If you still see one under **Settings → General → VPN & Device Management**, you can delete it safely.
+It was already removed automatically after reporting. (The [app sync](11-app-sync.md) profile is another one, and has to stay for app sync to work.) If you still see the enrollment profile under **Settings → General → VPN & Device Management**, you can delete it safely.
 
 ## 5.8 Devices already registered with Apple
 If your Apple Developer account already lists devices (registered by hand, through Xcode, or by another tool), bring them into the store instead of re-registering them. Manual mode assumes the profile at `PROV_PATH` already includes them: if you are not sure, regenerate it in the portal after importing (5.4 steps 2–4). With App Store Connect automation the store regenerates it for you.
@@ -83,4 +87,6 @@ Imported devices count toward the device quota like any other (Apple already cou
 | New user | They log in and register their phone (5.2). You approve; run 5.4 (automatic with App Store Connect automation). |
 | Phone already in the Apple account | Import it, then assign it or let the owner register it (5.8). No portal steps |
 | New app or version | Upload or sync → Sign → Publish (nothing, for a source with automatic signing and publishing) |
+| A version turns out to be bad | **Version history → Unpublish**; sign and publish another one |
+| Push certificate renewed (yearly, only with [app sync](11-app-sync.md#renewing-every-year)) | Renew it with the same Apple Account and replace the file |
 | Profile renewed (yearly) | Replace the file → Re-sign all apps → enter the new expiry dates (automatic with App Store Connect automation) |

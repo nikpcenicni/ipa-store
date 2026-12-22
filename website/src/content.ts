@@ -27,7 +27,7 @@ export const navLinks = [
 
 export const tagline = "Your own iOS app store, for the people you choose."
 export const intro =
-  "A self-hosted Ad Hoc app store for a small private group. Friends and family sign in, register their iPhone once, and install apps you sign with your own Apple Developer account."
+  "A self-hosted Ad Hoc app store for a small private group. Friends and family sign in, register their iPhone or iPad once, and install apps you sign with your own Apple Developer account."
 
 export type StepTone = "accent" | "warn" | "ok"
 
@@ -63,13 +63,13 @@ export const steps: { title: string; who: string; text: string; tone: StepTone; 
   {
     title: "Re-sign and install",
     who: "Automatic",
-    text: "Every published app is re-signed for the new device list, and users install over the air from the store's Apps page.",
+    text: "Every published app is re-signed for the new device list, and users install over the air, in Safari or from the iPhone and iPad app.",
     tone: "ok",
     link: doc("troubleshooting", "installing"),
   },
 ]
 
-export type FeatureIcon = "sources" | "signing" | "devices" | "automation" | "catalog" | "operations"
+export type FeatureIcon = "sources" | "signing" | "devices" | "automation" | "catalog" | "operations" | "app" | "installed" | "versions"
 
 export const features: { icon: FeatureIcon; title: string; text: string; points: string[]; link: string }[] = [
   {
@@ -79,7 +79,7 @@ export const features: { icon: FeatureIcon; title: string; text: string; points:
     points: [
       "Syncs on a schedule; each source can sign and publish new versions by itself",
       "Downloads only from allowlisted hosts, over https, checked on every redirect",
-      "Link a GitHub repository to an app you uploaded, and keep every version",
+      "An app you uploaded moves to its source once one feeds it, with every version kept",
     ],
     link: doc("first-run"),
   },
@@ -93,6 +93,28 @@ export const features: { icon: FeatureIcon; title: string; text: string; points:
       "Warnings before the certificate or profile expires",
     ],
     link: doc("apple-signing"),
+  },
+  {
+    icon: "app",
+    title: "A native app for iPhone and iPad",
+    text: "Optional. The whole store as an app, signed and updated by your own store like any other.",
+    points: [
+      "Browse, install, update, review and report, with Liquid Glass on iOS 26",
+      "The admin too: approve devices, sign, publish, and see jobs and reports",
+      "Several accounts, such as a personal and an admin one",
+    ],
+    link: doc("ios-app"),
+  },
+  {
+    icon: "installed",
+    title: "Knows what is installed",
+    text: "Each device sees what it has, what needs an update and what is left to get.",
+    points: [
+      "Tracks what the store delivered to every registered device",
+      "Optional app sync reads it from the device, with one permission and only for your store's apps",
+      "Admins see on how many devices an app is, and which synced ones",
+    ],
+    link: doc("app-sync"),
   },
   {
     icon: "devices",
@@ -126,6 +148,17 @@ export const features: { icon: FeatureIcon; title: string; text: string; points:
       "Install links that expire, only for people with an approved device",
     ],
     link: doc("api", "user-api"),
+  },
+  {
+    icon: "versions",
+    title: "Versions under control",
+    text: "Every version of an app stays in its history, with its release notes and where it came from.",
+    points: [
+      "Publish the newest, or go back to an older one",
+      "Unpublish a bad version; its install links stop at once",
+      "Users are told when a re-signed app has to be deleted first",
+    ],
+    link: doc("first-run"),
   },
   {
     icon: "operations",

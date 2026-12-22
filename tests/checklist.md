@@ -18,6 +18,10 @@ Legend: **AUTO** = runnable command, **MANUAL** = human step.
 | 12 | App Store Connect automation (optional) | AUTO `cd backend && python -m pytest -q tests/test_asc.py` (fake API). MANUAL: with a real key, approve a device → `apple_sync` registers it and creates a profile → `resign_all` → app installs |
 | 13 | Existing devices: import and link | AUTO `cd backend && python -m pytest -q tests/test_device_links.py`; `smoke.sh` (import + assign). MANUAL: import the team's devices, register one from its phone → *linked*, apps install without a re-sign |
 | 14 | Audit log page and CSV; rate limit on login and enrollment | AUTO `cd backend && python -m pytest -q tests/test_audit.py tests/test_ratelimit.py`; `smoke.sh` (audit list, CSV, bad date). MANUAL: Admin → Audit on an iPhone, filter, Load more, Download CSV opens in a spreadsheet without running formulas |
+| 15 | iPhone and iPad app: sign in, browse, admin pages, several accounts | AUTO `ios/scripts/ui-tests.sh` (macOS with Xcode 26). MANUAL: install it from the store, sign in through the real IdP, install another app from it, update the app itself |
+| 16 | Installed apps per device, from Safari and the app | AUTO `cd backend && python -m pytest -q tests/test_installs.py`; `cd e2e && npx playwright test tests/this-device.spec.ts`. MANUAL: install from Safari on an iPhone, the app shows it as installed, and the web page names the right device |
+| 17 | App sync (optional) | AUTO `cd backend && python -m pytest -q tests/test_mdm.py` (simulated device). MANUAL: install the profile, *Synced* appears within a minute, delete an app, open the store's app, it goes back to *Get* |
+| 18 | Uploads move to their source; unpublish | AUTO `cd backend && python -m pytest -q tests/test_link_github.py tests/test_source_automation.py tests/test_unpublish.py`. MANUAL: unpublish an old version, its install link answers 404 |
 
 ## Pre-launch (MANUAL)
 - [ ] DNS + HTTPS valid (`docs/https.md`), `BASE_URL` is https, `ALLOW_DEV_LOGIN=0`, `SESSION_SECRET` random.
