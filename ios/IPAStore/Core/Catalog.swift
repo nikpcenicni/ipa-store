@@ -84,7 +84,7 @@ enum NextStep: Equatable {
         case .downloading, .signing: self = .busy(v)
         case .signed: self = .publish(v)
         case .published: self = .live(v)
-        case .superseded, .unknown: self = .none
+        case .superseded, .unpublished, .unknown: self = .none
         }
     }
 

@@ -218,7 +218,7 @@ All three answer 404 for a device that is not the user's own.
   link, once iOS has named its model and rule 2 settles it (404 for an invalid link or another user's)
 - `PUT /api/installs/{app_id} {"device_id": int, "version_id": int|null}` → 200 `Install`. Marks an app as installed by
   hand; null = an older version than any the store can name. 404 unknown app, or a version that is not one of its
-  published or superseded ones
+  published, superseded or unpublished ones
 - `DELETE /api/installs/{app_id}?device_id=1` → 204 (also when there was none)
 
 `Install {"app_id": int, "version_id": int|null, "version": str|null, "build_version": str|null, "signed_at": str|null,
@@ -370,6 +370,11 @@ DELETE /api/admin/reviews/{id}          → 204 (moderation; recorded in the aud
 GET    /api/admin/versions?status=new   → [Version+app_name]   (status optional)
 POST   /api/admin/versions/{id}/sign    → 202 {"job_id": int}  (download if needed, sign; on success version becomes `signed`)
 POST   /api/admin/versions/{id}/publish → 200 Version  (must be `signed`; previous published version of same app → `superseded`)
+POST   /api/admin/versions/{id}/unpublish → 200 Version  (409 unless `published` or `superseded`, or while a job signs
+                                          it). Status becomes `unpublished`: its install links stop working at once and
+                                          the signed file is deleted. It stays in the history, and can be signed and
+                                          published again. Without another published version the app leaves the store;
+                                          copies on devices are not touched
 POST   /api/admin/apps/upload (multipart file=.ipa) → 201 Version (reads Info.plist from zip; status `new`; caches
                                           the IPA's icon when the app has no iconURL and no cached icon)
 ```
@@ -637,7 +642,7 @@ Category ∈ developer | entertainment | games | lifestyle | other | photo-video
         Social, Utilities)
         icon_url = "/api/apps/{id}/icon" when an icon is cached, else null (never the source's URL)
 Version {"id","app_id","version","build_version","status","size","sha256","source_id","download_url","created_at","signed_at","error"}
-        status ∈ new | downloading | signing | signed | published | superseded | failed
+        status ∈ new | downloading | signing | signed | published | superseded | unpublished | failed
 Version also has "uploaded" (bool: an admin uploaded its file, also when a source has taken it over since) and "notes" (str|null: release notes from the source) and "released_at" (str|null)
         and "signed_bundle_id" (str|null): the bundle ID its signed file carries (null = not signed yet, or signed
         before this field existed, which means the app's bundle_id)

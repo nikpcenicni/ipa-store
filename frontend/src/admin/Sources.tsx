@@ -600,6 +600,18 @@ export function VersionHistory() {
   const act = latestAction(app.versions);
   const many = app.source_ids.length > 1 || app.versions.some((v) => v.source_id !== app.source_ids[0]);
   const srcName = (v: Version) => (v.source_id === null ? (v.uploaded ? '' : 'Deleted source') : sources?.find((s) => s.id === v.source_id)?.name ?? '');
+  const canUnpublish = (v: Version) => v.status === 'published' || v.status === 'superseded';
+  /** Going back to an older version: sign one that was unpublished, then publish it. */
+  const older = (v: Version): LatestAction | null => (v.status === 'unpublished' || v.status === 'signed' ? latestAction([v]) : null);
+  async function unpublish(v: Version) {
+    const what = v.status === 'published'
+      ? `${app!.name} leaves the store: nobody can install it until you publish a version again.`
+      : 'Install links for it stop working.';
+    if (!confirm(`Unpublish ${v.version}?\n${what} Copies on devices stay. The signed file is deleted; you can sign it again later.`)) return;
+    setMsg(null);
+    try { await api.unpublishVersion(v.id); setMsg({ kind: 'ok', text: `Unpublished ${v.version}.` }); }
+    catch (e) { setMsg({ kind: 'err', text: errMsg(e) }); } finally { await reload(); }
+  }
   return (
     <div className="stack" style={{ maxWidth: 900 }}>
       <Back to={`/admin/sources/${sourceKey}/apps/${app.id}`} label={app.name} />
@@ -619,16 +631,18 @@ export function VersionHistory() {
             </div>
             <p className="pre-line small" style={{ margin: '6px 0 0' }}>{v.notes || 'No release notes available.'}</p>
             {v.error && <p className="small err-text" style={{ margin: '4px 0 0' }}>{v.error}</p>}
-            {(i === 0 || v.download_url) && (
+            {(i === 0 || v.download_url || older(v) || canUnpublish(v)) && (
               <div className="row wrap" style={{ marginTop: 10 }}>
                 {i === 0 && <ActionButton a={act} busy={busy} small onRun={() => run(act)} />}
+                {i > 0 && older(v) && <ActionButton a={older(v)!} busy={busy} small onRun={() => run(older(v)!)} />}
+                {canUnpublish(v) && <button type="button" className="btn sm danger" disabled={busy} onClick={() => unpublish(v)}>Unpublish</button>}
                 {v.download_url && <button type="button" className="btn sm" onClick={() => copy(v.download_url!, setMsg)}>Copy download URL</button>}
               </div>
             )}
           </div>
         ))}
       </div>
-      <p className="xs muted">Only the newest version can be signed and published from here. Approving a device re-signs every published app.</p>
+      <p className="xs muted">The newest version can be signed and published from here. To go back to an older one, unpublish it, sign it again and publish it. Approving a device re-signs every published app.</p>
     </div>
   );
 }

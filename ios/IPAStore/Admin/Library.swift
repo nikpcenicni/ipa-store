@@ -105,6 +105,7 @@ struct AdminAppView: View {
     @Environment(AppModel.self) private var model
     @Environment(AdminModel.self) private var admin
     @State private var prompt: TextPrompt?
+    @State private var confirming: Confirmation?
 
     var body: some View {
         let app = admin.apps?.first { $0.id == appId }
@@ -129,13 +130,36 @@ struct AdminAppView: View {
                 }
                 if let count = app.installs { InstalledOnSection(appId: app.id, count: count, live: versions.first { $0.status == .published }?.id) }
                 settings(app)
-                Section("Versions") { ForEach(versions) { VersionRow(version: $0) } }
+                Section("Versions") {
+                    ForEach(versions) { v in
+                        VersionRow(version: v, publishAgain: v.id != versions.first?.id || v.status == .unpublished ? step(v) : nil,
+                                   run: { step in await model.act { try await admin.run(step, for: app) } },
+                                   unpublish: { confirming = unpublish(v, of: app) })
+                    }
+                }
             }
         }
         .overlay { if admin.apps != nil, app == nil { ContentUnavailableView("App Not Found", systemImage: "questionmark.app") } }
         .navigationTitle(app?.name ?? "").navigationBarTitleDisplayMode(.inline)
         .adminLoading(admin.apps != nil, polls: true) { try await admin.load({ try await $0.loadApps() }, { try await $0.loadSources() }) }
         .textPrompt($prompt)
+        .confirmation($confirming)
+    }
+
+    /// Going back to an older version: sign one that was unpublished, then publish it.
+    private func step(_ v: AppVersion) -> NextStep? {
+        switch v.status {
+        case .unpublished: .sign(v)
+        case .signed: .publish(v)
+        default: nil
+        }
+    }
+
+    private func unpublish(_ v: AppVersion, of app: AdminApp) -> Confirmation {
+        Confirmation(title: "Unpublish \(v.version)?",
+                     message: (v.status == .published ? "\(app.name) leaves the store until you publish a version again. " : "Install links for it stop working. ")
+                        + "Copies on devices stay. The signed file is deleted; you can sign it again later.",
+                     action: "Unpublish") { await model.act { try await admin.unpublish(v, of: app) } }
     }
 
     private func hint(_ app: AdminApp) -> String? {
@@ -224,6 +248,9 @@ private struct InstalledOnSection: View {
 
 private struct VersionRow: View {
     let version: AppVersion
+    let publishAgain: NextStep?
+    let run: (NextStep) async -> Void
+    let unpublish: () -> Void
 
     var body: some View {
         DisclosureGroup {
@@ -231,6 +258,12 @@ private struct VersionRow: View {
                 if let e = version.error { Text(e).foregroundStyle(.red) }
                 Text(version.notes.flatMap { $0.isEmpty ? nil : $0 } ?? "No release notes.")
                 if let s = version.signedAt { Text("Signed \(s.full)").foregroundStyle(.secondary) }
+                if let step = publishAgain {
+                    AsyncButton(step == .sign(version) ? "Sign Again" : "Publish") { await run(step) }.buttonStyle(.bordered)
+                }
+                if version.status == .published || version.status == .superseded {
+                    Button("Unpublish", role: .destructive, action: unpublish).buttonStyle(.bordered)
+                }
             }
             .font(.subheadline).textSelection(.enabled)
         } label: {

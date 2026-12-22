@@ -13,7 +13,7 @@ from ..services import audit, autosync, github, icons, installs, jobs, publish a
 
 router = APIRouter(prefix="/api/admin", dependencies=admin_deps)
 
-VERSION_STATUSES = {"new", "downloading", "signing", "signed", "published", "superseded", "failed"}
+VERSION_STATUSES = {"new", "downloading", "signing", "signed", "published", "superseded", "unpublished", "failed"}
 
 
 @router.get("/sources")
@@ -229,6 +229,23 @@ def publish(version_id: int, admin: m.User = Depends(require_admin), db: Session
         raise HTTPException(409, "only signed versions can be published")
     publishing.publish(db, v)
     audit.record(db, admin, "version.publish", str(v.id))
+    return schemas.version_out(v)
+
+
+@router.post("/versions/{version_id}/unpublish")
+def unpublish(version_id: int, admin: m.User = Depends(require_admin), db: Session = Depends(get_db)):
+    v = db.get(m.AppVersion, version_id)
+    if v is None:
+        raise HTTPException(404, "version not found")
+    if v.status not in ("published", "superseded"):
+        raise HTTPException(409, "only published versions can be unpublished")
+    # a re-sign of everything signs published versions too, and would put the file back
+    if db.scalar(select(m.SignJob.id).where(m.SignJob.status.in_(("queued", "running")),
+                                            (m.SignJob.target_version_id == v.id) | (m.SignJob.kind == "resign_all")).limit(1)):
+        raise HTTPException(409, "a job is signing it; try again when it has finished")
+    was = v.status
+    publishing.unpublish(db, v)
+    audit.record(db, admin, "version.unpublish", str(v.id), f"{v.app.name or v.app.bundle_id} {v.version}, was {was}")
     return schemas.version_out(v)
 
 

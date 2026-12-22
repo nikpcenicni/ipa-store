@@ -70,7 +70,7 @@ struct RatingSummary: Decodable, Equatable, Sendable {
 }
 
 enum VersionStatus: String, LenientEnum {
-    case new, downloading, signing, signed, published, superseded, failed, unknown
+    case new, downloading, signing, signed, published, superseded, unpublished, failed, unknown
     var isBusy: Bool { self == .downloading || self == .signing }
 }
 

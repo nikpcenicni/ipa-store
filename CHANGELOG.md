@@ -23,6 +23,9 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 ### Added
 - Installed filter: the apps page, on the web and in the iPhone and iPad app, can show only the apps this device has
   (updates first) or doesn't have. Web app cards say *Installed* or *Update* instead of always *Get*.
+- Admin: unpublish a version, live or old, from the version history on the web and in the app. Its install links stop
+  working and its signed file is deleted. It can be signed and published again, which is also how to go back to an older
+  version.
 - Admin: every app shows on how many devices it is, and lists the devices with app sync that have it, with their version.
   The app sync profile and page now say that admins can see this.
 

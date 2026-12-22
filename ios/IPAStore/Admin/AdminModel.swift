@@ -138,6 +138,13 @@ final class AdminModel {
         }
     }
 
+    func unpublish(_ v: AppVersion, of app: AdminApp) async throws -> String {
+        let _: AppVersion = try await send("POST", "/versions/\(v.id)/unpublish")
+        try? await loadApps()
+        await owner?.refresh()
+        return "Unpublished \(app.name) \(v.version)."
+    }
+
     /// Changes only the settings passed in; `.null` clears one.
     func update(_ app: AdminApp, _ changes: [String: JSONValue]) async throws {
         let updated: AdminApp = try await send("PATCH", "/apps/\(app.id)", changes)

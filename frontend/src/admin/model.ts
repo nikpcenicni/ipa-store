@@ -47,6 +47,8 @@ export function latestAction(versions: Version[], approvedDevices?: number): Lat
       return { kind: 'publish', version: v, label: `Publish ${v.version}`, pill: 'Publish', hint: live ? `Replaces ${live.version} for every user.` : 'Makes the app installable.' };
     case 'published':
       return { kind: 'live', version: v, label: `${v.version} is live`, pill: 'Live', hint: 'The newest version is published.' };
+    case 'unpublished':
+      return { kind: 'sign', version: v, label: `Sign ${v.version} again`, pill: 'Sign again', hint: 'You took it out of the store. Sign it to publish it again.' };
     default:
       return { kind: 'none', version: v, label: v.status, pill: v.status, hint: '' };
   }
@@ -66,7 +68,8 @@ export function staleSigned(app: Pick<AdminApp, 'bundle_id' | 'signing_bundle_id
   return app.versions.filter((v) => (v.status === 'signed' || v.status === 'published') && (v.signed_bundle_id || app.bundle_id) !== want);
 }
 
-export const needsAction = (a: LatestAction) => a.kind === 'sign' || a.kind === 'retry' || a.kind === 'publish';
+/** Something an admin still has to do. A version taken out on purpose is not. */
+export const needsAction = (a: LatestAction) => a.version?.status !== 'unpublished' && (a.kind === 'sign' || a.kind === 'retry' || a.kind === 'publish');
 
 /** A source in the sources list: a real source, or the pseudo-source for uploaded IPAs. */
 export interface SourceEntry { key: string; source: Source | null; name: string; url: string; kind: Source['kind'] | 'upload' }

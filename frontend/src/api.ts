@@ -12,7 +12,7 @@ export interface ImportResult {
   imported: number; skipped: { udid: string; reason: string }[]; job_id: number | null; quota: Quota;
 }
 export interface BulkAssignResult { assigned: number; claimed: number; skipped: { udid: string; reason: string }[] }
-export type VersionStatus = 'new' | 'downloading' | 'signing' | 'signed' | 'published' | 'superseded' | 'failed';
+export type VersionStatus = 'new' | 'downloading' | 'signing' | 'signed' | 'published' | 'superseded' | 'unpublished' | 'failed';
 export interface Version {
   id: number; app_id: number; version: string; build_version: string | null; status: VersionStatus;
   size: number | null; sha256: string | null; source_id: number | null; download_url: string | null;
@@ -181,6 +181,7 @@ export const api = {
   resolveReport: (id: number, note: string) =>
     request<Report>(`/api/admin/reports/${id}/resolve`, { method: 'POST', ...json({ note: note.trim() || null }) }),
   reopenReport: (id: number) => request<Report>(`/api/admin/reports/${id}/reopen`, { method: 'POST' }),
+  unpublishVersion: (id: number) => request<Version>(`/api/admin/versions/${id}/unpublish`, { method: 'POST' }),
   adminDeleteReview: (id: number) => request<void>(`/api/admin/reviews/${id}`, { method: 'DELETE' }),
   installLink: (id: number | string, deviceId: number | null = null) =>
     request<{ itms_url: string; manifest_url: string; expires_at: string }>(`/api/apps/${id}/install-link`, {

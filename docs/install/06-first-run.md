@@ -47,6 +47,8 @@ Then, for the app (the button only ever acts on its newest version):
 1. **Sign** → a `sign` job runs (seconds to a minute) → status **signed**.
 2. **Publish** → status **published**; any previously published version of the same app becomes **superseded**.
 
+To take a version back, open the app's **Version history → Unpublish**. Its install links stop working and the signed file is deleted; copies on devices stay. If it was the live one, the app leaves the store. To go back to an older version, unpublish it, **Sign** it again and **Publish** it.
+
 To skip these clicks for a source you trust, open it and tick **Sign new versions automatically** (and **Publish them once signed**), or tick them in **Add source**. After each sync, manual or automatic, the newest new version of each of its apps is signed (and published, superseding the previous one). Older versions that show up later are left alone, and you are notified of each step if notifications are set up.
 
 If the build keeps the bundle ID of an App Store app, the two can't be installed side by side. On the app's page either name that app under **App Store conflict** (users are told to delete it first), or set a **Bundle ID override** to sign the build under its own ID; see [troubleshooting](08-troubleshooting.md#the-install-sits-on-waiting-or-installing-forever). An override applies at the next sign: the page offers **Re-sign now** while a signed version still has the old ID.

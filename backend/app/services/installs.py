@@ -122,13 +122,14 @@ def listed(db, device_id: int) -> list[dict]:
 
 
 RECENT = timedelta(minutes=30)
+RELEASED = ("published", "superseded", "unpublished")  # devices may still have these
 
 
 def store_apps(db) -> dict[str, int]:
     """bundle id -> app id, for every id an app of the store may be installed under."""
     out = {}
     rows = db.execute(select(m.App.id, m.App.bundle_id, m.AppVersion.signed_bundle_id).join(m.AppVersion, m.AppVersion.app_id == m.App.id)
-                      .where(m.AppVersion.status.in_(("published", "superseded"))).order_by(m.App.id))
+                      .where(m.AppVersion.status.in_(RELEASED)).order_by(m.App.id))
     for app_id, bundle_id, signed_as in rows:
         out[signed_as or bundle_id] = app_id
     return out
@@ -151,7 +152,7 @@ def found_on_device(db, device_id: int, apps: dict[str, dict]) -> bool:
         number, build = (str(item.get(k) or "")[:64] for k in ("ShortVersion", "Version"))
         version = db.scalar(select(m.AppVersion).where(
             m.AppVersion.app_id == app_id, m.AppVersion.version == number, m.AppVersion.build_version == build,
-            m.AppVersion.status.in_(("published", "superseded"))))
+            m.AppVersion.status.in_(RELEASED)))
         old = records.get(app_id)
         if old is not None and version is not None and old.version_id == version.id:
             continue  # keeps when the installed file had been signed, which the device can't tell
