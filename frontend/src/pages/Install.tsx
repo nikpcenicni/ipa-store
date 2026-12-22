@@ -16,6 +16,9 @@ export function browserIssue(ua: string): 'non-ios' | 'not-safari' | null {
   return null;
 }
 
+/** The store's own iPhone/iPad app (ios/). */
+const COMPANION_APP = 'app.ipa-store.client';
+
 export default function Install() {
   const { appId = '' } = useParams();
   const { data: app, error, reload } = useLoad(() => api.app(appId), appId);
@@ -81,6 +84,11 @@ export default function Install() {
             {state === 'approved'
               ? <button className="btn primary block pill" disabled={busy} onClick={install}>{busy ? 'Preparing…' : `Install ${app.name}`}</button>
               : state && <DeviceNotice state={state} />}
+            {app.bundle_id === COMPANION_APP && issue !== 'non-ios' && (
+              <p className="small" style={{ margin: 0 }}>
+                Installed it? <a href={`ipa-store://connect?url=${encodeURIComponent(window.location.origin)}`}>Open the app with this store’s address filled in</a>.
+              </p>
+            )}
             {app.published_version?.notes && (
               <section><h2>What’s new</h2><p className="pre-line">{app.published_version.notes}</p></section>
             )}
