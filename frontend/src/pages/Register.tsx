@@ -3,10 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import { api, Device } from '../api';
 import { askDeviceName, Badge, errMsg, fmtDate, osLabel, useLoad } from '../util';
 import { Icon, PageHead } from '../admin/ui';
+import { useThisDevice } from './thisDevice';
+import { ThisDeviceLine } from './DeviceLine';
 
 export default function Register() {
   const [sp] = useSearchParams();
   const { data: devices, error, reload } = useLoad(api.myDevices);
+  const here = useThisDevice(devices);
   const [busy, setBusy] = useState(false);
   const [renameErr, setRenameErr] = useState<string | null>(null);
 
@@ -37,6 +40,7 @@ export default function Register() {
         </p>
       </section>
       <div className="section-head"><h2>Your devices</h2>{devices && <span className="tag">{devices.length}</span>}</div>
+      {devices && <ThisDeviceLine device={here.device} candidates={here.candidates} all={devices} onChange={here.learn} />}
       {error && <div className="banner err">{error}</div>}
       {renameErr && <div className="banner err">{renameErr}</div>}
       {devices && devices.length === 0 && <p className="muted" style={{ margin: 0 }}>No devices registered yet.</p>}
@@ -46,7 +50,8 @@ export default function Register() {
             <div className="item" key={d.id}>
               <span className="src-icon" aria-hidden="true"><Icon name="phone" size={20} /></span>
               <div className="dev-main">
-                <div><strong>{d.name || 'Unnamed device'}</strong> <span className="muted small">{d.model}</span></div>
+                <div><strong>{d.name || 'Unnamed device'}</strong> <span className="muted small">{d.model}</span>
+                  {here.device?.id === d.id && <> <span className="new-tag">This device</span></>}</div>
                 <div className="mono muted">{d.udid}</div>
                 <div className="xs muted" title={d.os_version ? `Build ${d.os_version}` : undefined}>
                   {osLabel(d) || 'iOS version unknown'} · registered {fmtDate(d.created_at)}

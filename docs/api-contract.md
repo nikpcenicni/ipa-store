@@ -173,7 +173,8 @@ dropped first) and forgets an IP a minute after its last request.
   | already owned by the token's user | unchanged | `already-linked` (`pending` if still pending) |
   | owned by another user, or claimed for another email | unchanged (details too); admins notified | `owned-by-other` |
 
-  → responds `301` `Location: {BASE_URL}/register?status=<status>` (iOS requires a 301).
+  → responds `301` `Location: {BASE_URL}/register?status=<status>&device=<id>` (iOS requires a 301). iOS opens it in Safari on
+    the device itself, so the SPA remembers `device` as the device it runs on. Left out for `owned-by-other`.
 
 Device statuses: `pending`, `approved`, `rejected`, `disabled`. **`approved` + `disabled` count toward the quota** (Apple counts a device for the whole membership year).
 
@@ -210,6 +211,8 @@ and app, the newest wins. Records belong to the device, so they stay with it whe
 that an app was deleted, or that a started download was cancelled, so the user can correct it.
 All three answer 404 for a device that is not the user's own.
 - `GET /api/installs?device_id=1` → `[Install]`
+- `GET /api/install-device?t=<token of your install link>` → `{"device_id": int|null}`: which of your devices opened the
+  link, once iOS has named its model and rule 2 settles it (404 for an invalid link or another user's)
 - `PUT /api/installs/{app_id} {"device_id": int, "version_id": int|null}` → 200 `Install`. Marks an app as installed by
   hand; null = an older version than any the store can name. 404 unknown app, or a version that is not one of its
   published or superseded ones
@@ -218,6 +221,11 @@ All three answer 404 for a device that is not the user's own.
 `Install {"app_id": int, "version_id": int|null, "version": str|null, "build_version": str|null, "signed_at": str|null,
 "installed_at": str}` (`signed_at` = when the downloaded file had been signed; `version_id` null also when that version was
 removed)
+
+**Which device a browser runs on.** Safari tells a site neither the UDID nor the model, so the SPA works it out: the id it
+remembers (chosen by the user, or from `?device=<id>`, which enrollment and the app add to links and the SPA removes from the
+address), else the only approved device of this kind (iPhone or iPad) whose screen has this size, else it asks. After an
+install without a known device it asks `install-device`. A remembered id only ever selects among the user's own devices.
 
 ### Icons from IPAs
 Only `Payload/<name>.app/Info.plist` and PNG files directly inside `Payload/<name>.app/` are read, in memory; nothing

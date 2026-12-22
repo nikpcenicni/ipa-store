@@ -102,7 +102,7 @@ def test_repeat_enrollment_same_device_repeats_status(user_client):
     first = user_client.post(f"/register/udid?token={tok}", content=fake_udid_body())
     again = user_client.post(f"/register/udid?token={tok}", content=fake_udid_body(UDID.lower()))
     assert first.status_code == again.status_code == 301
-    assert again.headers["location"] == first.headers["location"] == "https://store.example.com/register?status=pending"
+    assert again.headers["location"] == first.headers["location"] == "https://store.example.com/register?status=pending&device=1"
     db = dbm.SessionLocal()
     assert db.query(m.AuditLog).filter_by(action="device.register").count() == 1  # the retry changes nothing
     db.close()

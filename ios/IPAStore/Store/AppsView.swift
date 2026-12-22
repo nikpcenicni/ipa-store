@@ -172,6 +172,12 @@ struct DeviceNotice: View {
 
 extension AppModel {
     var registerURL: URL? { session?.store.url.appending(path: "register") }
+
+    /// The web store, told which device it is opened on: Safari can't find out by itself.
+    var webURL: URL? {
+        guard let page = session?.store.url.appending(path: "apps") else { return nil }
+        return thisDevice?.device.map { page.appending(queryItems: [URLQueryItem(name: "device", value: String($0.id))]) } ?? page
+    }
 }
 
 /// Shown when the store can't tell which of the account's devices this is.

@@ -26,7 +26,7 @@ struct AccountView: View {
             }
             Section("Store") {
                 LabeledContent("Address", value: model.session?.store.display ?? "")
-                Button("Open in Safari", systemImage: "safari") { if let url = model.session?.store.url { openURL(url) } }
+                Button("Open in Safari", systemImage: "safari") { if let url = model.webURL { openURL(url) } }
                 LabeledContent("App version", value: "\(RunningApp.current.version) (\(RunningApp.current.build))")
             }
             Section {

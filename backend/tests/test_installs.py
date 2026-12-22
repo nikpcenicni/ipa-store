@@ -69,6 +69,28 @@ def test_a_link_opened_on_another_device_is_not_recorded(client):
     assert installed(client, phone) == [] and installed(client, pad) == []
 
 
+def test_the_page_learns_the_device_from_what_ios_reports(client):
+    app_id, _ = publish(client)
+    phone, pad = user_with(client, PHONE, PAD)
+    manifest, _ = links(client, app_id)
+    token = manifest.split("?t=")[1]
+    ask = lambda: client.get("/api/install-device", params={"t": token})
+    assert ask().json() == {"device_id": None}  # iOS hasn't fetched the manifest yet
+    client.get(manifest, headers={"User-Agent": UA.format(PAD)})
+    assert ask().json() == {"device_id": pad}
+    assert client.get("/api/install-device", params={"t": token + "x"}).status_code == 404
+    login(client, "other@example.com")
+    assert ask().status_code == 404
+
+
+def test_the_page_learns_nothing_when_two_devices_match(client):
+    app_id, _ = publish(client)
+    user_with(client, PHONE, PHONE)
+    manifest, _ = links(client, app_id)
+    client.get(manifest, headers={"User-Agent": UA.format(PHONE)})
+    assert client.get("/api/install-device", params={"t": manifest.split("?t=")[1]}).json() == {"device_id": None}
+
+
 def test_only_the_download_counts(client):
     app_id, vid = publish(client)
     d, = user_with(client, PHONE)

@@ -153,7 +153,7 @@ def test_udid_callback_creates_pending_and_token_single_use(user_client):
     db.close()
     # iOS retrying with the same device (the user tapped Install again) gets the first answer (issue #9)
     r = user_client.post(f"/register/udid?token={tok}", content=fake_udid_body())
-    assert r.status_code == 301 and r.headers["location"].endswith("/register?status=pending")
+    assert r.status_code == 301 and r.headers["location"].endswith("/register?status=pending&device=1")
     # the used token cannot enroll a different device
     r = user_client.post(f"/register/udid?token={tok}", content=fake_udid_body("00008030-00123456789000FF"))
     assert r.status_code == 400
@@ -170,7 +170,7 @@ def test_udid_callback_redirect_location_and_no_session_needed(user_client):
     user_client.cookies.clear()  # iOS sends no cookies
     r = user_client.post(f"/register/udid?token={tok}", content=fake_udid_body())
     assert r.status_code == 301
-    assert r.headers["location"] == "https://store.example.com/register?status=pending"
+    assert r.headers["location"] == "https://store.example.com/register?status=pending&device=1"
 
 
 def test_udid_bad_token_and_garbage(user_client):

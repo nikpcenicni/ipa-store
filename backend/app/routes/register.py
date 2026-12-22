@@ -48,7 +48,8 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
         # iOS posts again when the user taps Install a second time. Same device: answer as before.
         if rt.used_udid and rt.used_status and rt.used_udid.lower() == udid_v.lower():
             log.info("registration token reused by the same device; repeating status %s", rt.used_status)
-            return _done(rt.used_status)
+            same = db.scalar(select(m.Device).where(func.lower(m.Device.udid) == udid_v.lower()))
+            return _done(rt.used_status, same)
         raise HTTPException(400, "invalid or expired registration token")
     # consume token only for a well-formed request
     rt.used_at = m.utcnow()
@@ -77,8 +78,10 @@ async def udid(request: Request, token: str = "", db: Session = Depends(get_db))
     elif outcome == "owned-by-other":
         notify.send("Device enrollment conflict",
                     f"{dev.name or dev.udid} was enrolled by a different account than its owner or claim; nothing changed")
-    return _done(outcome)
+    return _done(outcome, dev)
 
 
-def _done(outcome: str) -> Response:
-    return Response(status_code=301, headers={"Location": f"{settings.base_url}/register?status={outcome}"})
+def _done(outcome: str, dev: m.Device | None) -> Response:
+    # iOS opens this in Safari on the device itself: the one moment the web store can learn which device it is on
+    device = f"&device={dev.id}" if dev is not None and outcome != "owned-by-other" else ""
+    return Response(status_code=301, headers={"Location": f"{settings.base_url}/register?status={outcome}{device}"})

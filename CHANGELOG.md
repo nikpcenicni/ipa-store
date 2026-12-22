@@ -10,6 +10,11 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Added
+- Web store: finds out which of your devices it is opened on, by the screen, from registering the device, from the app's
+  **Open in Safari**, or from an install, and shows it on the install page and under *My devices*. It asks only when two
+  devices can't be told apart.
+
 ## [0.5.0-rc.2] - 2026-12-21
 
 ### Added

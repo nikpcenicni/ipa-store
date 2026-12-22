@@ -15,7 +15,7 @@ def enroll(client, email, udid, name="Phone"):
     tok = plistlib.loads(client.get("/register/profile").content)["PayloadContent"]["Challenge"]
     r = client.post(f"/register/udid?token={tok}", content=fake_udid_body(udid, name))
     assert r.status_code == 301
-    return r.headers["location"].split("status=")[1]
+    return r.headers["location"].split("status=")[1].split("&")[0]
 
 
 def admin(client):

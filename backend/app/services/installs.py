@@ -43,12 +43,23 @@ def _device_for(db, user_id: int, model: str | None) -> m.Device | None:
     return devices[0] if len(devices) == 1 else None
 
 
+def _seen_model(token: str) -> str | None:
+    with _lock:
+        return _seen.get(_key(token))
+
+
+def device_seen(db, tok, token: str) -> int | None:
+    """The user's device that opened this link, once iOS has named its model and that settles it."""
+    model = _seen_model(token)
+    device = _device_for(db, tok.user_id, model) if model else None
+    return device.id if device else None
+
+
 def delivered(db, tok, version: m.AppVersion, token: str, user_agent: str | None):
     """An IPA is being downloaded. Never fails the download."""
     try:
-        with _lock:
-            seen = _seen.get(_key(token))
-        model = model_from(user_agent) or seen
+        saw_device(token, user_agent)
+        model = _seen_model(token)
         if tok.device_id:
             device = db.get(m.Device, tok.device_id)
             if device is not None and model and device.model and device.model != model:

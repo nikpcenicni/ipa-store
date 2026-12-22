@@ -104,6 +104,14 @@ def my_installs(device_id: int, user: m.User = Depends(require_user), db: Sessio
     return installs.listed(db, _own_device(db, user, device_id).id)
 
 
+@router.get("/install-device")
+def install_device(t: str, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
+    tok = install_tokens.verify_token(t)
+    if tok is None or tok.user_id != user.id:
+        raise HTTPException(404, "unknown install link")
+    return {"device_id": installs.device_seen(db, tok, t)}
+
+
 @router.put("/installs/{app_id}")
 def mark_installed(app_id: int, body: InstallIn, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
     d = _own_device(db, user, body.device_id)
