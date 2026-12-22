@@ -129,11 +129,11 @@ All options are documented in [`values.yaml`](../../deploy/helm/ipa-store/values
 ## 5. Install
 From the published chart (recommended; pin the version, see [CHANGELOG.md](../../CHANGELOG.md)):
 ```bash
-helm upgrade --install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.4.0 -n ipa-store -f my-values.yaml
+helm upgrade --install ipa-store oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.5.0 -n ipa-store -f my-values.yaml
 kubectl -n ipa-store rollout status deploy/ipa-store-backend
 helm test ipa-store -n ipa-store
 ```
-Or from a checkout of the matching tag (`git checkout v0.4.0`):
+Or from a checkout of the matching tag (`git checkout v0.5.0`):
 ```bash
 helm upgrade --install ipa-store deploy/helm/ipa-store -n ipa-store -f my-values.yaml
 kubectl -n ipa-store rollout status deploy/ipa-store-backend

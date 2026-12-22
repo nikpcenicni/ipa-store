@@ -31,7 +31,7 @@ sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp && sudo
 sudo mkdir -p /opt/ipa-store && sudo chown "$USER" /opt/ipa-store
 git clone https://github.com/nikpcenicni/ipa-store.git /opt/ipa-store
 cd /opt/ipa-store
-git checkout v0.4.0          # the release you want: see CHANGELOG.md or the GitHub releases page
+git checkout v0.5.0          # the release you want: see CHANGELOG.md or the GitHub releases page
 cd docker
 ```
 The checkout provides the compose file, Caddyfile and docs that match that release. Releases are tagged `vX.Y.Z` ([versioning](../../CONTRIBUTING.md#versioning)); `main` is the development branch.
@@ -88,7 +88,7 @@ Optional:
 | `ASC_ENABLED`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH`, `ASC_BUNDLE_ID`, `ASC_CERTIFICATE_ID`, `ASC_AUTO_SYNC` | App Store Connect API automation ([02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api)) |
 
 ## 5. Start
-**Published images (recommended):** set `IPA_STORE_VERSION` in `.env` to the release you checked out (for example `0.4.0`), then:
+**Published images (recommended):** set `IPA_STORE_VERSION` in `.env` to the release you checked out (for example `0.5.0`), then:
 ```bash
 docker compose pull backend frontend
 docker compose up -d
@@ -99,13 +99,13 @@ Then:
 ```bash
 docker compose ps                             # backend should become "healthy"
 docker compose logs -f caddy                  # watch for "certificate obtained successfully"
-curl -fsS https://ipa.example.com/healthz     # {"ok":true,"version":"0.4.0"}
+curl -fsS https://ipa.example.com/healthz     # {"ok":true,"version":"0.5.0"}
 ```
 With the optional services, add `--profile authentik --profile gotify` to the `up` command.
 
 ## 6. Verify
 ```bash
-curl -fsS https://ipa.example.com/healthz                 # {"ok":true,"version":"0.4.0"}
+curl -fsS https://ipa.example.com/healthz                 # {"ok":true,"version":"0.5.0"}
 curl -s -o /dev/null -w '%{http_code}\n' https://ipa.example.com/api/me      # 401
 curl -sI https://ipa.example.com/ | grep -i strict-transport                 # HSTS present
 docker compose exec backend zsign -v                       # zsign is installed
