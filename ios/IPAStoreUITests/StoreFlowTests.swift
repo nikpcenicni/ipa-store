@@ -7,11 +7,12 @@ final class StoreFlowTests: XCTestCase {
     private var app: XCUIApplication!
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    private func launch(email: String, admin: Bool) throws {
+    /// `email` and `admin` may list several users, separated by commas: each account added gets the next one.
+    private func launch(email: String, admin: String) throws {
         guard let store = ProcessInfo.processInfo.environment["TEST_STORE_URL"], !store.isEmpty else { throw XCTSkip("TEST_STORE_URL is not set") }
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchEnvironment = ["IPA_STORE_RESET": "1", "IPA_STORE_ADDRESS": store, "IPA_STORE_DEV_EMAIL": email, "IPA_STORE_DEV_ADMIN": admin ? "1" : "0"]
+        app.launchEnvironment = ["IPA_STORE_RESET": "1", "IPA_STORE_ADDRESS": store, "IPA_STORE_DEV_EMAIL": email, "IPA_STORE_DEV_ADMIN": admin]
         app.launch()
         snap("0-sign-in")
         app.buttons["Sign In"].tap()
@@ -22,6 +23,9 @@ final class StoreFlowTests: XCTestCase {
         if !consent.waitForNonExistence(timeout: 3) { consent.tap() }  // a tap while it animates in is ignored
         XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 20), "signed in and showing the apps")
     }
+
+    /// Only admins have these: a tab on iPhone, sidebar rows on iPad.
+    private var adminPages: XCUIElement { isPad ? app.staticTexts["Audit Log"].firstMatch : app.tabBars.buttons["Admin"] }
 
     private func snap(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -50,7 +54,7 @@ final class StoreFlowTests: XCTestCase {
     }
 
     func testBrowseReviewAndReport() throws {
-        try launch(email: "sam@example.com", admin: false)
+        try launch(email: "sam@example.com", admin: "0")
         snap("1-apps")
         XCTAssertFalse(app.staticTexts["Audit Log"].exists)
         if !isPad {
@@ -94,7 +98,7 @@ final class StoreFlowTests: XCTestCase {
     }
 
     func testInstallsAreTrackedPerDevice() throws {
-        try launch(email: "kim@example.com", admin: false)
+        try launch(email: "kim@example.com", admin: "0")
         app.buttons["Choose Device"].tap()
         snap("9-which-device")
         app.buttons.containing(NSPredicate(format: "label BEGINSWITH 'Kim’s work device'")).firstMatch.tap()
@@ -120,8 +124,37 @@ final class StoreFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Up to Date"].waitForExistence(timeout: 5))
     }
 
+    func testSwitchingBetweenAccounts() throws {
+        try launch(email: "sam@example.com,admin@example.com", admin: "0,1")
+        open("Account", tab: "Account")
+        app.buttons["Add Account"].tap()
+        XCTAssertTrue(app.staticTexts["You can switch between accounts at any time, without signing in again."].waitForExistence(timeout: 5))
+        snap("10-add-account")
+        app.buttons["Sign In"].tap()  // apart from Safari, so iOS doesn't ask about sharing its sign-in
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(adminPages.waitForExistence(timeout: 10), "now the admin")
+
+        open("Account", tab: "Account")
+        snap("10-accounts")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'sam, sam@example.com'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["Sign Out of sam"].waitForExistence(timeout: 5) || app.staticTexts["Now using sam."].exists)
+        XCTAssertTrue(app.navigationBars["Account"].exists, "still on the Account page")
+        XCTAssertTrue(adminPages.waitForNonExistence(timeout: 5), "nothing of the admin is left")
+
+        // signing out asks how to go on
+        let signOut = app.buttons["Sign Out of sam"]
+        for _ in 0..<3 where !(signOut.exists && signOut.isHittable) { app.swipeUp() }
+        signOut.tap()
+        app.alerts.buttons["Sign Out"].tap()
+        let resume = app.buttons["Continue as admin"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        snap("10-signed-out")
+        resume.tap()
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 10))
+    }
+
     func testAdminApprovesSignsAndPublishes() throws {
-        try launch(email: "admin@example.com", admin: true)
+        try launch(email: "admin@example.com", admin: "1")
         open("Devices", tab: "Admin")
         XCTAssertTrue(app.buttons["Approve"].firstMatch.waitForExistence(timeout: 10))
         snap("5-admin-devices")
@@ -147,7 +180,7 @@ final class StoreFlowTests: XCTestCase {
     }
 
     func testRotation() throws {
-        try launch(email: "sam@example.com", admin: false)
+        try launch(email: "sam@example.com", admin: "0")
         XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 5))
         snap("8-landscape")

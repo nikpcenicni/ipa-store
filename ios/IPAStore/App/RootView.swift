@@ -7,9 +7,10 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         Group {
-            if model.session == nil { ConnectView() } else { MainView() }
+            // a new identity per account, so nothing on screen carries over
+            if let session = model.session { MainView().id(session.id) } else { ConnectView() }
         }
-        .animation(.default, value: model.session == nil)
+        .animation(.default, value: model.session?.id)
         .overlay(alignment: .bottom) { NoticeToast() }
         .alert("Something went wrong", isPresented: Binding { model.notice?.kind == .error } set: { if !$0 { model.notice = nil } }) {
             Button("OK") {}

@@ -4,41 +4,55 @@ struct AccountView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var confirming: Confirmation?
+    @State private var adding = false
 
     var body: some View {
         List {
-            if let me = model.me {
-                Section {
-                    HStack(spacing: 14) {
-                        Image(systemName: "person.crop.circle.fill").font(.system(size: 44)).foregroundStyle(.tint).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(me.displayName).font(.headline)
-                            if !me.email.isEmpty, me.email != me.displayName { Text(me.email).font(.subheadline).foregroundStyle(.secondary) }
-                            if me.isAdmin { Text("Store admin").font(.caption).foregroundStyle(.secondary) }
+            Section {
+                ForEach(model.accounts) { account in
+                    Button { model.switchTo(account) } label: {
+                        HStack {
+                            AccountRow(account: account)
+                            if account.id == model.session?.id { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
                         }
+                        .contentShape(.rect)
                     }
-                    .padding(.vertical, 4)
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(account.id == model.session?.id ? .isSelected : [])
+                    .swipeActions { Button("Sign Out", role: .destructive) { confirmSignOut(account) } }
+                    .contextMenu { Button("Sign Out", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmSignOut(account) } }
                 }
-            }
+                Button("Add Account", systemImage: "person.badge.plus") { adding = true }
+            } header: { Text(model.accounts.count > 1 ? "Accounts" : "Account") }
             Section {
                 NavigationLink(value: Route.screen(.myDevices)) { Label("My Devices", systemImage: Screen.myDevices.symbol).badge(model.devices?.count ?? 0) }
                 NavigationLink(value: Route.screen(.myReports)) { Label("My Reports", systemImage: Screen.myReports.symbol).badge(model.reports?.count ?? 0) }
             }
             Section("Store") {
                 LabeledContent("Address", value: model.session?.store.display ?? "")
-                Button("Open in Safari", systemImage: "safari") { if let url = model.session?.store.url { openURL(url) } }
+                Button("Open in Safari", systemImage: "safari") { if let url = model.webURL { openURL(url) } }
                 LabeledContent("App version", value: "\(RunningApp.current.version) (\(RunningApp.current.build))")
             }
             Section {
-                Button("Sign Out", role: .destructive) {
-                    confirming = Confirmation(title: "Sign out of \(model.session?.store.display ?? "the store")?",
-                                              message: "Your installed apps stay on this device.", action: "Sign Out") { await model.signOut() }
+                Button(model.accounts.count > 1 ? "Sign Out of \(model.me?.displayName ?? "This Account")" : "Sign Out", role: .destructive) {
+                    if let session = model.session { confirmSignOut(session) }
                 }
             }
         }
         .navigationTitle("Account")
         .refreshable { await model.refresh() }
         .confirmation($confirming)
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                ConnectView(adding: true).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { adding = false } } }
+            }
+        }
+    }
+
+    private func confirmSignOut(_ account: SavedSession) {
+        confirming = Confirmation(title: "Sign out \(account.me.displayName)?", message: "Installed apps stay on this device.", action: "Sign Out") {
+            await model.signOut(account)
+        }
     }
 }
 

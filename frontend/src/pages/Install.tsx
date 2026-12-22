@@ -7,7 +7,9 @@ import { AppIcon, Icon, Stars } from '../admin/ui';
 import { categoryLabel } from '../catalog';
 import { ReportProblem, Reviews } from './Feedback';
 import { fmtSize, shortDate } from '../admin/model';
-import { devicesHere, readInstalled, readThisDevice, rememberInstall, rememberThisDevice, resignedSince } from './installMemory';
+import { readInstalled, rememberInstall, resignedSince } from './installMemory';
+import { useThisDevice } from './thisDevice';
+import { ThisDeviceLine } from './DeviceLine';
 
 export function browserIssue(ua: string): 'non-ios' | 'not-safari' | null {
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && 'ontouchend' in document);
@@ -30,9 +32,17 @@ export default function Install() {
   const pv = app?.published_version ?? null;
   const resigned = !!app && resignedSince(readInstalled(app.id), pv);
 
-  const candidates = devicesHere(devices ?? [], navigator.userAgent);
-  const [picked, setPicked] = useState<number | null>(readThisDevice);
-  const device = candidates.length === 1 ? candidates[0] : candidates.find((d) => d.id === picked) ?? null;
+  const { device, candidates, learn } = useThisDevice(devices);
+
+  /** iOS names its model when it fetches the app; the store can then often tell which device this is. */
+  async function learnFrom(manifestUrl: string) {
+    const token = new URL(manifestUrl).searchParams.get('t') ?? '';
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => { setTimeout(r, 3000); });
+      const id = await api.installDevice(token).then((r) => r.device_id, () => null);
+      if (id) { learn(id); return; }
+    }
+  }
 
   async function install() {
     setBusy(true); setErr(null);
@@ -40,6 +50,7 @@ export default function Install() {
       const r = await api.installLink(appId, device?.id ?? null);
       if (app && pv) rememberInstall(app.id, pv);
       window.location.href = r.itms_url;
+      if (!device && candidates.length > 1) void learnFrom(r.manifest_url);
     } catch (e) { setErr(errMsg(e)); }
     finally { setBusy(false); }
   }
@@ -85,13 +96,8 @@ export default function Install() {
               </div>
             )}
             {err && <div className="banner err">{err}</div>}
-            {state === 'approved' && issue === null && candidates.length > 1 && (
-              <label className="field">Which device is this?
-                <select value={device?.id ?? ''} onChange={(e) => { const id = Number(e.target.value) || null; setPicked(id); rememberThisDevice(id); }}>
-                  <option value="">Choose, so updates are tracked for the right one</option>
-                  {candidates.map((d) => <option key={d.id} value={d.id}>{d.name || 'Unnamed device'} (…{d.udid.slice(-4)})</option>)}
-                </select>
-              </label>
+            {state === 'approved' && issue === null && (
+              <ThisDeviceLine device={device} candidates={candidates} all={devices ?? []} onChange={learn} />
             )}
             {state === 'approved'
               ? <button className="btn primary block pill" disabled={busy} onClick={install}>{busy ? 'Preparing…' : `Install ${app.name}`}</button>

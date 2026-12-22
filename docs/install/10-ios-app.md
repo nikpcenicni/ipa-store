@@ -25,9 +25,17 @@ To get release candidates too, tick **Include pre-releases** when you add the so
 - **Installing** hands over to iOS, which asks to confirm and shows the progress on the Home Screen, exactly as from Safari.
 - **Updates** are listed for the apps this device got from the store, whether from Safari or from the app. iOS does not let an app see what else is installed, so the store keeps a record per registered device of the versions it delivered. It can't see an app being deleted: correct that under **On this device** on the app's page.
 - **Apps you already had** before the store kept records (0.5.0-rc.1 and earlier): **Updates → Mark Installed Apps**, once per device.
-- **Which device is this?** The app recognises its device by model. With two of the same model in your account, or a device imported without one, it asks once; change it later by touching and holding a device under **My Devices**. The web store asks the same on an app's page.
+- **Which device is this?** The app recognises its device by model. With two of the same model in your account, or a device imported without one, it asks once; change it later by touching and holding a device under **My Devices**.
+- **In Safari** the store finds the device by its screen size, or remembers it from registering, from **Open in Safari** in the app, or from an earlier install. It shows *This device: …* on an app's page and under **My devices**, with **Change** when it could be another one. Safari itself never tells a site which device it is, so with two of the same model it may ask once.
 - **Updating the app itself** closes it for a moment. If it was only *re-signed* (same version), delete it and install it again from Safari, as for any re-signed app.
 - **Registering another device** still happens in Safari on that device; the app links to it.
+
+## Several accounts
+For example a personal and an admin account, or accounts at two stores. **Account → Add Account** signs in to another one, apart from Safari, so Safari's own sign-in is not reused. Then tap an account under **Account** to switch to it.
+
+- Each account keeps its own sign-in, devices and reports. Apps install with the account this device is registered to; the app says so in the others.
+- When an account's sign-in ends, or you sign out of it, the app asks which one to continue with. It never carries on as someone else by itself.
+- When admin access has to be renewed and the identity provider signs in another person, nothing changes, and the next try asks who you are.
 
 ## Admin pages
 Admins (the same OIDC group as on the web) get devices, library, sources, reports, signing, jobs, people and the audit log. Importing devices, assigning them in bulk, downloading the Apple import file and generating a certificate stay on the web.

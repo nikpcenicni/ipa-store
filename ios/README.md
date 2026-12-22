@@ -10,7 +10,7 @@ macOS with Xcode 26 (the app uses the iOS 26 SDK for Liquid Glass). If `xcodebui
 KEEP_STORE=1 PYTHON=backend/.venv/bin/python ios/scripts/ui-tests.sh    # a store with sample data on http://localhost:8000
 open ios/IPAStore.xcodeproj
 ```
-In a debug build these environment variables (Xcode scheme, or `launchEnvironment` in a test) help: `IPA_STORE_ADDRESS` fills in the address, `IPA_STORE_DEV_EMAIL` and `IPA_STORE_DEV_ADMIN=1` pick the dev-login user, `IPA_STORE_RESET=1` starts signed out. Plain `http` is accepted for `localhost` and `.local` only.
+In a debug build these environment variables (Xcode scheme, or `launchEnvironment` in a test) help: `IPA_STORE_ADDRESS` fills in the address, `IPA_STORE_DEV_EMAIL` and `IPA_STORE_DEV_ADMIN=1` pick the dev-login user (several, separated by commas, for the accounts you add one after the other), `IPA_STORE_RESET=1` starts signed out. Plain `http` is accepted for `localhost` and `.local` only.
 
 Installing apps never works in a simulator; everything before the hand-over to iOS does.
 

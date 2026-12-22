@@ -35,7 +35,8 @@ export async function loginPage(page: Page, email: string, admin = false) {
  * PKCS7-wrapped plist to its single-use /register/udid URL (same fake body as backend/tests/conftest.py).
  * Returns the device id from the admin list.
  */
-export async function enrollDevice(user: APIRequestContext, admin: APIRequestContext, udid: string, name: string): Promise<number> {
+export async function enrollDevice(user: APIRequestContext, admin: APIRequestContext, udid: string, name: string,
+  model = 'iPhone14,5'): Promise<number> {
   const prof = await user.get('/register/profile');
   expect(prof.ok()).toBeTruthy();
   const xml = (await prof.body()).toString('utf8');
@@ -48,7 +49,7 @@ export async function enrollDevice(user: APIRequestContext, admin: APIRequestCon
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>UDID</key><string>${udid}</string>
-<key>PRODUCT</key><string>iPhone14,5</string>
+<key>PRODUCT</key><string>${model}</string>
 <key>VERSION</key><string>21E236</string>
 <key>DEVICE_NAME</key><string>${name}</string>
 </dict></plist>`;

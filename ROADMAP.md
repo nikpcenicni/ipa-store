@@ -92,8 +92,10 @@ A companion app the store signs and publishes like any other app. After a user r
 - [x] Install and update state per registered device. iOS doesn't let an app see other installed apps, so the store records what it delivers to each device (from Safari or the app) and users can correct it; a re-signed app shows the web store's "delete it first" notice
 - [x] Write reviews and report problems; see your reports and the admin's reply
 - [x] Device status (pending/approved) and a link to registration for new devices
+- [x] Several accounts at once (for example personal and admin), switched under Account
 - [x] Admin views: devices, library (sign, publish, upload, settings), sources, reports, signing, jobs, people and audit log. Bulk device import and certificate generation stay on the web
-- [ ] Verify on a real iPhone and iPad: signed by a real store, installing apps from it, updating itself
+- [x] Verified on a real device: signed by a real store, installing apps from it, install tracking from Safari and the app
+- [ ] Verify on a real device: the app updating itself
 - [ ] Optional push notifications for new versions and replies to reports (needs APNs, which a wildcard Ad Hoc App ID can't grant, so it needs an explicit App ID and profile)
 - [ ] List and end the app sign-ins of an account (a lost phone), from the web
 

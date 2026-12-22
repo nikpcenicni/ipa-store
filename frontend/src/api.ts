@@ -173,6 +173,7 @@ export const api = {
     request<{ itms_url: string; manifest_url: string; expires_at: string }>(`/api/apps/${id}/install-link`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_id: deviceId }),
     }),
+  installDevice: (token: string) => request<{ device_id: number | null }>(`/api/install-device?t=${encodeURIComponent(token)}`),
   adminDevices: () => request<{ devices: Device[]; quota: Quota }>('/api/admin/devices'),
   approve: (id: number) =>
     request<{ device: Device; job_id: number | null; quota: Quota }>(`/api/admin/devices/${id}/approve`, { method: 'POST' }),

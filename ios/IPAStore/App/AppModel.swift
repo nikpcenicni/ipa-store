@@ -13,6 +13,8 @@ final class AppModel {
 
     typealias Authenticate = (_ url: URL, _ privately: Bool) async throws -> URL
 
+    /// Every account signed in on this device; one of them, or none, is in use.
+    private(set) var accounts: [SavedSession] = []
     private(set) var session: SavedSession?
     private(set) var api: APIClient?
     /// The address on the sign-in screen: the last store, a build-time default or a connect link.
@@ -54,11 +56,14 @@ final class AppModel {
         #endif
         // The Keychain outlives the app. After a reinstall, start signed out instead of resuming an old session.
         if defaults.string(forKey: Self.addressKey) == nil { keychain.clear() }
-        if let saved = keychain.load() { begin(saved) }
+        let saved = keychain.load()
+        accounts = saved.accounts
+        if let active = accounts.first(where: { $0.id == saved.active }) { begin(active) }
         admin.owner = self
     }
 
     var me: Me? { session?.me }
+    var otherAccounts: [SavedSession] { accounts.filter { $0.id != session?.id } }
     var access: DeviceAccess? { devices.map(DeviceAccess.init) }
     var thisDevice: ThisDevice? { devices.map { ThisDevice($0, model: hardware, chosen: chosenDevice) } }
 
@@ -74,31 +79,76 @@ final class AppModel {
 
     /// Admin rights last only a while after signing in; this renews them without leaving the current screen.
     func renewSignIn(authenticate: Authenticate) async throws {
-        guard let old = session, let oldClient = api else { return }
-        try await exchange(store: old.store, privately: false, authenticate: authenticate)
-        try? await oldClient.perform("POST", "/auth/app/logout")
+        guard let old = session else { return }
+        try await exchange(store: old.store, privately: old.privately == true, expecting: old, authenticate: authenticate)
         admin.unlock()
     }
 
-    private func exchange(store: StoreAddress, privately: Bool, authenticate: Authenticate) async throws {
+    private func exchange(store: StoreAddress, privately: Bool, expecting: SavedSession? = nil, authenticate: Authenticate) async throws {
         let login = WebLogin()
-        var extra: [String: String] = [:]
-        #if DEBUG
-        // Picks the user on a store running with ALLOW_DEV_LOGIN=1 and no identity provider; ignored by any other.
-        let env = ProcessInfo.processInfo.environment
-        extra["email"] = env["IPA_STORE_DEV_EMAIL"]
-        extra["admin"] = env["IPA_STORE_DEV_ADMIN"]
-        #endif
-        let callback = try await authenticate(login.url(for: store, extra: extra), privately)
+        let callback = try await authenticate(login.url(for: store, extra: devLogin(expecting)), privately)
         let code = try login.code(from: callback)
         let issued: AppTokenResponse = try await makeClient(store, nil)
             .send("POST", "/auth/app/token", body: ["code": .string(code), "code_verifier": .string(login.verifier)])
-        let me: Me = try await makeClient(store, issued.token).get("/api/me")
-        let saved = SavedSession(store: store, token: issued.token, me: me)
-        if let old = session, old.store != store || old.me.id != me.id { forget() }
-        keychain.save(saved)
-        defaults.set(store.origin, forKey: Self.addressKey)
-        begin(saved)
+        let client = makeClient(store, issued.token)
+        let me: Me = try await client.get("/api/me")
+        let new = SavedSession(store: store, token: issued.token, me: me, privately: privately)
+        if let expecting, new.id != expecting.id {
+            // Safari is signed in as someone else: don't switch behind the user's back, and ask from scratch next time
+            try? await client.perform("POST", "/auth/app/logout")
+            replace(expecting.id) { $0.privately = true }
+            throw APIError.offline("That signed in \(me.displayName), not \(expecting.me.displayName). Try again; you’ll be asked who you are.")
+        }
+        use(new)
+    }
+
+    /// Makes an account the one in use, adding it when it is new.
+    private func use(_ new: SavedSession) {
+        if session?.id != new.id { leave() }
+        var saved = SavedAccounts(accounts: accounts)
+        let replaced = saved.put(new)
+        accounts = saved.accounts
+        defaults.set(new.store.origin, forKey: Self.addressKey)
+        begin(new)
+        save()
+        if let replaced, replaced.token != new.token {
+            let old = makeClient(replaced.store, replaced.token)
+            Task { try? await old.perform("POST", "/auth/app/logout") }
+        }
+    }
+
+    func switchTo(_ account: SavedSession) {
+        guard account.id != session?.id, let account = accounts.first(where: { $0.id == account.id }) else { return }
+        let onAccountPage = navigator.isOnAccount
+        use(account)
+        if onAccountPage { navigator.open(.account) }
+        notice = Notice(kind: .success, text: "Now using \(account.me.displayName).")
+    }
+
+    private func replace(_ id: SavedSession.ID, _ change: (inout SavedSession) -> Void) {
+        guard let i = accounts.firstIndex(where: { $0.id == id }) else { return }
+        change(&accounts[i])
+        if session?.id == id { session = accounts[i] }
+        save()
+    }
+
+    private func save() { keychain.save(SavedAccounts(accounts: accounts, active: session?.id)) }
+
+    /// Picks the user on a store running with ALLOW_DEV_LOGIN=1 and no identity provider; ignored by any other. With
+    /// several, separated by commas, each new account gets the next one.
+    private func devLogin(_ expecting: SavedSession?) -> [String: String] {
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        func pick(_ name: String) -> String? {
+            guard let list = env[name]?.split(separator: ",").map(String.init), !list.isEmpty else { return nil }
+            let emails = env["IPA_STORE_DEV_EMAIL"]?.split(separator: ",").map(String.init) ?? []
+            let i = expecting.flatMap { emails.firstIndex(of: $0.me.email) } ?? accounts.count
+            return list[min(i, list.count - 1)]
+        }
+        return ["email": pick("IPA_STORE_DEV_EMAIL"), "admin": pick("IPA_STORE_DEV_ADMIN")].compactMapValues { $0 }
+        #else
+        return [:]
+        #endif
     }
 
     private static func check(_ store: StoreAddress, client: APIClient) async throws {
@@ -120,28 +170,33 @@ final class AppModel {
         api = makeClient(saved.store, saved.token)
         suggestedAddress = saved.store.origin
         signedOutReason = nil
-        chosenDevice = defaults.object(forKey: deviceKey(saved.store)) as? Int
+        chosenDevice = (defaults.object(forKey: deviceKey(saved)) ?? defaults.object(forKey: "device.\(saved.store.origin)")) as? Int
     }
 
-    func signOut() async {
-        let client = api
-        endSession(reason: nil)
-        try? await client?.perform("POST", "/auth/app/logout")
+    /// Ends one account's sign-in. After the one in use, the user picks how to go on: never silently as someone else.
+    func signOut(_ account: SavedSession? = nil) async {
+        guard let account = account ?? session else { return }
+        end(account.id, reason: nil)
+        try? await makeClient(account.store, account.token).perform("POST", "/auth/app/logout")
     }
 
-    private func endSession(reason: String?) {
-        keychain.clear()
-        forget()
-        signedOutReason = reason
+    private func end(_ id: SavedSession.ID, reason: String?) {
+        accounts.removeAll { $0.id == id }
+        if session?.id == id {
+            leave()
+            signedOutReason = reason
+        }
+        if accounts.isEmpty { IconCache.shared.clear() }
+        save()
     }
 
-    private func forget() {
+    /// Clears everything on screen that belongs to the account in use.
+    private func leave() {
         session = nil
         api = nil
         apps = nil; devices = nil; reports = nil; loadError = nil; notice = nil
         installs = [:]; chosenDevice = nil
         watching?.cancel()
-        IconCache.shared.clear()
         navigator.reset()
         admin.reset()
     }
@@ -162,7 +217,7 @@ final class AppModel {
             guard client.token == api?.token else { throw CancellationError() }
             return value
         } catch APIError.notAuthenticated where client.token == api?.token {
-            endSession(reason: APIError.notAuthenticated.errorDescription)
+            if let session { end(session.id, reason: "\(session.me.displayName)’s sign-in has ended. Sign in again.") }
             throw APIError.notAuthenticated
         }
     }
@@ -186,23 +241,20 @@ final class AppModel {
     }
 
     func refresh() async {
-        guard api != nil else { return }
+        guard let token = api?.token else { return }
         do {
             async let me: Me = request { try await $0.get("/api/me") }
             async let apps: [StoreApp] = request { try await $0.get("/api/apps") }
             async let devices: [Device] = request { try await $0.get("/api/devices/mine") }
             async let reports: [Report] = request { try await $0.get("/api/reports/mine") }
             let loaded = try await (me, apps, devices, reports)
-            if session?.me != loaded.0, var s = session {
-                s.me = loaded.0
-                session = s
-                keychain.save(s)
-            }
+            if let session, session.me != loaded.0 { replace(session.id) { $0.me = loaded.0 } }
             (self.apps, self.devices, self.reports) = (loaded.1, loaded.2, loaded.3)
             loadError = nil
             await loadInstalls()
         } catch is CancellationError {
         } catch {
+            guard api?.token == token else { return }  // about an account no longer in use
             loadError = error.localizedDescription
         }
         if me?.isAdmin == true { await admin.refreshCounts() }
@@ -278,14 +330,15 @@ final class AppModel {
     }
 
     func choose(_ device: Device) async {
-        guard let store = session?.store else { return }
+        guard let session else { return }
         chosenDevice = device.id
-        defaults.set(device.id, forKey: deviceKey(store))
+        defaults.set(device.id, forKey: deviceKey(session))
         installs = [:]
         await loadInstalls()
     }
 
-    private func deviceKey(_ store: StoreAddress) -> String { "device.\(store.origin)" }
+    /// Per account: each has its own registered devices.
+    private func deviceKey(_ account: SavedSession) -> String { "device.\(account.id)" }
 
     /// 0.5.0-rc.1 kept its install records on the device; the store has them now.
     private func handOverLocalRecords(to device: Device) async {
