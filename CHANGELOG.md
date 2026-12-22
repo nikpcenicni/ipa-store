@@ -10,6 +10,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.5.0-rc.5] - 2026-12-22
+
 ### Changed
 - An app you uploaded by hand moves to its source once a source feeds it: it is listed there only, the source's automatic
   signing and publishing applies to its new versions, and the versions you uploaded are marked **Uploaded**. A release that
@@ -298,7 +300,8 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.4...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.5...HEAD
+[0.5.0-rc.5]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.4...v0.5.0-rc.5
 [0.5.0-rc.4]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.3...v0.5.0-rc.4
 [0.5.0-rc.3]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.2...v0.5.0-rc.3
 [0.5.0-rc.2]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.1...v0.5.0-rc.2
