@@ -5,6 +5,7 @@ review, green CI, a changelog line, and a release when there is something worth 
 
 - [Ground rules](#ground-rules)
 - [Workflow](#workflow)
+- [Running tests](#running-tests)
 - [Changelog entries](#changelog-entries)
 - [Versioning](#versioning)
 - [When versions are bumped](#when-versions-are-bumped)
@@ -43,6 +44,23 @@ Only distribute apps you have the right to; see [docs/ip-responsibility.md](docs
 
 Do **not** edit `VERSION`, the chart's `version`/`appVersion` or `package.json`'s `version` in a feature pull request:
 they only change in release commits (`scripts/version.py bump`). CI fails if they disagree.
+
+## Running tests
+CI uses Python 3.13 and Node 22. Install the dependencies once, from the repository root:
+
+```sh
+python3 -m venv backend/.venv
+source backend/.venv/bin/activate          # in every new shell
+pip install -r backend/requirements-dev.txt
+(cd frontend && npm ci)
+```
+
+Then run the commands for the areas you touched, listed under [Workflow](#workflow). The tests need no Apple account
+or real certificates. Two suites are not in that table:
+
+- **End to end** (Playwright, run by CI): `cd e2e && npm ci && npx playwright install --with-deps chromium && npx playwright test`.
+  It starts its own backend and frontend, so ports 8000 and 4173 must be free.
+- **iOS** (macOS with Xcode 26): see [ios/README.md](ios/README.md#test-it).
 
 ## Changelog entries
 [CHANGELOG.md](CHANGELOG.md) follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Add one line per
