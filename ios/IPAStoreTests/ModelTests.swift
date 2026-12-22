@@ -166,6 +166,26 @@ struct ModelTests {
         #expect(saved.accounts.map(\.token) == ["t"] && saved.active == saved.accounts[0].id)
     }
 
+    @Test func withAppSyncTheDeviceIsAskedAndNothingIsMarkedByHand() async throws {
+        let device = #"{"id":2,"udid":"u","name":"","model":"iPhone18,1","os_version":"","ios_version":null,"status":"approved","user_id":7,"created_at":"2026-12-21T10:00:00Z","app_sync":{"last_sync_at":"2026-12-21T10:00:00Z"}}"#
+        // a version the store doesn't know, read from the device
+        let record = #"{"app_id":4,"version_id":null,"version":"0.9","build_version":"3","signed_at":null,"installed_at":"2026-12-21T10:00:00Z"}"#
+        StubProtocol.reset { r in
+            switch r.url!.path {
+            case "/api/devices/mine": .init(body: "[\(device)]")
+            case "/api/installs": .init(body: "[\(record)]")
+            case "/api/devices/2/sync": .init(status: 202)
+            default: Self.answer(r)
+            }
+        }
+        let m = model()
+        try await m.signIn(address: "store.example.com", privately: false, authenticate: approve)
+        await m.refresh()
+        #expect(m.isSynced && m.status(of: app(id: 4)) == .update(from: "0.9"))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(StubProtocol.requests.contains { $0.url?.path == "/api/devices/2/sync" && $0.httpMethod == "POST" })
+    }
+
     @Test func aReinstallStartsSignedOut() async throws {
         StubProtocol.reset { Self.answer($0) }
         try await model().signIn(address: "store.example.com", privately: false, authenticate: approve)

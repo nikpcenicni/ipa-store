@@ -243,7 +243,8 @@ struct UpdatesView: View {
                 ContentUnavailableView {
                     Label("Up to Date", systemImage: "checkmark.circle")
                 } description: {
-                    Text("Updates for the apps this device got from the store appear here. Missing one you already had?")
+                    Text(model.isSynced ? "Updates for the store’s apps on this device appear here."
+                        : "Updates for the apps this device got from the store appear here. Missing one you already had?")
                 } actions: { markButton }
             }
         }
@@ -254,7 +255,9 @@ struct UpdatesView: View {
     }
 
     @ViewBuilder private var markButton: some View {
-        if model.thisDevice?.device != nil { Button("Mark Installed Apps") { marking = true }.quietButton() }
+        if model.isSynced {
+            Label("Read from this device by app sync", systemImage: "checkmark.seal").font(.footnote).foregroundStyle(.secondary)
+        } else if model.thisDevice?.device != nil { Button("Mark Installed Apps") { marking = true }.quietButton() }
     }
 }
 

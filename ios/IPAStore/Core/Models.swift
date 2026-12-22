@@ -169,6 +169,10 @@ struct Device: Decodable, Equatable, Identifiable, Sendable {
     // admin list only
     let userEmail: String?
     let claimEmail: String?
+    /// Set while the app sync profile is installed (own devices only): the store knows what is on the device.
+    var appSync: AppSync? = nil
+
+    struct AppSync: Decodable, Equatable, Sendable { let lastSyncAt: Date? }
 
     var displayName: String { name.isEmpty ? "Unnamed device" : name }
 

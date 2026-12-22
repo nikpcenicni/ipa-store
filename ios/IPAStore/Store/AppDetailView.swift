@@ -140,7 +140,11 @@ private struct InstallAdvice: View {
                 HStack {
                     Text("On this device").font(.subheadline).foregroundStyle(.secondary)
                     Spacer()
-                    InstalledMenu(app: app)
+                    if model.isSynced {
+                        Text(model.installs[app.id].map { $0.version ?? "Older version" } ?? "Not installed").font(.subheadline)
+                    } else {
+                        InstalledMenu(app: app)
+                    }
                 }
             }
         }

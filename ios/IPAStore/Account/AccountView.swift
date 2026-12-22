@@ -69,7 +69,9 @@ struct MyDevicesView: View {
                         prompt = TextPrompt(title: "Rename Device", message: "Only changes the name shown in this store.", initial: d.name) {
                             await model.rename(d, to: $0)
                         }
-                    } label: { DeviceRow(device: d, owner: d == model.thisDevice?.device ? "This device" : nil) }
+                    } label: { DeviceRow(device: d, owner: [d == model.thisDevice?.device ? "This device" : nil,
+                                                       d.appSync.map { $0.lastSyncAt.map { "apps synced \($0.full)" } ?? "waiting for first app sync" }]
+                        .compactMap { $0 }.joined(separator: " · ").nonEmpty) }
                     .buttonStyle(.plain)
                     .contextMenu {
                         if d.status == .approved, d != model.thisDevice?.device {
@@ -115,4 +117,8 @@ struct DeviceRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
+}
+
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
 }
