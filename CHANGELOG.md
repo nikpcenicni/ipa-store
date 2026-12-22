@@ -10,6 +10,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.5.0-rc.4] - 2026-12-22
+
 ### Added
 - App sync (opt-in): users can install a management profile that lets the store read which versions of its own apps are
   on their device, so Install and Update are always right, also after deleting an app. Its only permission is reading
@@ -277,7 +279,8 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.3...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.4...HEAD
+[0.5.0-rc.4]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.3...v0.5.0-rc.4
 [0.5.0-rc.3]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.2...v0.5.0-rc.3
 [0.5.0-rc.2]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.1...v0.5.0-rc.2
 [0.5.0-rc.1]: https://github.com/nikpcenicni/ipa-store/compare/v0.4.0...v0.5.0-rc.1
