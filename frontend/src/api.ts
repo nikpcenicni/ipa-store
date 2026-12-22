@@ -2,6 +2,8 @@ export interface Me { id: number; email: string; name: string | null; is_admin: 
 export interface Quota { counted: number; limit: number; warn_at: number; warning: boolean; blocked: boolean }
 export type DeviceStatus = 'pending' | 'approved' | 'rejected' | 'disabled';
 export interface Device {
+  /** Only in the user's own list: set while the app sync profile is installed. */
+  app_sync?: { last_sync_at: string | null } | null;
   id: number; udid: string; name: string | null; model: string | null; os_version: string | null; ios_version: string | null;
   serial: string | null; status: DeviceStatus; user_id: number | null; created_at: string;
   approved_at: string | null; user_email?: string | null; claim_email?: string | null;
@@ -174,6 +176,7 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_id: deviceId }),
     }),
   installDevice: (token: string) => request<{ device_id: number | null }>(`/api/install-device?t=${encodeURIComponent(token)}`),
+  appSync: () => request<{ available: boolean }>('/api/app-sync'),
   adminDevices: () => request<{ devices: Device[]; quota: Quota }>('/api/admin/devices'),
   approve: (id: number) =>
     request<{ device: Device; job_id: number | null; quota: Quota }>(`/api/admin/devices/${id}/approve`, { method: 'POST' }),

@@ -54,6 +54,12 @@ data:
   ASC_PROFILE_NAME: {{ $c.asc.profileName | quote }}
   ASC_SIGNING_DIR: "/data/signing"
   {{- end }}
+  {{- if ($c.mdm).enabled }}
+  MDM_ENABLED: "1"
+  MDM_PUSH_CERT_PATH: {{ printf "%s/mdm-push.pem" .Values.certs.mountPath | quote }}
+  MDM_PUSH_KEY_PATH: {{ printf "%s/mdm-push.key" .Values.certs.mountPath | quote }}
+  MDM_SYNC_HOURS: {{ default 24 $c.mdm.syncHours | quote }}
+  {{- end }}
   {{- range $k, $v := $c.extraEnv }}
   {{ $k }}: {{ $v | quote }}
   {{- end }}

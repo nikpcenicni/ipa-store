@@ -114,6 +114,11 @@ config:
     certificateId: ""        # only if several distribution certificates exist
     autoSync: true
     profileName: ipa-store adhoc
+  # App sync (opt-in, docs/install/11-app-sync.md): a management profile users can install, which lets the store read
+  # which versions of its own apps they have. Needs mdm-push.pem and mdm-push.key in certs.existingSecret.
+  mdm:
+    enabled: false
+    syncHours: 24
   # NEVER enable in production: allows logging in as anyone without OIDC.
   allowDevLogin: false
   # Extra plain env vars for the backend container.

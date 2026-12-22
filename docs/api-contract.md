@@ -53,6 +53,9 @@ backend paths exactly.
 | `REG_TOKEN_TTL` | `900` | seconds, for one-time registration token |
 | `SESSION_MAX_AGE` | `43200` | seconds a login lasts (minimum 300). Absolute: activity does not extend it, so admin rights and IdP removals apply within this time |
 | `APP_TOKEN_MAX_AGE` | `2592000` | seconds a sign-in of the iPhone/iPad app lasts (30 days; minimum 300). Absolute, like `SESSION_MAX_AGE`, and lowering it applies to existing sign-ins. Admin routes are open to an app only for `SESSION_MAX_AGE` after its sign-in (see *App sign-in*) |
+| `MDM_ENABLED` | `0` | `1` offers the app sync profile (see *App sync*). Off = every `/api/mdm/*` route answers 404 |
+| `MDM_PUSH_CERT_PATH` / `MDM_PUSH_KEY_PATH` | `/certs/mdm-push.pem` / `/certs/mdm-push.key` | the MDM push certificate from identity.apple.com and its unencrypted private key, PEM. Read only by the push module, to connect to Apple |
+| `MDM_SYNC_HOURS` | `24` | how often every synced device is asked for its apps (minimum 1), besides after installs and when the app opens |
 | `METRICS_TOKEN` | `` | if set, `/metrics` requires `Authorization: Bearer <token>` |
 | `RATE_LIMIT_PER_MINUTE` | `30` | requests per client IP per rolling minute to `/auth/*`, `/register/profile` and `/register/udid` together (see *Rate limiting*). `0` disables |
 | `EXPIRY_WARN_DAYS` | `30` | the certificate and profile expiry warning starts this many days before the date (1-365; see *Signing health*) |
@@ -220,12 +223,37 @@ All three answer 404 for a device that is not the user's own.
 
 `Install {"app_id": int, "version_id": int|null, "version": str|null, "build_version": str|null, "signed_at": str|null,
 "installed_at": str}` (`signed_at` = when the downloaded file had been signed; `version_id` null also when that version was
-removed)
+removed; `version` and `build_version` can be set without it, when app sync found a version the store does not have)
 
 **Which device a browser runs on.** Safari tells a site neither the UDID nor the model, so the SPA works it out: the id it
 remembers (chosen by the user, or from `?device=<id>`, which enrollment and the app add to links and the SPA removes from the
 address), else the only approved device of this kind (iPhone or iPad) whose screen has this size, else it asks. After an
 install without a known device it asks `install-device`. A remembered id only ever selects among the user's own devices.
+
+### App sync (opt-in)
+With `MDM_ENABLED=1` a user can install a management profile that lets the store read which of **its own** apps, and which
+versions, are on the device. It is a minimal MDM server that knows one command (`InstalledApplicationList`):
+- The profile asks for `AccessRights` 256 (*inspect installed applications*) and nothing else. iOS enforces it and refuses
+  a later profile with more.
+- The command names the bundle IDs of the store's own apps (`Identifiers`), so iOS never reports any other app. Should an
+  answer contain another one, it is ignored and not stored or logged.
+- Removing the profile (Settings → General → VPN & Device Management) ends it. A device can have one MDM, so a phone managed
+  by an employer or school cannot use it.
+
+- `GET /api/mdm/profile` (web session; 302 to the login without one) → `app-sync.mobileconfig`, a new one each time. 404 when
+  off; 409 `{"detail": "no approved device"}`; 503 when the push certificate is missing or unusable.
+- `PUT /api/mdm/checkin/{token}` and `PUT /api/mdm/server/{token}`: called by iOS, no session. The random token in the profile
+  is the credential (stored as an HMAC). The first check-in (`Authenticate`) binds the profile to the registered device with
+  the reported UDID, which must be an approved device of the user who downloaded it, else 403 and iOS cancels the
+  installation. Afterwards every message must carry that UDID (else 403). A profile not installed within an hour expires.
+- `GET /api/app-sync` → `{"available": bool}`: on, and the push certificate can be read. The UIs offer the profile only then.
+- `POST /api/devices/{id}/sync` → `202`, asks one of your synced devices for its apps now (404 not yours, 409 not synced). At
+  most once a minute per device; sooner is `202` too, and does nothing.
+
+The device is also asked after the profile is installed, about two minutes after each download of an app, and every
+`MDM_SYNC_HOURS`. Its answer replaces the install records (see *Installs*) of that device: an app that is there gets the
+version it reports, one that is not there loses its record, unless its download started in the last 30 minutes. A copy
+from the App Store (`AppStoreVendable`) does not count.
 
 ### Icons from IPAs
 Only `Payload/<name>.app/Info.plist` and PNG files directly inside `Payload/<name>.app/` are read, in memory; nothing
@@ -574,7 +602,8 @@ SigningExpiry {"expires_at": str|null, "source": "apple"|"manual"|null,
 
 ```
 Quota   {"counted": int, "limit": int, "warn_at": int, "warning": bool, "blocked": bool}
-Device  {"id","udid","name","model","os_version","ios_version","serial","status","user_id","created_at","approved_at"}
+Device  {"id","udid","app_sync": {"last_sync_at": str|null}|null,"name","model","os_version","ios_version","serial","status","user_id","created_at","approved_at"}
+        app_sync = null unless the app sync profile is installed; only in GET /api/devices/mine
         os_version = the build the device reported at enrollment (e.g. "22C152"); ios_version = its version from the
         build table (e.g. "18.2"), null when the build is unknown or missing
         admin list adds "user_email" (null = unowned) and "claim_email" (pending assignment, else null)

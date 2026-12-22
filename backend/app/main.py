@@ -9,8 +9,8 @@ from .config import settings
 from .db import init_db, SessionLocal
 from . import models as m
 from .routes import (auth_routes, register, user_api, install, admin_devices, admin_sources,
-                     admin_sign, admin_apple, admin_signing, admin_users, admin_audit, feedback, metrics)
-from .services import autosync, ios_builds, jobs, signing_health, source_sync
+                     admin_sign, admin_apple, admin_signing, admin_users, admin_audit, feedback, mdm as mdm_routes, metrics)
+from .services import autosync, ios_builds, jobs, mdm, signing_health, source_sync
 from .services.ratelimit import RateLimitMiddleware
 
 log = logging.getLogger("ipa_store")
@@ -66,12 +66,14 @@ async def lifespan(app: FastAPI):
     ios_builds.start_scheduler()
     autosync.start_scheduler()
     signing_health.start_scheduler()
+    mdm.start_scheduler()
     if settings.allow_dev_login:
         log.warning("ALLOW_DEV_LOGIN=1: /auth/dev-login is ENABLED. Never use this in production.")
     yield
     autosync.stop_scheduler()
     ios_builds.stop_scheduler()
     signing_health.stop_scheduler()
+    mdm.stop_scheduler()
 
 
 def create_app() -> FastAPI:
@@ -89,7 +91,7 @@ def create_app() -> FastAPI:
     for r in (auth_routes.router, auth_routes.api_router, register.router, user_api.router,
               install.router, admin_devices.router, admin_sources.router, admin_sign.router, admin_apple.router, admin_signing.router, admin_users.router,
               admin_audit.router,
-              feedback.router, feedback.admin_router, metrics.router):
+              mdm_routes.router, feedback.router, feedback.admin_router, metrics.router):
         app.include_router(r)
     return app
 

@@ -96,6 +96,10 @@ spec:
             items:
               - {key: {{ .Values.certs.p12Key }}, path: {{ .Values.certs.p12Key }}}
               - {key: {{ .Values.certs.provisioningProfileKey }}, path: {{ .Values.certs.provisioningProfileKey }}}
+              {{- if (.Values.config.mdm).enabled }}
+              - {key: mdm-push.pem, path: mdm-push.pem}
+              - {key: mdm-push.key, path: mdm-push.key}
+              {{- end }}
             {{- end }}
         {{- if .Values.sources }}
         - name: config

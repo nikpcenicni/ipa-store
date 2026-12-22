@@ -10,6 +10,8 @@ export default function Register() {
   const [sp] = useSearchParams();
   const { data: devices, error, reload } = useLoad(api.myDevices);
   const here = useThisDevice(devices);
+  const { data: sync } = useLoad(api.appSync);
+  const canSync = sync?.available && devices?.some((d) => d.status === 'approved');
   const [busy, setBusy] = useState(false);
   const [renameErr, setRenameErr] = useState<string | null>(null);
 
@@ -57,11 +59,32 @@ export default function Register() {
                   {osLabel(d) || 'iOS version unknown'} · registered {fmtDate(d.created_at)}
                 </div>
               </div>
+              {d.app_sync && <span className="tag" title="The app sync profile is installed">{d.app_sync.last_sync_at ? `Synced ${fmtDate(d.app_sync.last_sync_at)}` : 'Waiting for first sync'}</span>}
               <Badge status={d.status} />
               <button type="button" className="btn sm" disabled={busy} onClick={() => rename(d)}>Rename</button>
             </div>
           ))}
         </div>
+      )}
+      {canSync && (
+        <section className="card" id="app-sync">
+          <h2>App sync <span className="tag">Optional</span></h2>
+          <p style={{ margin: 0 }}>
+            Lets the store see which versions of <strong>its own apps</strong> are on your device, so updates are always right,
+            also after you delete an app. It is a management profile with a single permission:
+          </p>
+          <ul className="steps">
+            <li>It reads the installed versions of this store’s apps. iOS is never asked about any other app.</li>
+            <li>It can’t change settings, install or remove anything, or lock or erase your device.</li>
+            <li>You can remove it any time in Settings → General → VPN &amp; Device Management.</li>
+          </ul>
+          <a className="btn block" href="/api/mdm/profile">Get the app sync profile</a>
+          <p className="muted small" style={{ margin: 0 }}>
+            Open this page in Safari on the device itself, then finish in Settings → Profile Downloaded within an hour. iOS warns that
+            an administrator can manage the device; it allows only what is listed above. Not possible on a device that a company or
+            school already manages.
+          </p>
+        </section>
       )}
     </div>
   );

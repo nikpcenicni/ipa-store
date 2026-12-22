@@ -13,6 +13,7 @@ Pick one deployment path. Every path needs the same three external things: a dom
 | 6 | [Operations](07-operations.md): backups, upgrades, yearly renewals, monitoring | reference |
 | 7 | [Troubleshooting](08-troubleshooting.md) | reference |
 | 8 | [iPhone and iPad app](10-ios-app.md): the store as a native app (optional) | 10 min |
+| 9 | [App sync](11-app-sync.md): read installed versions from the devices (optional) | 30 min |
 | dev | [Local development](09-local-development.md): run without certs or an IdP | 10 min |
 
 Background reading: [https.md](../https.md) (why TLS is mandatory), [apple-portal-steps.md](../apple-portal-steps.md) (exact portal click-path), [ip-responsibility.md](../ip-responsibility.md) (what you may distribute).

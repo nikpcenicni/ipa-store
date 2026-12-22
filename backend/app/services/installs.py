@@ -4,6 +4,7 @@ import logging
 import re
 import threading
 from collections import OrderedDict
+from datetime import timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from .. import models as m, schemas
@@ -77,6 +78,13 @@ def delivered(db, tok, version: m.AppVersion, token: str, user_agent: str | None
 
 
 def save(db, device_id: int, app_id: int, version: m.AppVersion | None) -> m.Install:
+    from . import mdm
+    row = _save(db, device_id, app_id, version)
+    mdm.sync_soon(db, device_id)
+    return row
+
+
+def _save(db, device_id: int, app_id: int, version: m.AppVersion | None, found: tuple[str, str] | None = None) -> m.Install:
     for attempt in (1, 2):
         row = db.scalar(select(m.Install).where(m.Install.device_id == device_id, m.Install.app_id == app_id))
         if row is None:
@@ -84,6 +92,7 @@ def save(db, device_id: int, app_id: int, version: m.AppVersion | None) -> m.Ins
             db.add(row)
         row.version_id = version.id if version else None
         row.signed_at = version.signed_at if version else None
+        row.found_version, row.found_build = found or (None, None)
         row.installed_at = m.utcnow()
         try:
             db.commit()
@@ -100,8 +109,8 @@ def remove(db, device_id: int, app_id: int):
 
 
 def out(row: m.Install, version: m.AppVersion | None) -> dict:
-    return {"app_id": row.app_id, "version_id": row.version_id, "version": version.version if version else None,
-            "build_version": (version.build_version or None) if version else None,
+    return {"app_id": row.app_id, "version_id": row.version_id, "version": version.version if version else row.found_version,
+            "build_version": (version.build_version if version else row.found_build) or None,
             "signed_at": schemas.iso(row.signed_at), "installed_at": schemas.iso(row.installed_at)}
 
 
@@ -109,3 +118,47 @@ def listed(db, device_id: int) -> list[dict]:
     rows = db.execute(select(m.Install, m.AppVersion).outerjoin(m.AppVersion, m.AppVersion.id == m.Install.version_id)
                       .where(m.Install.device_id == device_id).order_by(m.Install.app_id))
     return [out(i, v) for i, v in rows]
+
+
+RECENT = timedelta(minutes=30)
+
+
+def store_apps(db) -> dict[str, int]:
+    """bundle id -> app id, for every id an app of the store may be installed under."""
+    out = {}
+    rows = db.execute(select(m.App.id, m.App.bundle_id, m.AppVersion.signed_bundle_id).join(m.AppVersion, m.AppVersion.app_id == m.App.id)
+                      .where(m.AppVersion.status.in_(("published", "superseded"))).order_by(m.App.id))
+    for app_id, bundle_id, signed_as in rows:
+        out[signed_as or bundle_id] = app_id
+    return out
+
+
+def found_on_device(db, device_id: int, apps: dict[str, dict]) -> bool:
+    """App sync's answer: bundle id -> InstalledApplicationListItem, for the store's own apps. Replaces what was assumed.
+    True while a download may still be going on, so it is worth asking again soon."""
+    known = store_apps(db)
+    records = {i.app_id: i for i in db.scalars(select(m.Install).where(m.Install.device_id == device_id))}
+    present, unfinished = set(), False
+    for bundle_id, item in apps.items():
+        app_id = known.get(bundle_id)
+        if app_id is None or item.get("AppStoreVendable") is True:
+            continue
+        present.add(app_id)
+        if item.get("Installing") is True:
+            unfinished = True  # the download is already on record; its version is known once it is done
+            continue
+        number, build = (str(item.get(k) or "")[:64] for k in ("ShortVersion", "Version"))
+        version = db.scalar(select(m.AppVersion).where(
+            m.AppVersion.app_id == app_id, m.AppVersion.version == number, m.AppVersion.build_version == build,
+            m.AppVersion.status.in_(("published", "superseded"))))
+        old = records.get(app_id)
+        if old is not None and version is not None and old.version_id == version.id:
+            continue  # keeps when the installed file had been signed, which the device can't tell
+        _save(db, device_id, app_id, version, None if version else (number, build))
+    for app_id, record in records.items():
+        if app_id not in present:
+            if m.utcnow() - record.installed_at > RECENT:
+                remove(db, device_id, app_id)
+            else:
+                unfinished = True
+    return unfinished

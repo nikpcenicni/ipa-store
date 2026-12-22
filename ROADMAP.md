@@ -7,7 +7,7 @@ Self-hosted iOS **Ad Hoc** app store for a small private group (fewer than 20 us
 1. **Ad Hoc distribution only.** No Enterprise certificates, no shared or leaked certificates.
 2. **Re-sign every published app whenever a device is approved.** The provisioning profile embeds the device list. An IPA signed with an older profile will not install on a newly added device.
 3. **Apple Developer Portal automation is opt-in.** By default device import, profile regeneration and certificate export are done by a human. With `ASC_ENABLED=1` the store does them through the official App Store Connect API (never browser automation), and the manual path keeps working.
-4. **Signing material lives outside the repository.** The application only knows the *paths* of the `.p12` and `.mobileprovision` and never reads their contents; the signing tool does. The single exception is the opt-in App Store Connect module, which reads the API key and writes the profile and `.p12` it obtains from Apple.
+4. **Signing material lives outside the repository.** The application only knows the *paths* of the `.p12` and `.mobileprovision` and never reads their contents; the signing tool does. The exceptions are two opt-in modules: App Store Connect, which reads the API key and writes the profile and `.p12` it obtains from Apple, and app sync, which reads the MDM push certificate to reach Apple's push service.
 5. **Login and device enrollment are decoupled.** OIDC login issues a one-time registration token, which is embedded in the enrollment profile URL. The device reports its UDID with that token, never with a session.
 6. **Respect Apple's device quota.** Approval is blocked at 100 counted devices, with a warning at 80. Disabled devices still count until the membership year renews.
 
@@ -96,6 +96,7 @@ A companion app the store signs and publishes like any other app. After a user r
 - [x] Admin views: devices, library (sign, publish, upload, settings), sources, reports, signing, jobs, people and audit log. Bulk device import and certificate generation stay on the web
 - [x] Verified on a real device: signed by a real store, installing apps from it, install tracking from Safari and the app
 - [ ] Verify on a real device: the app updating itself
+- [ ] App sync (opt-in, `MDM_ENABLED`): a management profile that only lets the store read the versions of its own apps on a device; implemented and tested with a simulated device, to be verified on a real one
 - [ ] Optional push notifications for new versions and replies to reports (needs APNs, which a wildcard Ad Hoc App ID can't grant, so it needs an explicit App ID and profile)
 - [ ] List and end the app sign-ins of an account (a lost phone), from the web
 

@@ -29,6 +29,7 @@ final class AppModel {
     private(set) var installs: [Int: InstallRecord] = [:]
     private var chosenDevice: Int?
     @ObservationIgnored private var watching: Task<Void, Never>?
+    @ObservationIgnored private var syncing: Task<Void, Never>?
     var notice: Notice?
 
     let navigator = Navigator()
@@ -197,6 +198,7 @@ final class AppModel {
         apps = nil; devices = nil; reports = nil; loadError = nil; notice = nil
         installs = [:]; chosenDevice = nil
         watching?.cancel()
+        syncing?.cancel()
         navigator.reset()
         admin.reset()
     }
@@ -252,6 +254,7 @@ final class AppModel {
             (self.apps, self.devices, self.reports) = (loaded.1, loaded.2, loaded.3)
             loadError = nil
             await loadInstalls()
+            askDevice()
         } catch is CancellationError {
         } catch {
             guard api?.token == token else { return }  // about an account no longer in use
@@ -293,6 +296,23 @@ final class AppModel {
                 guard !Task.isCancelled else { return }
                 await loadInstalls()
                 if let v = app.publishedVersion, installs[app.id]?.versionId == v.id, status(of: app) == .installed { return }
+            }
+        }
+    }
+
+    /// True when the store reads what is installed from the device itself.
+    var isSynced: Bool { thisDevice?.device?.appSync?.lastSyncAt != nil }
+
+    /// With app sync, has the store ask this device now, and picks up the answer a moment later.
+    private func askDevice() {
+        guard let device = thisDevice?.device, device.appSync != nil else { return }
+        syncing?.cancel()
+        syncing = Task {
+            guard (try? await request({ try await $0.perform("POST", "/api/devices/\(device.id)/sync") })) != nil else { return }
+            for wait in [4, 6, 10] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                await loadInstalls()
             }
         }
     }

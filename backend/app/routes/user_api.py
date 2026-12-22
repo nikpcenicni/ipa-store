@@ -9,7 +9,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import api_deps, require_user
 from .. import models as m, schemas
-from ..services import audit, icons, install_tokens, installs
+from ..services import audit, icons, install_tokens, installs, mdm
 
 router = APIRouter(prefix="/api", dependencies=api_deps)
 
@@ -23,7 +23,26 @@ def published_version(db, app_id: int):
 @router.get("/devices/mine")
 def my_devices(user: m.User = Depends(require_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(m.Device).where(m.Device.user_id == user.id).order_by(m.Device.id)).all()
-    return [schemas.device_out(d) for d in rows]
+    return [schemas.device_out(d) | {"app_sync": _app_sync(db, d)} for d in rows]
+
+
+def _app_sync(db, d: m.Device) -> dict | None:
+    e = mdm.for_device(db, d.id)
+    return {"last_sync_at": schemas.iso(e.last_sync_at)} if e else None
+
+
+@router.get("/app-sync")
+def app_sync_available():
+    return {"available": mdm.available()}
+
+
+@router.post("/devices/{device_id}/sync", status_code=202)
+def sync_my_device(device_id: int, user: m.User = Depends(require_user), db: Session = Depends(get_db)):
+    e = mdm.for_device(db, _own_device(db, user, device_id).id)
+    if e is None:
+        raise HTTPException(409, "app sync is not installed on this device")
+    mdm.sync_now(db, e)
+    return {}
 
 
 @router.patch("/devices/{device_id}")

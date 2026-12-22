@@ -79,6 +79,7 @@ Optional:
 | `EXPIRY_WARN_DAYS` | how long before the certificate or profile expires admins are warned (30). See [Operations › Expiry warnings](07-operations.md#expiry-warnings) |
 | `IOS_BUILDS_URL`, `IOS_BUILDS_SYNC_HOURS` | keep the iOS version table current between upgrades (off). See [Operations › Device names and iOS versions](07-operations.md#device-names-and-ios-versions) |
 | `GITHUB_TOKEN` | raises GitHub's API limit for GitHub release sources |
+| `MDM_ENABLED`, `MDM_PUSH_CERT_PATH`, `MDM_PUSH_KEY_PATH`, `MDM_SYNC_HOURS` | [app sync](11-app-sync.md): a profile that lets the store read which versions of its apps a device has (off) |
 | `METRICS_TOKEN` | require `Authorization: Bearer` on `/metrics` |
 | `RATE_LIMIT_PER_MINUTE` | requests per client IP per minute to `/auth/*` and `/register/*` (30; `0` off). See [Operations › Rate limiting](07-operations.md#rate-limiting) |
 | `GOTIFY_URL`, `GOTIFY_TOKEN` | push notifications to admins |
