@@ -10,6 +10,15 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Added
+- Installed apps per device: the store records which version it delivered to each registered device, from Safari or the
+  app, and the iPhone and iPad app uses that to show Install, Update or Reinstall. Apps installed before this can be marked
+  once per device under **Updates → Mark Installed Apps**. With two devices of the same model, the app and the web install
+  page ask which one you are using.
+
+### Fixed
+- The iPhone and iPad app didn't know about apps installed from Safari, and counted an install cancelled in the iOS prompt.
+
 ## [0.5.0-rc.1] - 2026-12-21
 
 ### Added
