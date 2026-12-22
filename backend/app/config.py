@@ -80,6 +80,8 @@ class _Settings:
     @property
     def session_max_age(self): return max(300, _int("SESSION_MAX_AGE", 12 * 3600))
     @property
+    def app_token_max_age(self): return max(300, _int("APP_TOKEN_MAX_AGE", 30 * 24 * 3600))
+    @property
     def metrics_token(self): return _env("METRICS_TOKEN")
     @property
     def rate_limit_per_minute(self): return max(0, _int("RATE_LIMIT_PER_MINUTE", 30))  # 0 disables

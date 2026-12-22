@@ -11,7 +11,8 @@ This page is the procedure. Publishing is automated: pushing a tag `vX.Y.Z` runs
 | Backend image | `ghcr.io/nikpcenicni/ipa-store-backend` | `X.Y.Z`, `X.Y`; `X` from 1.0.0; `latest` for the highest final release |
 | Frontend image | `ghcr.io/nikpcenicni/ipa-store-frontend` | same |
 | Helm chart | `oci://ghcr.io/nikpcenicni/charts/ipa-store` | `--version X.Y.Z` (chart `version` = `appVersion` = `X.Y.Z`) |
-| GitHub release | Releases page | notes from the `CHANGELOG.md` section, packaged chart attached |
+| iPhone and iPad app | attached to the GitHub release | `IPA-Store-X.Y.Z.ipa`, unsigned; every store signs it itself. Its iOS version is `X.Y.Z` without a pre-release suffix, its build number the commit count |
+| GitHub release | Releases page | notes from the `CHANGELOG.md` section, packaged chart and app attached |
 
 Pre-releases (`X.Y.Z-rc.N`) publish only the exact `X.Y.Z-rc.N` image tag and chart version, and are marked as
 pre-releases on GitHub. A patch on an older `release/X.Y` line moves `X.Y` but not `latest`.

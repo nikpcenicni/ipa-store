@@ -4,7 +4,8 @@ name: release
 # the GitHub UI; this workflow then fills in its notes and assets):
 #   images  ghcr.io/<owner>/ipa-store-{backend,frontend}:X.Y.Z, :X.Y, :X (from 1.0.0), :latest (final releases only)
 #   chart   oci://ghcr.io/<owner>/charts/ipa-store --version X.Y.Z
-#   a GitHub release with the CHANGELOG.md section as notes and the packaged chart attached
+#   a GitHub release with the CHANGELOG.md section as notes, the packaged chart and the unsigned iPhone/iPad app
+#   (IPA-Store-X.Y.Z.ipa, built by the ci job) attached
 # See docs/releasing.md.
 on:
   push:
@@ -119,6 +120,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: chart, path: dist}
+      - uses: actions/download-artifact@v4
+        with: {name: ios, path: dist}
       - name: create the GitHub release from CHANGELOG.md
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -133,6 +136,7 @@ jobs:
           ## Install
           - Images: \`ghcr.io/${owner}/ipa-store-backend:${VERSION}\`, \`ghcr.io/${owner}/ipa-store-frontend:${VERSION}\`
           - Helm: \`helm install ipa-store oci://ghcr.io/${owner}/charts/ipa-store --version ${VERSION} -f my-values.yaml\`
+          - iPhone and iPad app: \`IPA-Store-${VERSION}.ipa\` is unsigned. Your store signs it: add \`${GITHUB_REPOSITORY}\` as a GitHub source, or upload the file
           - Docker Compose: set \`IPA_STORE_VERSION=${VERSION}\` in \`docker/.env\`, then \`docker compose pull && docker compose up -d\`
 
           Read the upgrade notes above before upgrading; back up first (docs/install/07-operations.md).
@@ -141,8 +145,8 @@ jobs:
             # the tag was created by publishing a release in the GitHub UI: fill it in instead of failing
             gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md \
               --draft=false --prerelease="$PRERELEASE" --latest="$LATEST"
-            gh release upload "$GITHUB_REF_NAME" dist/*.tgz --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/*.tgz dist/*.ipa --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/*.tgz --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md \
+            gh release create "$GITHUB_REF_NAME" dist/*.tgz dist/*.ipa --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md \
               --prerelease="$PRERELEASE" --latest="$LATEST"
           fi

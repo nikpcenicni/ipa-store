@@ -1,0 +1,128 @@
+import XCTest
+
+/// Drives the app against a real store running with ALLOW_DEV_LOGIN=1 (ios/scripts/ui-tests.sh starts and fills one).
+/// Skipped unless TEST_STORE_URL is set.
+@MainActor
+final class StoreFlowTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    private func launch(email: String, admin: Bool) throws {
+        guard let store = ProcessInfo.processInfo.environment["TEST_STORE_URL"], !store.isEmpty else { throw XCTSkip("TEST_STORE_URL is not set") }
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchEnvironment = ["IPA_STORE_RESET": "1", "IPA_STORE_ADDRESS": store, "IPA_STORE_DEV_EMAIL": email, "IPA_STORE_DEV_ADMIN": admin ? "1" : "0"]
+        app.launch()
+        snap("0-sign-in")
+        app.buttons["Sign In"].tap()
+        // iOS asks whether the app may use the store's site to sign in
+        let consent = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Continue"]
+        XCTAssertTrue(consent.waitForExistence(timeout: 15))
+        consent.tap()
+        XCTAssertTrue(app.staticTexts["Pocket Notes"].firstMatch.waitForExistence(timeout: 20), "signed in and showing the apps")
+    }
+
+    private func snap(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = "\(isPad ? "ipad" : "iphone")-\(name)"
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    /// Opens a screen from the sidebar (iPad) or its tab (iPhone).
+    private func open(_ title: String, tab: String) {
+        if isPad {
+            let row = app.collectionViews.staticTexts[title].firstMatch
+            if !row.waitForExistence(timeout: 2) || !row.isHittable { app.buttons["ToggleSidebar"].firstMatch.tap() }
+            XCTAssertTrue(row.waitForExistence(timeout: 5), "sidebar row \(title)")
+            row.tap()
+        } else {
+            if !app.tabBars.buttons[tab].isHittable { app.swipeDown() }  // iOS 26 minimizes the tab bar while scrolling
+            app.tabBars.buttons[tab].tap()
+            if title != tab {
+                let row = app.staticTexts[title].firstMatch
+                if !row.waitForExistence(timeout: 3) { app.tabBars.buttons[tab].tap() }  // back to the tab's first screen
+                XCTAssertTrue(row.waitForExistence(timeout: 5), "row \(title)")
+                row.tap()
+            }
+        }
+    }
+
+    func testBrowseReviewAndReport() throws {
+        try launch(email: "sam@example.com", admin: false)
+        snap("1-apps")
+        XCTAssertFalse(app.staticTexts["Audit Log"].exists)
+        if !isPad {
+            XCTAssertTrue(app.buttons["Games"].isHittable, "category chips")
+            app.buttons["Games"].tap()
+            XCTAssertTrue(app.staticTexts["Pocket Notes"].waitForNonExistence(timeout: 5))
+            snap("1-category")
+            app.buttons["All"].tap()
+        }
+
+        app.staticTexts["Pocket Notes"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["install"].waitForExistence(timeout: 5))
+        snap("2-app")
+
+        app.swipeUp()
+        let review = app.buttons.matching(NSPredicate(format: "label IN {'Write a Review', 'Edit Your Review'}")).firstMatch
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        review.tap()
+        app.buttons["4 stars"].tap()
+        let field = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        field.tap()
+        field.typeText("Does what it says")
+        app.buttons["Post"].tap()
+        XCTAssertTrue(app.staticTexts["You"].waitForExistence(timeout: 10), "the new review is listed")
+        snap("3-review")
+
+        app.swipeUp(); app.swipeUp()
+        app.buttons["Report a Problem"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["Send"].isEnabled)
+        let details = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
+        details.tap()
+        details.typeText("It closes when I open a note")
+        app.buttons["Send"].tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'was sent to the admins'")).firstMatch.waitForExistence(timeout: 10)
+            || app.staticTexts["Open"].exists)
+
+        open("My Devices", tab: "Account")
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Sam’s'")).firstMatch.waitForExistence(timeout: 5)
+            || app.buttons.containing(NSPredicate(format: "label CONTAINS 'Sam’s'")).firstMatch.exists)
+        snap("4-devices")
+    }
+
+    func testAdminApprovesSignsAndPublishes() throws {
+        try launch(email: "admin@example.com", admin: true)
+        open("Devices", tab: "Admin")
+        XCTAssertTrue(app.buttons["Approve"].firstMatch.waitForExistence(timeout: 10))
+        snap("5-admin-devices")
+        app.buttons["Approve"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Approve"].firstMatch.waitForNonExistence(timeout: 10), "approved")
+
+        open("Library", tab: "Admin")
+        let sign = app.buttons["Sign"].firstMatch
+        XCTAssertTrue(sign.waitForExistence(timeout: 10))
+        snap("6-admin-library")
+        sign.tap()
+        let publish = app.buttons["Publish"].firstMatch
+        XCTAssertTrue(publish.waitForExistence(timeout: 30), "signed; the list refreshed by itself")
+        publish.tap()
+        XCTAssertTrue(publish.waitForNonExistence(timeout: 10), "published")
+
+        for title in ["Sources", "Reports", "Signing", "Jobs", "People", "Audit Log"] {
+            open(title, tab: "Admin")
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.staticTexts["Can’t Load This"].waitForExistence(timeout: 1.5), title)
+            snap("7-admin-\(title.lowercased().replacingOccurrences(of: " ", with: "-"))")
+        }
+    }
+
+    func testRotation() throws {
+        try launch(email: "sam@example.com", admin: false)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 5))
+        snap("8-landscape")
+        XCUIDevice.shared.orientation = .portrait
+    }
+}

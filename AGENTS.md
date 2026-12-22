@@ -3,7 +3,7 @@
 Guidance for AI coding agents (any tool, any model provider) working in this repository.
 
 ## Project in one paragraph
-Self-hosted iOS **Ad Hoc** app store for fewer than 20 users. FastAPI + SQLite backend (`backend/`), React SPA (`frontend/`), Caddy and Docker Compose (`docker/`), Helm chart (`deploy/helm/`). The HTTP contract is [`docs/api-contract.md`](docs/api-contract.md), and principles, status and gaps are in [`ROADMAP.md`](ROADMAP.md).
+Self-hosted iOS **Ad Hoc** app store for fewer than 20 users. FastAPI + SQLite backend (`backend/`), React SPA (`frontend/`), SwiftUI app for iPhone and iPad (`ios/`), Caddy and Docker Compose (`docker/`), Helm chart (`deploy/helm/`). The HTTP contract is [`docs/api-contract.md`](docs/api-contract.md), and principles, status and gaps are in [`ROADMAP.md`](ROADMAP.md).
 
 ## Hard rules (never break, never "temporarily" relax)
 1. Ad Hoc only. No Enterprise certificates, no shared or leaked certificates, no code that assumes them.
@@ -20,13 +20,14 @@ Self-hosted iOS **Ad Hoc** app store for fewer than 20 users. FastAPI + SQLite b
 |---|---|---|
 | Backend | `backend/` | `cd backend && python -m pytest -q` |
 | Frontend | `frontend/` | `cd frontend && npm run build && npx vitest run` |
+| iOS app | `ios/` | `xcodebuild test` and `ios/scripts/ui-tests.sh` ([`ios/README.md`](ios/README.md)); macOS with Xcode 26 |
 | Compose and Caddy | `docker/` | `docker compose -f docker/docker-compose.yml config -q` (with a `.env`) |
 | Helm | `deploy/helm/ipa-store/` | `helm lint ... --set baseUrl=https://x.example --set certs.existingSecret=c` |
 | Scripts and tests | `scripts/`, `tests/` | `python3 -m pytest -q tests/`, `bash -n scripts/*.sh`, `python3 scripts/version.py check` |
 | Docs | `docs/` | links resolve (`cd website && npm run build` fails on a broken link); commands are real |
 | Website | `website/` | `cd website && npm ci && npm run build` (GitHub Pages, [`website/README.md`](website/README.md)) |
 
-When you change an API shape, update `docs/api-contract.md` **first**, then the backend, frontend and `scripts/smoke.sh` in the same change.
+When you change an API shape, update `docs/api-contract.md` **first**, then the backend, frontend, `ios/IPAStore/Core/Models.swift` and `scripts/smoke.sh` in the same change.
 
 ## Skills
 Reusable task playbooks live in [`.agents/skills/`](.agents/skills/) (`SKILL.md` format: YAML front matter with `name` and `description`, then instructions). Load the one that matches the task:
@@ -47,7 +48,7 @@ Skills declare a capability tier in `metadata.model-tier`: `reasoning`, `balance
 ## Versions and releases
 Semantic versioning, one version for the whole project in [`VERSION`](VERSION); policy in [CONTRIBUTING.md › Versioning](CONTRIBUTING.md#versioning), procedure in [docs/releasing.md](docs/releasing.md).
 - Add a line under `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) for every user-visible change; mark breaking ones `**Breaking**:` with the operator action.
-- Never change `VERSION`, the chart's `version`/`appVersion` or `package.json`'s `version` outside a release commit made with `scripts/version.py bump`. `python3 scripts/version.py check` must pass.
+- Never change `VERSION`, the chart's `version`/`appVersion` or `package.json`'s `version` (the iOS app takes its version from `VERSION` at build time) outside a release commit made with `scripts/version.py bump`. `python3 scripts/version.py check` must pass.
 - Never push a `v*` tag without explicit approval: it publishes images, the chart and a GitHub release.
 
 ## Commit style

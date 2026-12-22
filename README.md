@@ -9,6 +9,7 @@ FastAPI + SQLite + OIDC (Authlib) + zsign, React SPA, Caddy with Let's Encrypt.
   Or let the store do the Apple steps through the official App Store Connect API (opt-in).
 - Apps come from manual IPA upload, AltStore-format sources or GitHub releases (allowlisted hosts only), are signed with zsign, and install via `itms-services://`.
   Sources sync on a schedule, and each one can sign and publish new versions by itself.
+- An optional native app for iPhone and iPad ([guide](docs/install/10-ios-app.md)) does the same, admin pages included. The store signs it like any other app.
 - Admins get an audit log with CSV export, and warnings before the certificate or profile expires.
 
 **Website and docs: https://pcenicni.dev/ipa-store/**

@@ -83,19 +83,21 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 - [x] Show the iOS version (for example `iOS 18.2`) instead of the build number the enrollment payload reports in `VERSION` (for example `22C152`): map the build to its version from a bundled table, and keep the build as a detail for builds the table doesn't know. The table is regenerated weekly from ipsw.me, and deployments can download it on a schedule (`IOS_BUILDS_URL`)
 
 ### Milestone 3: Native iOS/iPadOS store app
-A companion app the store signs and publishes like any other app. After a user registers a device and installs it once from Safari, the app works as the store on the device, with no need for Safari.
+A companion app the store signs and publishes like any other app. After a user registers a device and installs it once from Safari, the app works as the store on the device, with no need for Safari. Code in [`ios/`](ios/README.md), operator guide in [docs/install/10-ios-app.md](docs/install/10-ios-app.md).
 
-- [ ] SwiftUI app for iPhone and iPad, built from this repo and published as a built-in source/app the store signs for every approved device (same Ad Hoc profile and re-sign flow)
-- [ ] Sign-in with OIDC through `ASWebAuthenticationSession`; the session is stored in the Keychain, and new API token auth is needed because session cookies don't fit a native app
-- [ ] Browse, search and filter apps by category; app pages with What's new, ratings and reviews
-- [ ] Install and update through `itms-services://` install links opened from the app, with the same tokens and manifest as the web store
-- [ ] Update badges by comparing installed versions (where iOS allows it) with published versions; otherwise show the "re-signed since you installed" notice from the web store
-- [ ] Write reviews and report problems; see your reports and the admin's reply
-- [ ] Device status (pending/approved) and a link to registration for new devices
+- [x] SwiftUI app for iPhone and iPad (iOS 17+, Liquid Glass on 26), built from this repo and attached unsigned to every release; stores add the repository as a GitHub source and sign it for every approved device (same Ad Hoc profile and re-sign flow)
+- [x] Sign-in with OIDC through the system sign-in sheet; the session is stored in the Keychain, with PKCE and bearer tokens in the API ([App sign-in](docs/api-contract.md#app-sign-in-iphone-and-ipad-app))
+- [x] Browse, search and filter apps by category; app pages with What's new, ratings and reviews
+- [x] Install and update through `itms-services://` install links opened from the app, with the same tokens and manifest as the web store
+- [x] Updates for the app itself and for apps installed through it. iOS doesn't let an app see other installed apps, so installs made elsewhere are not known; a re-signed app shows the web store's "delete it first" notice
+- [x] Write reviews and report problems; see your reports and the admin's reply
+- [x] Device status (pending/approved) and a link to registration for new devices
+- [x] Admin views: devices, library (sign, publish, upload, settings), sources, reports, signing, jobs, people and audit log. Bulk device import and certificate generation stay on the web
+- [ ] Verify on a real iPhone and iPad: signed by a real store, installing apps from it, updating itself
 - [ ] Optional push notifications for new versions and replies to reports (needs APNs, which a wildcard Ad Hoc App ID can't grant, so it needs an explicit App ID and profile)
-- [ ] Admin views (approve devices, sign and publish) as a later phase
+- [ ] List and end the app sign-ins of an account (a lost phone), from the web
 
-Constraints: Ad Hoc only (hard rule 1). The app is re-signed like every other app when devices are approved. Installs still go through iOS's OTA installer, because an app can't install other apps directly. The API contract (`docs/api-contract.md`) needs a token-based auth section first.
+Constraints: Ad Hoc only (hard rule 1). The app is re-signed like every other app when devices are approved. Installs still go through iOS's OTA installer, because an app can't install other apps directly.
 
 ### Milestone 4: enhancements (later)
 - User notifications: email or Gotify when *my* device is approved or an app I installed has an update

@@ -79,6 +79,6 @@ Create a group `ipa-store-users` with the people allowed in. Then **Applications
 
 The store only uses emails the provider marks verified (`email_verified` in the **Preview** from 3.4), because emails link devices to accounts. If your `email` scope mapping returns `"email_verified": false`, either verify emails in Authentik and adjust the mapping, or set `OIDC_REQUIRE_EMAIL_VERIFIED=0` and make sure users cannot change their own email.
 
-Admin status is recomputed at **every login**, and a login lasts `SESSION_MAX_AGE` (12 hours by default) however active the user is. Removing someone from the group, or from the IdP, therefore takes effect within that time. Log everyone out at once by restarting the backend with a new `SESSION_SECRET` if it is urgent.
+Admin status is recomputed at **every login**, and a login lasts `SESSION_MAX_AGE` (12 hours by default) however active the user is. The [iPhone and iPad app](10-ios-app.md) stays signed in for `APP_TOKEN_MAX_AGE` (30 days), but its admin pages also end after `SESSION_MAX_AGE`. Removing someone from the group, or from the IdP, therefore takes effect within that time on the web; in the app, a removed user can still browse and install until their sign-in ends. Log everyone out at once by restarting the backend with a new `SESSION_SECRET` if it is urgent.
 
 Next: [4a. Docker Compose](04-docker-compose.md) or [4b. Kubernetes](05-kubernetes.md)

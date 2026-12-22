@@ -77,6 +77,23 @@ jobs:
             e2e/test-results/
           retention-days: 7
 
+  ios:
+    runs-on: macos-26   # the iOS 26 SDK (Liquid Glass, the layered icon) needs Xcode 26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}   # the build number is the commit count
+      - name: unit tests on iPhone and iPad
+        run: |
+          for device in "iPhone 17 Pro" "iPad Pro 13-inch (M5)"; do
+            xcodebuild test -quiet -project ios/IPAStore.xcodeproj -scheme IPAStore -only-testing:IPAStoreTests \
+              -destination "platform=iOS Simulator,name=$device" -derivedDataPath "$RUNNER_TEMP/dd"
+          done
+      - name: unsigned IPA
+        run: ios/scripts/build-ipa.sh dist
+      - uses: actions/upload-artifact@v4
+        with: {name: ios, path: dist/*.ipa, if-no-files-found: error}
+
   chart:
     runs-on: ubuntu-latest
     steps:

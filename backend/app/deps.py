@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .db import get_db
 from . import models as m
+from .services import app_tokens
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
@@ -27,15 +28,24 @@ def session_user(request: Request, db: Session) -> m.User | None:
 
 
 def require_user(request: Request, db: Session = Depends(get_db)) -> m.User:
-    user = session_user(request, db)
+    header = request.headers.get("authorization")
+    if header is None:
+        user = session_user(request, db)
+    else:  # the app: judged by its token alone, never by a cookie that happens to be there
+        found = app_tokens.verify(db, app_tokens.bearer(header))
+        user = found and db.get(m.User, found.user_id)
+        request.state.app_token = found
     if user is None:
         raise HTTPException(401, "not authenticated")
     return user
 
 
-def require_admin(user: m.User = Depends(require_user)) -> m.User:
+def require_admin(request: Request, user: m.User = Depends(require_user)) -> m.User:
     if not user.is_admin:
         raise HTTPException(403, "admin required")
+    token = getattr(request.state, "app_token", None)
+    if token is not None and not app_tokens.admin_fresh(token):
+        raise HTTPException(403, "admin sign-in expired")
     return user
 
 

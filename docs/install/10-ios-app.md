@@ -1,0 +1,49 @@
+# iPhone and iPad app
+
+An optional native app that works as the store on the device: browse, install and update apps, write reviews, report problems, and for admins, run the store. It needs iOS or iPadOS 17 or later, and a store at least as new as the app (it needs the store's [app sign-in](../api-contract.md#app-sign-in-iphone-and-ipad-app)).
+
+It comes unsigned, as `IPA-Store-X.Y.Z.ipa` on every [release](https://github.com/nikpcenicni/ipa-store/releases). Your store signs it with your certificate and profile, so it runs on your approved devices like every other app. Nothing changes at Apple or at your identity provider: a wildcard App ID covers it, and it uses the same login.
+
+## Publish it in your store
+**As a source (recommended), so new versions arrive by themselves:**
+1. Add `api.github.com,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com` to `SOURCE_ALLOWED_HOSTS` and restart the backend.
+2. **Admin → Sources → Add source → GitHub releases** → `nikpcenicni/ipa-store` → **Check** → **Add**.
+3. **Sign**, then **Publish** the newest version. To skip this next time, tick **Sign new versions automatically** and **Publish them once signed** for the source.
+
+To get release candidates too, tick **Include pre-releases** when you add the source. Upgrade the store before publishing a newer app.
+
+**By hand:** download the `.ipa` from the release and use **Admin → Sources → Upload .ipa**.
+
+`SIGNING_TEAM_ID` must be set, as for any app signed with a wildcard profile. Without it the app installs but does not open.
+
+## Install it on a device
+1. In Safari, on a registered and approved iPhone or iPad: **Apps → IPA Store → Install**.
+2. On the same page, tap **Open the app with this store's address filled in**, or open the app and type the address.
+3. Tap **Sign In** and allow the app to use your store's site. If you are already signed in at your identity provider in Safari, there is nothing to type. **Use a different account** starts from an empty browser instead.
+
+## What to expect
+- **Installing** hands over to iOS, which asks to confirm and shows the progress on the Home Screen, exactly as from Safari.
+- **Updates** are listed for this app and for apps installed *with* it on that device. iOS does not tell an app what else is installed. If an install was cancelled in the iOS prompt, tap **I Don't Have It** on the app's page.
+- **Updating the app itself** closes it for a moment. If it was only *re-signed* (same version), delete it and install it again from Safari, as for any re-signed app.
+- **Registering another device** still happens in Safari on that device; the app links to it.
+
+## Admin pages
+Admins (the same OIDC group as on the web) get devices, library, sources, reports, signing, jobs, people and the audit log. Importing devices, assigning them in bulk, downloading the Apple import file and generating a certificate stay on the web.
+
+## How long a sign-in lasts
+| Setting | Default | Applies to |
+|---|---|---|
+| `APP_TOKEN_MAX_AGE` (Helm `config.appTokenMaxAge`) | 30 days | the sign-in |
+| `SESSION_MAX_AGE` (Helm `config.sessionMaxAge`) | 12 hours | its admin pages, which then ask to sign in again |
+
+Both count from the sign-in. Someone removed at the identity provider keeps browsing and installing in the app until their sign-in ends, so lower `APP_TOKEN_MAX_AGE` if that is too long; it applies to existing sign-ins at once. To sign everyone out now, web and app, restart the backend with a new `SESSION_SECRET`.
+
+## Troubleshooting
+| Message | Cause |
+|---|---|
+| *isn't an IPA Store, or runs a version too old for this app* | A typo in the address, or a store from before app sign-in: upgrade it |
+| *The sign-in didn't complete* | The identity provider refused or the login timed out. The backend log has a line starting `OIDC callback failed` |
+| *Register this device to install apps* | Your account owns no device. The phone may be approved but not linked to you: register it once in Safari, or ask an admin to assign it |
+| *No approved device* | As on the web: an admin still has to approve one of your devices |
+
+To build the app yourself, see [ios/README.md](../../ios/README.md).
