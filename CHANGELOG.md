@@ -10,6 +10,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+## [0.5.0-rc.1] - 2026-12-21
+
 ### Added
 - iPhone and iPad app: a native app (SwiftUI, iOS and iPadOS 17 or later, Liquid Glass on 26) that works as the store on
   the device. Browse, search, install and update apps, write reviews, report problems and see your devices. Admins also
@@ -249,7 +251,8 @@ volumes.
   images, the Helm chart (OCI) and a GitHub release for every `vX.Y.Z` tag.
 - `/healthz` reports the running version, and `/metrics` exports `ipa_store_build_info{version}`.
 
-[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/nikpcenicni/ipa-store/compare/v0.5.0-rc.1...HEAD
+[0.5.0-rc.1]: https://github.com/nikpcenicni/ipa-store/compare/v0.4.0...v0.5.0-rc.1
 [0.4.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/nikpcenicni/ipa-store/compare/v0.1.0...v0.2.0
