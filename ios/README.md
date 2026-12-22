@@ -20,7 +20,7 @@ xcodebuild test -project ios/IPAStore.xcodeproj -scheme IPAStore -only-testing:I
 PYTHON=backend/.venv/bin/python ios/scripts/ui-tests.sh                                          # iPhone and iPad
 PYTHON=backend/.venv/bin/python ios/scripts/ui-tests.sh "iPhone SE (3rd generation),OS=17.5"     # the oldest iOS
 ```
-CI runs the unit tests on both kinds of device and builds the IPA. The UI tests start a real backend, sign in through the system sheet and keep a screenshot of every screen in the result bundle. Run them when `ios/` or the API changes.
+When `ios/` changes, CI runs the unit tests on an iPhone simulator and builds the IPA. The UI tests start a real backend, sign in through the system sheet and keep a screenshot of every screen in the result bundle. Run them when `ios/` or the API changes.
 
 ## Build the IPA
 ```bash

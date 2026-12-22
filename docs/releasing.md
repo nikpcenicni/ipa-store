@@ -17,11 +17,16 @@ This page is the procedure. Publishing is automated: pushing a tag `vX.Y.Z` runs
 Pre-releases (`X.Y.Z-rc.N`) publish only the exact `X.Y.Z-rc.N` image tag and chart version, and are marked as
 pre-releases on GitHub. A patch on an older `release/X.Y` line moves `X.Y` but not `latest`.
 
-Builds of `main` are published as `:main` and `:sha-<short>`, reporting the version `X.Y.Z+main.<sha>` (the last
+Builds of `main` that change `backend/`, `frontend/` or `VERSION` are published as `:main` and `:sha-<short>`, reporting the version `X.Y.Z+main.<sha>` (the last
 release plus build metadata). They are for testing, never for production.
 
 The workflow refuses to publish if the tag differs from `VERSION`, the chart, or `package.json`, if `CHANGELOG.md` has
 no section for the version, if the tagged commit is not on `main` or a `release/X.Y` branch, or if CI fails.
+
+CI is not repeated when it already passed on exactly the same files ([`scripts/ci-passed.sh`](../scripts/ci-passed.sh)):
+in the release pull request, if its branch was up to date with `main`, or on `main` itself. Then a release takes a few
+minutes. Otherwise it runs in full first, including the iOS tests. Pull requests run the iOS jobs only when `ios/` or the
+workflow changed, so don't release while the last `ios` job on `main` is red.
 
 ## One-time setup
 - Nothing to configure for the workflow itself: each job asks for the `GITHUB_TOKEN` permissions it needs
@@ -65,7 +70,7 @@ no section for the version, if the tagged commit is not on `main` or a `release/
    **Create new tag on publish**, target `main`, leave the title and notes empty and click **Publish release**. Check
    that `main` is at the release merge commit first. The workflow replaces the notes with the changelog section and
    attaches the chart. If verification fails, delete the release and the tag on GitHub, fix `main` and try again.
-6. **Watch the `release` workflow** (verify → ci → images → chart → github-release), then check:
+6. **Watch the `release` workflow** (verify → app, and ci if needed → images → chart → github-release), then check:
    ```bash
    docker pull ghcr.io/nikpcenicni/ipa-store-backend:0.2.0
    helm show chart oci://ghcr.io/nikpcenicni/charts/ipa-store --version 0.2.0

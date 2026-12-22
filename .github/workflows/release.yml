@@ -5,7 +5,7 @@ name: release
 #   images  ghcr.io/<owner>/ipa-store-{backend,frontend}:X.Y.Z, :X.Y, :X (from 1.0.0), :latest (final releases only)
 #   chart   oci://ghcr.io/<owner>/charts/ipa-store --version X.Y.Z
 #   a GitHub release with the CHANGELOG.md section as notes, the packaged chart and the unsigned iPhone/iPad app
-#   (IPA-Store-X.Y.Z.ipa, built by the ci job) attached
+#   (IPA-Store-X.Y.Z.ipa, built by the app job) attached
 # See docs/releasing.md.
 on:
   push:
@@ -26,10 +26,14 @@ jobs:
       prerelease: ${{ steps.v.outputs.prerelease }}
       latest: ${{ steps.v.outputs.latest }}
       major_tag: ${{ steps.v.outputs.major_tag }}
+      tested: ${{ steps.tested.outputs.tested }}
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: {fetch-depth: 0}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: {python-version: "3.13"}
       - id: v
         name: tag matches VERSION, Chart.yaml, package.json and CHANGELOG.md
@@ -50,13 +54,37 @@ jobs:
         run: |
           git branch -r --contains "$GITHUB_SHA" | grep -Eq '^\s*origin/(main|release/[0-9]+\.[0-9]+)$' \
             || { echo "::error::$GITHUB_REF_NAME is not on main or a release/X.Y branch"; exit 1; }
+      - id: tested
+        name: did these files pass CI already?
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          if scripts/ci-passed.sh "$GITHUB_SHA"; then echo "tested=true"; else echo "tested=false"; fi | tee -a "$GITHUB_OUTPUT"
 
+  # Skipped when these exact files passed already, normally in the release pull request (scripts/ci-passed.sh)
   ci:
     needs: verify
+    if: needs.verify.outputs.tested != 'true'
     uses: ./.github/workflows/ci.yml
+    with: {full: true}
 
+  app:
+    needs: verify
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}   # the build number is the commit count
+      - run: ios/scripts/build-ipa.sh dist
+      - uses: actions/upload-artifact@v7
+        with: {name: ios, path: dist/*.ipa, if-no-files-found: error}
+
+  # Nothing is published before the tests and the app are done. A skipped job also skips everything after it, so from here
+  # on every job says itself what must have succeeded.
   images:
-    needs: [verify, ci]
+    needs: [verify, ci, app]
+    if: >-
+      !cancelled() && needs.verify.result == 'success' && needs.app.result == 'success'
+      && (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.verify.outputs.tested == 'true'))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -65,15 +93,15 @@ jobs:
       matrix:
         component: [backend, frontend]
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/ipa-store-${{ matrix.component }}
           # pre-releases only get the exact X.Y.Z-rc.N tag; latest follows the newest final release
@@ -82,23 +110,26 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}},enable=${{ needs.verify.outputs.major_tag == 'true' }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.component }}
           push: true
           build-args: APP_VERSION=${{ needs.verify.outputs.version }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # the zsign build and the dependencies; only main writes, and every branch and tag can read what main wrote
+          cache-from: type=gha,scope=${{ matrix.component }}
 
   chart:
     needs: [verify, images]
+    if: "!cancelled() && needs.images.result == 'success'"
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v5
       - name: package and push to oci://ghcr.io/<owner>/charts
         env:
           VERSION: ${{ needs.verify.outputs.version }}
@@ -114,19 +145,20 @@ jobs:
             sleep $((attempt * 10))
           done
           exit 1
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: {name: chart, path: dist/*.tgz}
 
   github-release:
-    needs: [verify, chart]
+    needs: [verify, app, chart]
+    if: "!cancelled() && needs.chart.result == 'success'"
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: {name: chart, path: dist}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: {name: ios, path: dist}
       - name: create the GitHub release from CHANGELOG.md
         env:
