@@ -9,7 +9,7 @@ from ..config import settings
 from ..db import get_db
 from ..deps import admin_deps, require_admin
 from .. import models as m, schemas
-from ..services import audit, autosync, github, icons, jobs, publish as publishing, source_sync, ipa_info, versions as vsort
+from ..services import audit, autosync, github, icons, installs, jobs, publish as publishing, source_sync, ipa_info, versions as vsort
 
 router = APIRouter(prefix="/api/admin", dependencies=admin_deps)
 
@@ -136,7 +136,15 @@ def list_apps(db: Session = Depends(get_db)):
         by_app.setdefault(v.app_id, []).append(v)
     apps = db.scalars(select(m.App).where(m.App.id.in_(list(by_app)))).all() if by_app else []
     apps = sorted(apps, key=lambda a: ((a.name or a.bundle_id).lower(), a.id))
-    return [schemas.admin_app_out(a, vsort.newest_first(by_app[a.id])) for a in apps]
+    counts = installs.counts(db)
+    return [schemas.admin_app_out(a, vsort.newest_first(by_app[a.id]), counts.get(a.id)) for a in apps]
+
+
+@router.get("/apps/{app_id}/installs")
+def app_installs(app_id: int, db: Session = Depends(get_db)):
+    if db.get(m.App, app_id) is None:
+        raise HTTPException(404, "app not found")
+    return (installs.counts(db).get(app_id) or {"devices": 0, "synced": 0}) | {"on": installs.synced_devices(db, app_id)}
 
 
 @router.patch("/apps/{app_id}")
@@ -170,7 +178,7 @@ def update_app(app_id: int, body: schemas.AppPatch, admin: m.User = Depends(requ
         if changed:  # the next sign uses it; resign_needed tells the admin until then
             audit.record(db, admin, "app.signing_bundle_id", str(a.id), val or "(cleared)")
     db.commit()
-    return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)))
+    return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)), installs.counts(db).get(a.id))
 
 
 @router.get("/apps/{app_id}/icon")

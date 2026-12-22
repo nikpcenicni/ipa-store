@@ -69,7 +69,7 @@ def create_profile(db, user: m.User) -> bytes:
         "PayloadType": "Configuration", "PayloadVersion": 1, "PayloadIdentifier": base,
         "PayloadUUID": str(uuid.uuid4()).upper(), "PayloadDisplayName": "IPA Store app sync",
         "PayloadOrganization": "IPA Store",
-        "PayloadDescription": "Lets your IPA Store see which versions of its own apps are installed on this device. "
+        "PayloadDescription": "Lets your IPA Store and its admins see which versions of its own apps are installed on this device. "
                               "It cannot see other apps, change settings, or lock or erase the device. Remove it at any time.",
         "PayloadContent": [
             {"PayloadType": "com.apple.security.pkcs12", "PayloadVersion": 1, "PayloadIdentifier": f"{base}.identity",

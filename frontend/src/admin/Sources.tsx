@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AdminApp, api, Category, Source, SourcePatch, Version } from '../api';
 import { CATEGORY_LABELS, CATEGORY_ORDER, categoryLabel } from '../catalog';
 import { useAdminCounts } from '../Shell';
-import { Badge, errMsg, fmtDate, isForbidden, NotAuthorized } from '../util';
+import { Badge, errMsg, fmtDate, isForbidden, NotAuthorized, useLoad } from '../util';
 import AddSourceDialog from './AddSource';
 import {
   appsIn, bundleIdError, fmtSize, latestAction, LatestAction, needsAction, newestFirst, shortDate, SortKey, sortApps, SourceEntry,
@@ -275,7 +275,7 @@ export function SourceApps() {
                 <span className="grow">
                   <span className="t">{a.name}</span>
                   <span className="s">{vs[0]?.version ?? '—'}{a.description ? ` • ${a.description}` : ''}</span>
-                  <span className="s xs">{vs.length} version{vs.length === 1 ? '' : 's'} · {live ? `live ${live.version}` : 'not published'}
+                  <span className="s xs">{vs.length} version{vs.length === 1 ? '' : 's'} · {live ? `live ${live.version}` : 'not published'}{a.installs.devices ? ` · on ${a.installs.devices} device${a.installs.devices === 1 ? '' : 's'}` : ''}
                     {sourceKey === 'all' ? ` · ${a.source_ids.map(srcName).join(', ')}` : ''}</span>
                 </span>
               </Link>
@@ -353,6 +353,7 @@ export function AppDetail() {
     ['Source', srcNames.join(', ')], ['Developer', app.developer || '—'], ['Size', fmtSize(latest?.size)],
     ['Newest version', latest ? `${latest.version}${latest.build_version ? ` (${latest.build_version})` : ''}` : '—'],
     ['Live for users', live ? live.version : 'Not published'], ['Updated', shortDate(latest?.released_at || latest?.created_at)],
+    ['On devices', app.installs.devices === 0 ? 'None yet' : `${app.installs.devices}${app.installs.synced ? ` (${app.installs.synced} confirmed by app sync)` : ''}`],
     ['Identifier', app.bundle_id.startsWith('github:') ? 'Read from the IPA when it is first signed' : app.bundle_id],
     ...(app.signing_bundle_id ? [['Signed as', app.signing_bundle_id] as [string, string]] : []),
   ];
@@ -390,6 +391,7 @@ export function AppDetail() {
             <h2 style={{ marginBottom: 8 }}>Information</h2>
             <dl className="info">{info.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           </section>
+          {app.installs.devices > 0 && <InstalledOnList app={app} live={live} />}
           {sources && <UpdatesFrom app={app} sources={sources} reload={reload} setMsg={setMsg} />}
           <CategoryField app={app} reload={reload} setMsg={setMsg} />
           <ReplacesApp app={app} reload={reload} setMsg={setMsg} />
@@ -397,6 +399,37 @@ export function AppDetail() {
         </div>
       </article>
     </div>
+  );
+}
+
+/** The devices app sync has read the app from. Devices without it only count: what the store delivered may be gone. */
+function InstalledOnList({ app, live }: { app: AdminApp; live: Version | undefined }) {
+  const { data, error } = useLoad(() => api.appInstalls(app.id), `${app.id}/${live?.id}`);
+  const rest = data ? data.devices - data.synced : 0;
+  return (
+    <section>
+      <h2 style={{ marginBottom: 8 }}>Installed on</h2>
+      {error && <div className="banner err">{error}</div>}
+      {data && data.on.length > 0 && (
+        <div className="card flush list">
+          {data.on.map((d) => (
+            <div className="item" key={d.device_id}>
+              <div className="dev-main">
+                <div><strong>{d.device_name || 'Unnamed device'}</strong> <span className="muted small">{d.model}</span></div>
+                <div className="xs muted">{d.user_name || d.user_email || 'No owner'} · synced {fmtDate(d.last_sync_at)}</div>
+              </div>
+              <span className="small">{d.version ?? 'Older version'}</span>
+              <span className={`badge ${d.is_live ? 'b-approved' : 'b-pending'}`}>{d.is_live ? 'Current' : 'Not current'}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {data && rest > 0 && (
+        <p className="small muted" style={{ margin: '8px 0 0' }}>
+          {data.on.length > 0 ? 'And on ' : 'On '}{rest} device{rest === 1 ? '' : 's'} without app sync, going by what the store delivered.
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -10,6 +10,12 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 
 ## [Unreleased]
 
+### Added
+- Installed filter: the apps page, on the web and in the iPhone and iPad app, can show only the apps this device has
+  (updates first) or doesn't have. Web app cards say *Installed* or *Update* instead of always *Get*.
+- Admin: every app shows on how many devices it is, and lists the devices with app sync that have it, with their version.
+  The app sync profile and page now say that admins can see this.
+
 ## [0.5.0-rc.4] - 2026-12-22
 
 ### Added

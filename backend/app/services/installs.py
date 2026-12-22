@@ -5,8 +5,9 @@ import re
 import threading
 from collections import OrderedDict
 from datetime import timedelta
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
+from ..config import settings
 from .. import models as m, schemas
 
 log = logging.getLogger(__name__)
@@ -162,3 +163,32 @@ def found_on_device(db, device_id: int, apps: dict[str, dict]) -> bool:
             else:
                 unfinished = True
     return unfinished
+
+
+def _synced():
+    """Device ids whose apps app sync has read, as a subquery."""
+    return select(m.MdmEnrollment.device_id).where(m.MdmEnrollment.last_sync_at.is_not(None), m.MdmEnrollment.push_token.is_not(None))
+
+
+def counts(db) -> dict[int, dict]:
+    """app id -> on how many approved devices it is, and how many of those were read by app sync."""
+    base = (select(m.Install.app_id, func.count()).join(m.Device, m.Device.id == m.Install.device_id)
+            .where(m.Device.status == "approved").group_by(m.Install.app_id))
+    synced = dict(db.execute(base.where(m.Install.device_id.in_(_synced()))).tuples().all()) if settings.mdm_enabled else {}
+    return {app_id: {"devices": n, "synced": synced.get(app_id, 0)} for app_id, n in db.execute(base)}
+
+
+def synced_devices(db, app_id: int) -> list[dict]:
+    if not settings.mdm_enabled:
+        return []
+    rows = db.execute(
+        select(m.Install, m.Device, m.User, m.AppVersion, m.MdmEnrollment.last_sync_at)
+        .join(m.Device, m.Device.id == m.Install.device_id)
+        .join(m.MdmEnrollment, m.MdmEnrollment.device_id == m.Device.id)
+        .outerjoin(m.User, m.User.id == m.Device.user_id).outerjoin(m.AppVersion, m.AppVersion.id == m.Install.version_id)
+        .where(m.Install.app_id == app_id, m.Device.status == "approved", m.Device.id.in_(_synced()))
+        .order_by(func.lower(m.Device.name), m.Device.id))
+    return [{"device_id": d.id, "device_name": d.name, "model": d.model, "user_name": u.name if u else None,
+             "user_email": u.email if u else None, "version": o["version"], "build_version": o["build_version"],
+             "is_live": bool(v and v.status == "published"), "last_sync_at": schemas.iso(at)}
+            for i, d, u, v, at in rows for o in [out(i, v)]]

@@ -65,7 +65,8 @@ struct AdminAppRow: View {
                     AppIcon(name: app.name, path: app.iconUrl, size: 48)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.name).font(.headline).lineLimit(1)
-                        Text([versions.first.map { "Newest \($0.version)" }, live.map { "live \($0.version)" } ?? "not published"].compactMap { $0 }.joined(separator: " · "))
+                        Text([versions.first.map { "Newest \($0.version)" }, live.map { "live \($0.version)" } ?? "not published",
+                              app.installs.flatMap { $0.devices > 0 ? "on \($0.devices) device\($0.devices == 1 ? "" : "s")" : nil }].compactMap { $0 }.joined(separator: " · "))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
@@ -126,6 +127,7 @@ struct AdminAppView: View {
                             .font(.subheadline).foregroundStyle(.orange)
                     }
                 }
+                if let count = app.installs { InstalledOnSection(appId: app.id, count: count, live: versions.first { $0.status == .published }?.id) }
                 settings(app)
                 Section("Versions") { ForEach(versions) { VersionRow(version: $0) } }
             }
@@ -180,6 +182,43 @@ struct AdminAppView: View {
 
     private func sources(_ app: AdminApp) -> String {
         app.sourceIds.map { id in id.map { i in admin.sources?.first { $0.id == i }?.name ?? "source \(i)" } ?? "manual uploads" }.joined(separator: ", ")
+    }
+}
+
+/// How many devices have the app, and which of those with app sync. The others are only counted: the store goes by what it
+/// delivered to them.
+private struct InstalledOnSection: View {
+    let appId: Int
+    let count: InstallCount
+    let live: Int?
+    @Environment(AppModel.self) private var model
+    @Environment(AdminModel.self) private var admin
+    @State private var installs: AppInstalls?
+
+    var body: some View {
+        let rest = count.devices - count.synced
+        Section {
+            LabeledContent("Devices", value: "\(count.devices)")
+            ForEach(installs?.on ?? []) { d in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(d.deviceName.isEmpty ? "Unnamed device" : d.deviceName).font(.headline)
+                        Text("\(d.owner) · synced \(d.lastSyncAt.full)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    StatusBadge(d.version ?? "Older version", d.isLive ? .green : .orange)
+                        .accessibilityLabel("\(d.version ?? "Older version"), \(d.isLive ? "current" : "not current")")
+                }
+            }
+        } header: { Text("Installed On") } footer: {
+            if rest > 0 {
+                Text("\(rest) \(rest == 1 ? "device has" : "devices have") no app sync and \(rest == 1 ? "is" : "are") only counted, going by what the store delivered.")
+            }
+        }
+        .task(id: "\(count.devices)/\(count.synced)/\(live ?? 0)") {
+            guard count.synced > 0 else { installs = nil; return }
+            do { installs = try await admin.installs(of: appId) } catch { model.show(error) }
+        }
     }
 }
 

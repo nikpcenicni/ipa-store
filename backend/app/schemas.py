@@ -123,7 +123,7 @@ def source_out(s: m.Source):
             "last_auto_sync_at": iso(s.last_auto_sync_at), "next_auto_sync_at": iso(autosync.next_run_at())}
 
 
-def admin_app_out(a: m.App, versions: list):
+def admin_app_out(a: m.App, versions: list, installs: dict | None = None):
     from .services import icons
     return {"id": a.id, "bundle_id": a.bundle_id, "name": a.name, "developer": a.developer,
             "icon_url": f"/api/admin/apps/{a.id}/icon" if icons.cached(a.id) else None,
@@ -132,6 +132,7 @@ def admin_app_out(a: m.App, versions: list):
             "category_override": bool(a.category),
             "source_ids": sorted({v.source_id for v in versions}, key=lambda x: (x is None, x or 0)),
             "versions": [version_out(v) for v in versions],
+            "installs": installs or {"devices": 0, "synced": 0},
             "signing_bundle_id": a.signing_bundle_id or None, "resign_needed": resign_needed(a, versions)}
 
 

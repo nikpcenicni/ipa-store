@@ -129,6 +129,14 @@ struct CatalogTests {
         #expect(Catalog.categories(in: apps) == [.category(.games), .uncategorized])
     }
 
+    @Test func installFilter() {
+        let status: [Int: InstallStatus] = [1: .installed, 2: .notInstalled, 3: .update(from: "0.9")]
+        let of = { (a: StoreApp) in status[a.id]! }
+        #expect(InstallFilter.installed.apply(apps, status: of).map(\.id) == [3, 1])  // updates first
+        #expect(InstallFilter.notInstalled.apply(apps, status: of).map(\.id) == [2])
+        #expect(InstallFilter.all.apply(apps, status: of).map(\.id) == [1, 2, 3])
+    }
+
     @Test func nextStepLooksAtTheNewestVersionOnly() {
         func step(_ v: AppVersion...) -> NextStep {
             NextStep(AdminApp(id: 1, bundleId: "b", name: "n", developer: nil, iconUrl: nil, description: nil, replacesApp: nil, category: nil,

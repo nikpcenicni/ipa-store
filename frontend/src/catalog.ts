@@ -1,4 +1,5 @@
-import type { App, Category, ReportKind } from './api';
+import type { App, Category, Install, ReportKind } from './api';
+import { compareVersions } from './admin/model';
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   games: 'Games', entertainment: 'Entertainment', 'photo-video': 'Photo & Video', social: 'Social',
@@ -51,4 +52,24 @@ export function isNew(a: App, now = Date.now()): boolean {
   if (!s) return false;
   const t = Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(s) ? s : s + 'Z');
   return now - t < 14 * 86400e3;
+}
+
+export type Installed = 'no' | 'yes' | 'update';
+export type InstallFilter = 'all' | 'installed' | 'not-installed';
+
+/** What this device has of an app, by the store's record of it (docs/api-contract.md › Installs). */
+export function installedState(app: App, record: Install | undefined): Installed {
+  const live = app.published_version;
+  if (!record || !live) return 'no';
+  if (record.version_id === live.id) return 'yes';
+  if (record.version === null) return 'update'; // an older one the store can't name
+  const newer = compareVersions({ ...live, id: 0 }, { version: record.version, build_version: record.build_version, id: 0 }) > 0;
+  return newer ? 'update' : 'yes';
+}
+
+/** Installed apps start with the ones to update. */
+export function filterInstalled(apps: App[], filter: InstallFilter, state: (a: App) => Installed): App[] {
+  if (filter === 'not-installed') return apps.filter((a) => state(a) === 'no');
+  if (filter !== 'installed') return apps;
+  return [...apps.filter((a) => state(a) === 'update'), ...apps.filter((a) => state(a) === 'yes')];
 }

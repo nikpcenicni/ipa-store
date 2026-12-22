@@ -75,6 +75,7 @@ export default function Register() {
           </p>
           <ul className="steps">
             <li>It reads the installed versions of this store’s apps. iOS is never asked about any other app.</li>
+            <li>The store’s admins can see which of its apps, and which versions, this device has.</li>
             <li>It can’t change settings, install or remove anything, or lock or erase your device.</li>
             <li>You can remove it any time in Settings → General → VPN &amp; Device Management.</li>
           </ul>

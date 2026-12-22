@@ -116,6 +116,15 @@ final class StoreFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Trail Map"].waitForExistence(timeout: 5), "offered as an update")
         snap("9-updates")
 
+        if isPad { app.collectionViews.staticTexts["All Apps"].firstMatch.tap() } else { app.tabBars.buttons["Apps"].tap() }
+        app.segmentedControls.buttons["Installed"].tap()
+        XCTAssertTrue(app.staticTexts["Block Drop"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Trail Map"].firstMatch.exists)
+        snap("9-installed")
+        app.segmentedControls.buttons["Not Installed"].tap()
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Trail Map"].exists)
+
         // the other device has its own list
         open("My Devices", tab: "Account")
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kim’s own device'")).firstMatch.press(forDuration: 1.2)

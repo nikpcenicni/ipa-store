@@ -197,6 +197,8 @@ final class AdminModel {
         try? await loadReports()
     }
 
+    func installs(of app: Int) async throws -> AppInstalls { try await get("/apps/\(app)/installs") }
+
     func delete(_ r: Review) async throws { try await perform("DELETE", "/reviews/\(r.id)") }
 
     func job(_ id: Int) async throws -> Job { try await get("/jobs/\(id)") }

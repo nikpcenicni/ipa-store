@@ -225,6 +225,15 @@ All three answer 404 for a device that is not the user's own.
 "installed_at": str}` (`signed_at` = when the downloaded file had been signed; `version_id` null also when that version was
 removed; `version` and `build_version` can be set without it, when app sync found a version the store does not have)
 
+**For admins.** `AdminApp.installs` counts the approved devices with a record of the app: `{"devices": int, "synced": int}`,
+where `synced` is how many of them reported it through *App sync*; the others are what the store delivered or the user marked.
+`GET /api/admin/apps/{id}/installs` → `{"devices": int, "synced": int, "on": [InstalledOn]}` (404 unknown app). `on` names
+**only synced devices**, by device name; the rest stay a number.
+
+`InstalledOn {"device_id": int, "device_name": str, "model": str, "user_name": str|null, "user_email": str|null,
+"version": str|null, "build_version": str|null, "is_live": bool, "last_sync_at": str}` (`is_live` = it is the published version;
+`user_*` null for a device without an owner)
+
 **Which device a browser runs on.** Safari tells a site neither the UDID nor the model, so the SPA works it out: the id it
 remembers (chosen by the user, or from `?device=<id>`, which enrollment and the app add to links and the SPA removes from the
 address), else the only approved device of this kind (iPhone or iPad) whose screen has this size, else it asks. After an
@@ -335,6 +344,7 @@ POST   /api/admin/sources/github/preview {url, asset_pattern?, include_prereleas
                                         → 200 GithubPreview  (400 invalid repository or host, 404 repository not
                                           found, 502 GitHub error or rate limit). Reads releases, stores nothing
 GET    /api/admin/apps                  → [AdminApp]   (every app that has at least one version, by name)
+GET    /api/admin/apps/{id}/installs    → on how many devices, and which synced ones (see Installs)
 GET    /api/admin/apps/{id}/icon        → the cached icon, as `/api/apps/{id}/icon` but also for unpublished apps;
                                           404 if none is cached
 PATCH  /api/admin/apps/{id}  {"replaces_app"?: str|null, "category"?: Category|null, "signing_bundle_id"?: str|null}
@@ -634,6 +644,7 @@ Source  {"id","name","url","last_synced_at","last_status","etag","kind","asset_p
         (a GitHub source's app_id is its placeholder app, or the app it was linked to with SourceIn.app_id)
 AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces_app": str|null,
           "category": Category|null, "source_category": Category|null, "category_override": bool,
+          "installs": {"devices": int, "synced": int},
           "source_ids": [int|null], "versions": [Version], "signing_bundle_id": str|null, "resign_needed": bool}
         category as in App; category_override = the admin set it
         signing_bundle_id = the bundle ID override (null = sign with bundle_id); resign_needed = a signed or published

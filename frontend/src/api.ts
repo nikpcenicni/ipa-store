@@ -63,6 +63,15 @@ export interface AdminApp {
   category: Category | null; source_category: Category | null; category_override: boolean;
   /** Bundle ID to sign under instead of bundle_id (zsign -b). resign_needed: a signed file carries another id. */
   signing_bundle_id: string | null; resign_needed: boolean;
+  /** Approved devices that have it; synced = read from the device by app sync. */
+  installs: { devices: number; synced: number };
+}
+export interface Install {
+  app_id: number; version_id: number | null; version: string | null; build_version: string | null; signed_at: string | null; installed_at: string;
+}
+export interface InstalledOn {
+  device_id: number; device_name: string; model: string; user_name: string | null; user_email: string | null;
+  version: string | null; build_version: string | null; is_live: boolean; last_sync_at: string;
 }
 export interface UserSummary {
   id: number; email: string; name: string | null; is_admin: boolean; created_at: string; last_login_at: string | null;
@@ -176,6 +185,8 @@ export const api = {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_id: deviceId }),
     }),
   installDevice: (token: string) => request<{ device_id: number | null }>(`/api/install-device?t=${encodeURIComponent(token)}`),
+  installs: (deviceId: number) => request<Install[]>(`/api/installs?device_id=${deviceId}`),
+  appInstalls: (id: number) => request<{ devices: number; synced: number; on: InstalledOn[] }>(`/api/admin/apps/${id}/installs`),
   appSync: () => request<{ available: boolean }>('/api/app-sync'),
   adminDevices: () => request<{ devices: Device[]; quota: Quota }>('/api/admin/devices'),
   approve: (id: number) =>

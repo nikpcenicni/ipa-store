@@ -11,7 +11,7 @@ const v = (id: number, version: string, status: Version['status'] = 'superseded'
 });
 const app = (id: number, name: string, versions: Version[], source_ids: (number | null)[] = [1]): AdminApp => ({
   id, bundle_id: `b${id}`, name, developer: null, icon_url: null, description: null, replaces_app: null, category: null, source_category: null, category_override: false, source_ids, versions,
-  signing_bundle_id: null, resign_needed: false,
+  signing_bundle_id: null, resign_needed: false, installs: { devices: 0, synced: 0 },
 });
 
 describe('version ordering', () => {

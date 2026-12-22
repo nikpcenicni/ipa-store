@@ -76,10 +76,11 @@ class Phone:
     def _put(self, url, message):
         u = urlsplit(url)
         assert f"{u.scheme}://{u.netloc}" == "https://store.example.com"
-        cookies = dict(self.client.cookies)
+        cookies = list(self.client.cookies.jar)
         self.client.cookies.clear()  # iOS sends none
         r = self.client.put(u.path, content=plistlib.dumps({"UDID": self.udid, **message}))
-        self.client.cookies.update(cookies)
+        for c in cookies:
+            self.client.cookies.jar.set_cookie(c)
         return r
 
     def check_in(self, kind, **kw):
@@ -284,6 +285,31 @@ def test_asked_again_after_a_download(client, pushes):
     db = dbm.SessionLocal()
     assert timedelta(minutes=1) < db.scalar(select(m.MdmEnrollment.next_sync_at)) - m.utcnow() <= timedelta(minutes=2)
     db.close()
+
+
+def test_admins_see_how_many_and_which_synced_devices(client, pushes, monkeypatch):
+    app_id, v1 = publish(client)
+    own_device(client)
+    Phone(client).enroll().answer(item())
+    other = own_device(client, "kim@example.com", "00008150-00000000000000AA")  # no app sync: a number, not a name
+    client.put(f"/api/installs/{app_id}", json={"device_id": other, "version_id": v1}, headers=H)
+    unsynced = own_device(client, "new@example.com", "00008150-00000000000000BB")
+    Phone(client, "00008150-00000000000000BB").enroll()  # has the profile, but hasn't answered yet
+    client.put(f"/api/installs/{app_id}", json={"device_id": unsynced, "version_id": v1}, headers=H)
+    assert client.get(f"/api/admin/apps/{app_id}/installs").status_code == 403
+    publish(client, version="1.1")  # and logs the admin in
+    r = client.get(f"/api/admin/apps/{app_id}/installs").json()
+    assert (r["devices"], r["synced"]) == (3, 1) == tuple(client.get("/api/admin/apps").json()[0]["installs"].values())
+    on, = r["on"]
+    assert (on["device_name"], on["user_email"], on["version"], on["is_live"]) == ("d", "u@example.com", "1.0", False)
+    assert on["last_sync_at"]
+    change(m.Device, status="disabled")
+    assert client.get(f"/api/admin/apps/{app_id}/installs").json() == {"devices": 0, "synced": 0, "on": []}
+    change(m.Device, status="approved")
+    monkeypatch.setenv("MDM_ENABLED", "0")
+    r = client.get(f"/api/admin/apps/{app_id}/installs").json()
+    assert (r["devices"], r["synced"], r["on"]) == (3, 0, [])
+    assert client.get("/api/admin/apps/999/installs").status_code == 404
 
 
 def test_off_by_default(client):

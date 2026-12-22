@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { App, Category } from './api';
-import { categoryCounts, filterApps, isNew, sortApps } from './catalog';
+import type { App, Category, Install } from './api';
+import { categoryCounts, filterApps, filterInstalled, installedState, isNew, sortApps } from './catalog';
 
 const app = (id: number, name: string, category: Category | null, avg: number | null, count: number, signed: string | null = null): App => ({
   id, bundle_id: `b${id}`, name, developer: id === 1 ? 'Acme' : null, icon_url: null, description: id === 2 ? 'photo editor' : null,
@@ -32,5 +32,24 @@ describe('apps catalog', () => {
     expect(isNew(apps[1], now)).toBe(true);
     expect(isNew(apps[0], now)).toBe(false);
     expect(isNew(apps[2], now)).toBe(false);
+  });
+});
+
+describe('what this device has', () => {
+  const rec = (version_id: number | null, version: string | null, build_version: string | null = null): Install =>
+    ({ app_id: 1, version_id, version, build_version, signed_at: null, installed_at: '2026-12-21T00:00:00Z' });
+  it('compares the record with the published version', () => {
+    expect(installedState(apps[0], undefined)).toBe('no');
+    expect(installedState(apps[0], rec(1, '1.0'))).toBe('yes');
+    expect(installedState(apps[0], rec(9, '0.9'))).toBe('update');
+    expect(installedState(apps[0], rec(null, null))).toBe('update');
+    expect(installedState(apps[0], rec(null, '1.0.1'))).toBe('yes'); // newer than the store's
+  });
+  it('lists updates first, and splits everything in two', () => {
+    const list = [1, 2, 3].map((id) => app(id, `App ${id}`, null, null, 0));
+    const state = (a: App) => (a.id === 1 ? 'yes' : a.id === 2 ? 'no' : 'update') as 'yes' | 'no' | 'update';
+    expect(filterInstalled(list, 'installed', state).map((a) => a.id)).toEqual([3, 1]);
+    expect(filterInstalled(list, 'not-installed', state).map((a) => a.id)).toEqual([2]);
+    expect(filterInstalled(list, 'all', state)).toHaveLength(3);
   });
 });
