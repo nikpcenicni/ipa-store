@@ -11,6 +11,8 @@ Every pull request that changes behaviour adds a line under **[Unreleased]**. Ma
 ## [Unreleased]
 
 ### Added
+- iPhone and iPad app: several accounts, such as a personal and an admin one, with a switcher at the top of every tab. Add
+  them under **Account → Add Account**. The account you are signed in to now is kept.
 - Web store: finds out which of your devices it is opened on, by the screen, from registering the device, from the app's
   **Open in Safari**, or from an install, and shows it on the install page and under *My devices*. It asks only when two
   devices can't be told apart.

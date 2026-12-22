@@ -30,6 +30,13 @@ To get release candidates too, tick **Include pre-releases** when you add the so
 - **Updating the app itself** closes it for a moment. If it was only *re-signed* (same version), delete it and install it again from Safari, as for any re-signed app.
 - **Registering another device** still happens in Safari on that device; the app links to it.
 
+## Several accounts
+For example a personal and an admin account, or accounts at two stores. **Account → Add Account** signs in to another one, apart from Safari, so Safari's own sign-in is not reused. Then switch with the initials at the top of every tab (above the sidebar on iPad) or under **Account**.
+
+- Each account keeps its own sign-in, devices and reports. Apps install with the account this device is registered to; the app says so in the others.
+- When an account's sign-in ends, or you sign out of it, the app asks which one to continue with. It never carries on as someone else by itself.
+- When admin access has to be renewed and the identity provider signs in another person, nothing changes, and the next try asks who you are.
+
 ## Admin pages
 Admins (the same OIDC group as on the web) get devices, library, sources, reports, signing, jobs, people and the audit log. Importing devices, assigning them in bulk, downloading the Apple import file and generating a certificate stay on the web.
 
