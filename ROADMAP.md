@@ -82,7 +82,7 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 - [x] Let users rename their own devices (and admins any device). The name comes from enrollment or the import file and is only used in the store; renaming does not change the name in the Apple Developer account
 - [x] Show the iOS version (for example `iOS 18.2`) instead of the build number the enrollment payload reports in `VERSION` (for example `22C152`): map the build to its version from a bundled table, and keep the build as a detail for builds the table doesn't know. The table is regenerated weekly from ipsw.me, and deployments can download it on a schedule (`IOS_BUILDS_URL`)
 
-### Milestone 3: Native iOS/iPadOS store app
+### Milestone 3: Native iOS/iPadOS store app (done, optional items open)
 A companion app the store signs and publishes like any other app. After a user registers a device and installs it once from Safari, the app works as the store on the device, with no need for Safari. Code in [`ios/`](ios/README.md), operator guide in [docs/install/10-ios-app.md](docs/install/10-ios-app.md).
 
 - [x] SwiftUI app for iPhone and iPad (iOS 17+, Liquid Glass on 26), built from this repo and attached unsigned to every release; stores add the repository as a GitHub source and sign it for every approved device (same Ad Hoc profile and re-sign flow)
@@ -94,9 +94,8 @@ A companion app the store signs and publishes like any other app. After a user r
 - [x] Device status (pending/approved) and a link to registration for new devices
 - [x] Several accounts at once (for example personal and admin), switched under Account
 - [x] Admin views: devices, library (sign, publish, upload, settings), sources, reports, signing, jobs, people and audit log. Bulk device import and certificate generation stay on the web
-- [x] Verified on a real device: signed by a real store, installing apps from it, install tracking from Safari and the app
-- [ ] Verify on a real device: the app updating itself
-- [ ] App sync (opt-in, `MDM_ENABLED`): a management profile that only lets the store read the versions of its own apps on a device; implemented and tested with a simulated device, to be verified on a real one
+- [x] App sync (opt-in, `MDM_ENABLED`): a management profile that only lets the store read the versions of its own apps on a device
+- [x] Verified on real devices with a real store and identity provider: installing apps from the app, install tracking from Safari and the app, device detection in Safari, several accounts, the app updating itself, and app sync
 - [ ] Optional push notifications for new versions and replies to reports (needs APNs, which a wildcard Ad Hoc App ID can't grant, so it needs an explicit App ID and profile)
 - [ ] List and end the app sign-ins of an account (a lost phone), from the web
 
