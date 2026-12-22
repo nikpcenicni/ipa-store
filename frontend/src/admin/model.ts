@@ -16,10 +16,13 @@ function cmpKey(a: [number, number, string][], b: [number, number, string][]): n
   }
   return 0;
 }
-export function compareVersions(a: Pick<Version, 'version' | 'build_version' | 'id'>, b: Pick<Version, 'version' | 'build_version' | 'id'>): number {
-  return cmpKey(key(a.version), key(b.version)) || cmpKey(key(a.build_version), key(b.build_version)) || a.id - b.id;
+type Ordered = Pick<Version, 'version' | 'build_version' | 'id'> & { sha256?: string | null };
+/** A release that wasn't downloaded yet has no build number, and counts as newer than the builds already here. */
+const buildKey = (v: Ordered): [number, number, string][] => (!v.build_version && v.sha256 === null ? [[2, 0, '']] : key(v.build_version));
+export function compareVersions(a: Ordered, b: Ordered): number {
+  return cmpKey(key(a.version), key(b.version)) || cmpKey(buildKey(a), buildKey(b)) || a.id - b.id;
 }
-export function newestFirst<T extends Pick<Version, 'version' | 'build_version' | 'id'>>(vs: T[]): T[] {
+export function newestFirst<T extends Ordered>(vs: T[]): T[] {
   return [...vs].sort((a, b) => compareVersions(b, a));
 }
 
@@ -44,6 +47,8 @@ export function latestAction(versions: Version[], approvedDevices?: number): Lat
       return { kind: 'publish', version: v, label: `Publish ${v.version}`, pill: 'Publish', hint: live ? `Replaces ${live.version} for every user.` : 'Makes the app installable.' };
     case 'published':
       return { kind: 'live', version: v, label: `${v.version} is live`, pill: 'Live', hint: 'The newest version is published.' };
+    case 'unpublished':
+      return { kind: 'sign', version: v, label: `Sign ${v.version} again`, pill: 'Sign again', hint: 'You took it out of the store. Sign it to publish it again.' };
     default:
       return { kind: 'none', version: v, label: v.status, pill: v.status, hint: '' };
   }
@@ -63,7 +68,8 @@ export function staleSigned(app: Pick<AdminApp, 'bundle_id' | 'signing_bundle_id
   return app.versions.filter((v) => (v.status === 'signed' || v.status === 'published') && (v.signed_bundle_id || app.bundle_id) !== want);
 }
 
-export const needsAction = (a: LatestAction) => a.kind === 'sign' || a.kind === 'retry' || a.kind === 'publish';
+/** Something an admin still has to do. A version taken out on purpose is not. */
+export const needsAction = (a: LatestAction) => a.version?.status !== 'unpublished' && (a.kind === 'sign' || a.kind === 'retry' || a.kind === 'publish');
 
 /** A source in the sources list: a real source, or the pseudo-source for uploaded IPAs. */
 export interface SourceEntry { key: string; source: Source | null; name: string; url: string; kind: Source['kind'] | 'upload' }

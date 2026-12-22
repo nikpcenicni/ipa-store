@@ -95,7 +95,8 @@ def version_out(v: m.AppVersion, with_app_name=False):
            "build_version": v.build_version or None, "status": v.status, "size": v.size,
            "sha256": v.sha256, "source_id": v.source_id, "download_url": v.download_url,
            "created_at": iso(v.created_at), "signed_at": iso(v.signed_at), "error": v.error,
-           "notes": v.notes, "released_at": iso(v.released_at), "signed_bundle_id": v.signed_bundle_id}
+           "notes": v.notes, "released_at": iso(v.released_at), "signed_bundle_id": v.signed_bundle_id,
+           "uploaded": v.is_upload}
     if with_app_name:
         out["app_name"] = v.app.name if v.app else None
     return out
@@ -123,15 +124,22 @@ def source_out(s: m.Source):
             "last_auto_sync_at": iso(s.last_auto_sync_at), "next_auto_sync_at": iso(autosync.next_run_at())}
 
 
-def admin_app_out(a: m.App, versions: list):
+def source_ids_of(versions: list, fed_by: int | None) -> list:
+    """The sources an app belongs to. Uploads don't count once a source feeds it: it is listed there only."""
+    ids = {v.source_id for v in versions if v.source_id is not None} | ({fed_by} if fed_by is not None else set())
+    return sorted(ids) or [None]
+
+
+def admin_app_out(a: m.App, versions: list, installs: dict | None = None, fed_by: int | None = None):
     from .services import icons
     return {"id": a.id, "bundle_id": a.bundle_id, "name": a.name, "developer": a.developer,
             "icon_url": f"/api/admin/apps/{a.id}/icon" if icons.cached(a.id) else None,
             "description": a.description, "replaces_app": a.replaces_app or None,
             "category": category_of(a), "source_category": a.source_category or None,
             "category_override": bool(a.category),
-            "source_ids": sorted({v.source_id for v in versions}, key=lambda x: (x is None, x or 0)),
+            "source_ids": source_ids_of(versions, fed_by),
             "versions": [version_out(v) for v in versions],
+            "installs": installs or {"devices": 0, "synced": 0},
             "signing_bundle_id": a.signing_bundle_id or None, "resign_needed": resign_needed(a, versions)}
 
 

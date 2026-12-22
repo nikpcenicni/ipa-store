@@ -165,8 +165,20 @@ def zsign_env(ents_dir: str | None) -> dict:
     return env
 
 
-def sign_version(db, version: m.AppVersion, log):
-    """Sign (or re-sign) a version. Status handling: published/superseded keep their status."""
+def sign_version(db, version: m.AppVersion, log) -> m.AppVersion:
+    """Sign (or re-sign) a version. Status handling: published/superseded keep their status. Returns the version that was
+    signed: another one when the release turns out to be a version uploaded before."""
+    from . import github
+    try:
+        return _sign_version(db, version, log)
+    except github.SameAsUpload as same:
+        if same.version.status in ("signed", "published", "superseded"):
+            return same.version
+        return _sign_version(db, same.version, log)
+
+
+def _sign_version(db, version: m.AppVersion, log) -> m.AppVersion:
+    from . import github
     keep = version.status in ("published", "superseded")
     p12_path, prov_path = asc.signing_paths()
     for label, p in (("P12_PATH", p12_path), ("PROV_PATH", prov_path)):
@@ -213,6 +225,9 @@ def sign_version(db, version: m.AppVersion, log):
             version.status = "signed"
         db.commit()
         log(f"signed version {version.id}")
+        return version
+    except github.SameAsUpload:
+        raise  # nothing failed; sign_version goes on with the uploaded version
     except Exception as e:
         db.rollback()
         version = db.get(m.AppVersion, version.id)

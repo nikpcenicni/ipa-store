@@ -116,6 +116,15 @@ final class StoreFlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Trail Map"].waitForExistence(timeout: 5), "offered as an update")
         snap("9-updates")
 
+        if isPad { app.collectionViews.staticTexts["All Apps"].firstMatch.tap() } else { app.tabBars.buttons["Apps"].tap() }
+        app.segmentedControls.buttons["Installed"].tap()
+        XCTAssertTrue(app.staticTexts["Block Drop"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Trail Map"].firstMatch.exists)
+        snap("9-installed")
+        app.segmentedControls.buttons["Not Installed"].tap()
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Trail Map"].exists)
+
         // the other device has its own list
         open("My Devices", tab: "Account")
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Kim’s own device'")).firstMatch.press(forDuration: 1.2)
@@ -128,16 +137,17 @@ final class StoreFlowTests: XCTestCase {
         try launch(email: "sam@example.com,admin@example.com", admin: "0,1")
         open("Account", tab: "Account")
         app.buttons["Add Account"].tap()
-        XCTAssertTrue(app.staticTexts["You can switch between accounts at any time, without signing in again."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["You can switch between accounts at any time, without signing in again."].waitForExistence(timeout: 5), "add account sheet")
         snap("10-add-account")
         app.buttons["Sign In"].tap()  // apart from Safari, so iOS doesn't ask about sharing its sign-in
-        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 20), "the added account shows the apps")
         XCTAssertTrue(adminPages.waitForExistence(timeout: 10), "now the admin")
 
         open("Account", tab: "Account")
         snap("10-accounts")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'sam, sam@example.com'")).firstMatch.tap()
-        XCTAssertTrue(app.buttons["Sign Out of sam"].waitForExistence(timeout: 5) || app.staticTexts["Now using sam."].exists)
+        let now = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Now using sam'")).firstMatch
+        XCTAssertTrue(now.waitForExistence(timeout: 5), "switched to sam")
         XCTAssertTrue(app.navigationBars["Account"].exists, "still on the Account page")
         XCTAssertTrue(adminPages.waitForNonExistence(timeout: 5), "nothing of the admin is left")
 
@@ -147,10 +157,10 @@ final class StoreFlowTests: XCTestCase {
         signOut.tap()
         app.alerts.buttons["Sign Out"].tap()
         let resume = app.buttons["Continue as admin"]
-        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertTrue(resume.waitForExistence(timeout: 5), "asks how to go on")
         snap("10-signed-out")
         resume.tap()
-        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Block Drop"].firstMatch.waitForExistence(timeout: 10), "continues as admin")
     }
 
     func testAdminApprovesSignsAndPublishes() throws {
@@ -170,6 +180,18 @@ final class StoreFlowTests: XCTestCase {
         XCTAssertTrue(publish.waitForExistence(timeout: 30), "signed; the list refreshed by itself")
         publish.tap()
         XCTAssertTrue(publish.waitForNonExistence(timeout: 10), "published")
+
+        // take the version before it out of the store
+        app.staticTexts["Trail Map"].firstMatch.tap()
+        let old = app.staticTexts["1.9.0 (1)"].firstMatch
+        for _ in 0..<4 where !(old.exists && old.isHittable) { app.swipeUp() }
+        old.tap()
+        let unpublish = app.buttons["Unpublish"].firstMatch
+        for _ in 0..<3 where !(unpublish.exists && unpublish.isHittable) { app.swipeUp() }
+        unpublish.tap()
+        app.alerts.buttons["Unpublish"].tap()
+        XCTAssertTrue(app.staticTexts["Unpublished"].firstMatch.waitForExistence(timeout: 10))
+        snap("6-unpublished")
 
         for title in ["Sources", "Reports", "Signing", "Jobs", "People", "Audit Log"] {
             open(title, tab: "Admin")

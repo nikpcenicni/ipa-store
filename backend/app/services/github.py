@@ -5,6 +5,7 @@ checks as every other fetch. GITHUB_TOKEN, when set, is sent only to api.github.
 """
 import fnmatch
 import json
+import os
 import re
 from datetime import datetime
 from urllib.parse import urlparse
@@ -14,7 +15,7 @@ from sqlalchemy import select
 
 from ..config import settings
 from .. import models as m
-from . import notify, source_sync, stats
+from . import notify, source_sync, stats, versions as vsort
 
 API = "https://api.github.com"
 API_HOST = "api.github.com"
@@ -173,8 +174,25 @@ def _app_for(db, source: m.Source, owner: str, repo: str) -> m.App:
     return app
 
 
+def _settle_old_duplicates(db, source: m.Source):
+    """Until 0.5.0 a release equal to an uploaded version stayed in the list as failed. Give the upload to the source."""
+    from . import ipa_info, signer
+    for v in db.scalars(select(m.AppVersion).where(m.AppVersion.source_id == source.id, m.AppVersion.status == "failed",
+                                                   m.AppVersion.error.like("same IPA as version%"))).all():
+        path = signer.raw_path(v.sha256) if v.sha256 else ""
+        if not os.path.exists(path):
+            continue
+        try:
+            upload = _same(db, v.app, v, ipa_info.read_info(path))
+        except ipa_info.BadIpa:
+            continue
+        if upload is not None and upload.source_id is None:
+            _give_to_source(db, upload, v)
+
+
 def sync(db, source: m.Source) -> dict:
     owner, repo = parse_repo(source.url)
+    _settle_old_duplicates(db, source)
     try:
         with source_sync.client_factory() as client:
             status, rels, etag = fetch_releases(client, owner, repo, source.etag)
@@ -187,6 +205,9 @@ def sync(db, source: m.Source) -> dict:
         app = _app_for(db, source, owner, repo)
         known = set(db.scalars(select(m.AppVersion.download_url).where(m.AppVersion.app_id == app.id)))
         new = 0
+        for v in db.scalars(select(m.AppVersion).where(m.AppVersion.app_id == app.id, m.AppVersion.source_id.is_(None),
+                                                       m.AppVersion.download_url.startswith(f"{source.url}/", autoescape=True))):
+            v.source_id = source.id  # its own releases, from before the source was deleted and added again
         for it in matching(rels, source.asset_pattern or "*.ipa", bool(source.include_prereleases)):
             if it["url"] in known:
                 continue
@@ -223,18 +244,38 @@ class NotThisApp(ValueError):
     """The release asset cannot become a version of the source's (linked or identified) app."""
 
 
-def _check_identified(db, app: m.App, version: m.AppVersion, info: dict):
-    """For an app that is not a placeholder (linked, or identified earlier): the IPA must be that app, and must not
-    repeat a version that came from elsewhere (a manual upload or another source). Changes nothing."""
-    if info["bundle_id"] != app.bundle_id:
-        raise NotThisApp(f"release asset is {info['bundle_id']}, linked app is {app.bundle_id}")
+class SameAsUpload(Exception):
+    """The release is a version an admin had uploaded. That one now belongs to the source; the release's own entry is gone."""
+
+    def __init__(self, version: m.AppVersion):
+        super().__init__(f"same as the uploaded version {version.version}")
+        self.version = version
+
+
+def _same(db, app: m.App, version: m.AppVersion, info: dict):
+    """Another version of the app from elsewhere with the same file, or the same version and build."""
     same = (m.AppVersion.version == info["version"]) & (m.AppVersion.build_version == info["build_version"])
     if version.sha256:
         same = same | (m.AppVersion.sha256 == version.sha256)
-    other = db.scalar(select(m.AppVersion).where(
+    return db.scalar(select(m.AppVersion).where(
         m.AppVersion.app_id == app.id, m.AppVersion.id != version.id, same,
-        m.AppVersion.source_id.is_(None) | (m.AppVersion.source_id != version.source_id)).limit(1))
-    if other is not None:
+        m.AppVersion.source_id.is_(None) | (m.AppVersion.source_id != version.source_id))
+        .order_by(m.AppVersion.source_id.is_not(None)).limit(1))
+
+
+def _give_to_source(db, upload: m.AppVersion, release: m.AppVersion):
+    vsort.take_over(upload, release.source_id, release.download_url, release.notes, release.released_at)
+    db.delete(release)
+    db.commit()
+
+
+def _check_identified(db, app: m.App, version: m.AppVersion, info: dict):
+    """For an app that is not a placeholder (linked, or identified earlier): the IPA must be that app, and must not
+    repeat a version that came from another source. Changes nothing. An uploaded one is handled by adopt_ipa_info."""
+    if info["bundle_id"] != app.bundle_id:
+        raise NotThisApp(f"release asset is {info['bundle_id']}, linked app is {app.bundle_id}")
+    other = _same(db, app, version, info)
+    if other is not None and other.source_id is not None:
         build = f" ({other.build_version})" if other.build_version else ""
         raise NotThisApp(f"same IPA as version {other.version}{build}, not signed again")
 
@@ -242,7 +283,8 @@ def _check_identified(db, app: m.App, version: m.AppVersion, info: dict):
 def adopt_ipa_info(db, version: m.AppVersion, info: dict, log):
     """After a GitHub version is downloaded: take version numbers from Info.plist and give a placeholder app its
     real bundle id (merging into an existing app with that id). For a linked or already identified app, refuse an
-    IPA with another bundle id or one that duplicates a version from elsewhere (NotThisApp); nothing is changed."""
+    IPA with another bundle id or one that duplicates a version of another source (NotThisApp); nothing is changed. A
+    release that was uploaded before raises SameAsUpload, with the uploaded version now belonging to the source."""
     app = db.get(m.App, version.app_id)
     if not is_placeholder(app):
         _check_identified(db, app, version, info)
@@ -261,6 +303,11 @@ def adopt_ipa_info(db, version: m.AppVersion, info: dict, log):
             log(f"merged into existing app {info['bundle_id']}")
             app = existing
         db.flush()
+    upload = _same(db, app, version, info)
+    if upload is not None and upload.source_id is None:
+        _give_to_source(db, upload, version)
+        log(f"this release is the uploaded version {upload.version} ({upload.build_version}), which now belongs to the source")
+        raise SameAsUpload(upload)
     dup = db.scalar(select(m.AppVersion.id).where(m.AppVersion.app_id == app.id, m.AppVersion.id != version.id,
                                                   m.AppVersion.version == info["version"],
                                                   m.AppVersion.build_version == info["build_version"]))

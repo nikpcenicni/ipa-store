@@ -12,7 +12,7 @@ from sqlalchemy import select
 from ..config import settings
 from .. import models as m
 from ..schemas import CATEGORIES
-from . import stats, notify
+from . import stats, notify, versions as versions_mod
 
 log = logging.getLogger(__name__)
 MAX_REDIRECTS = 5
@@ -167,10 +167,12 @@ def _parse_apps(doc: dict, db, source: m.Source) -> int:
             if not ver or not url:
                 continue
             build = _s(v.get("buildVersion"))
-            exists = db.scalar(select(m.AppVersion.id).where(
-                m.AppVersion.app_id == app.id, m.AppVersion.version == ver,
-                m.AppVersion.build_version == build))
-            if exists:
+            same = [x for x in db.scalars(select(m.AppVersion).where(m.AppVersion.app_id == app.id, m.AppVersion.version == ver))
+                    if x.build_version == build or (not build and x.is_upload)]  # many sources give no build number
+            if same:
+                orphan = next((x for x in same if x.source_id is None), None)
+                if orphan is not None and not any(x.source_id == source.id for x in same):
+                    versions_mod.take_over(orphan, source.id, url, _s(v.get("localizedDescription"))[:10000] or None, _date(v.get("date")))
                 continue
             db.add(m.AppVersion(app_id=app.id, version=ver, build_version=build, status="new",
                                 size=_int(v.get("size")), source_id=source.id, download_url=url,
@@ -195,7 +197,9 @@ def sync_source(db, source: m.Source) -> dict:
 def _sync_source(db, source: m.Source) -> dict:
     try:
         with client_factory() as client:
-            status, body, etag = _fetch_json(client, source.url, source.etag)
+            # versions without a source may be ones this source offers: read it in full, not only when it changed
+            unclaimed = db.scalar(select(m.AppVersion.id).where(m.AppVersion.source_id.is_(None)).limit(1)) is not None
+            status, body, etag = _fetch_json(client, source.url, None if unclaimed else source.etag)
         source.last_synced_at = m.utcnow()
         if status == 304:
             source.last_status = "not_modified"
@@ -205,7 +209,8 @@ def _sync_source(db, source: m.Source) -> dict:
         digest = hashlib.sha256(body).hexdigest()
         if etag:
             source.etag = etag
-        if digest == source.body_sha256:
+        unchanged = digest == source.body_sha256
+        if unchanged and not unclaimed:
             source.last_status = "not_modified"
             db.commit()
             stats.inc_sync("not_modified")
@@ -218,6 +223,11 @@ def _sync_source(db, source: m.Source) -> dict:
             raise SyncError("source JSON must be an object")
         new = _parse_apps(doc, db, source)
         source.body_sha256 = digest
+        if unchanged and not new:
+            source.last_status = "not_modified"
+            db.commit()
+            stats.inc_sync("not_modified")
+            return {"new_versions": 0, "not_modified": True}
         source.last_status = f"ok: {new} new version(s)"
         db.commit()
         stats.inc_sync("ok")

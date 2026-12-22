@@ -6,6 +6,7 @@ iOS does not let an app or a website see what is installed. Without app sync the
 | | |
 |---|---|
 | Reads | the installed version of **the store's own apps**. The store names them in its question, so iOS never reports another app |
+| Who sees it | the user, and the store's admins: an app's admin page lists the synced devices that have it, with the version. Devices without app sync only add to its number |
 | Permission | one: *inspect installed applications*. iOS enforces it, and refuses to let a profile gain permissions later |
 | Cannot | see other apps, change settings, install or remove anything, lock or erase the device |
 | Removal | any time in **Settings → General → VPN & Device Management** |

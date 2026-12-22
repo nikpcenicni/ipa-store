@@ -6,12 +6,22 @@ import {
 } from './model';
 
 const v = (id: number, version: string, status: Version['status'] = 'superseded', extra: Partial<Version> = {}): Version => ({
-  id, app_id: 1, version, build_version: null, status, size: null, sha256: null, source_id: 1, download_url: null,
+  id, app_id: 1, version, build_version: null, status, size: null, sha256: 'x', source_id: 1, download_url: null, uploaded: false,
   created_at: '2026-12-01T00:00:00Z', signed_at: null, error: null, notes: null, released_at: null, signed_bundle_id: null, ...extra,
 });
 const app = (id: number, name: string, versions: Version[], source_ids: (number | null)[] = [1]): AdminApp => ({
   id, bundle_id: `b${id}`, name, developer: null, icon_url: null, description: null, replaces_app: null, category: null, source_category: null, category_override: false, source_ids, versions,
-  signing_bundle_id: null, resign_needed: false,
+  signing_bundle_id: null, resign_needed: false, installs: { devices: 0, synced: 0 },
+});
+
+describe('a final release after its candidates', () => {
+  it('is the newest before its build number is known', () => {
+    const rc = { ...v(1, '0.5.0', 'published'), build_version: '178' };
+    const final = { ...v(2, '0.5.0', 'new'), sha256: null };
+    expect(newestFirst([rc, final]).map((x) => x.id)).toEqual([2, 1]);
+    expect(latestAction([rc, final]).kind).toBe('sign');
+    expect(newestFirst([rc, { ...final, sha256: 'y' }]).map((x) => x.id)).toEqual([1, 2]);
+  });
 });
 
 describe('version ordering', () => {

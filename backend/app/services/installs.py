@@ -5,8 +5,9 @@ import re
 import threading
 from collections import OrderedDict
 from datetime import timedelta
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
+from ..config import settings
 from .. import models as m, schemas
 
 log = logging.getLogger(__name__)
@@ -121,13 +122,14 @@ def listed(db, device_id: int) -> list[dict]:
 
 
 RECENT = timedelta(minutes=30)
+RELEASED = ("published", "superseded", "unpublished")  # devices may still have these
 
 
 def store_apps(db) -> dict[str, int]:
     """bundle id -> app id, for every id an app of the store may be installed under."""
     out = {}
     rows = db.execute(select(m.App.id, m.App.bundle_id, m.AppVersion.signed_bundle_id).join(m.AppVersion, m.AppVersion.app_id == m.App.id)
-                      .where(m.AppVersion.status.in_(("published", "superseded"))).order_by(m.App.id))
+                      .where(m.AppVersion.status.in_(RELEASED)).order_by(m.App.id))
     for app_id, bundle_id, signed_as in rows:
         out[signed_as or bundle_id] = app_id
     return out
@@ -150,7 +152,7 @@ def found_on_device(db, device_id: int, apps: dict[str, dict]) -> bool:
         number, build = (str(item.get(k) or "")[:64] for k in ("ShortVersion", "Version"))
         version = db.scalar(select(m.AppVersion).where(
             m.AppVersion.app_id == app_id, m.AppVersion.version == number, m.AppVersion.build_version == build,
-            m.AppVersion.status.in_(("published", "superseded"))))
+            m.AppVersion.status.in_(RELEASED)))
         old = records.get(app_id)
         if old is not None and version is not None and old.version_id == version.id:
             continue  # keeps when the installed file had been signed, which the device can't tell
@@ -162,3 +164,32 @@ def found_on_device(db, device_id: int, apps: dict[str, dict]) -> bool:
             else:
                 unfinished = True
     return unfinished
+
+
+def _synced():
+    """Device ids whose apps app sync has read, as a subquery."""
+    return select(m.MdmEnrollment.device_id).where(m.MdmEnrollment.last_sync_at.is_not(None), m.MdmEnrollment.push_token.is_not(None))
+
+
+def counts(db) -> dict[int, dict]:
+    """app id -> on how many approved devices it is, and how many of those were read by app sync."""
+    base = (select(m.Install.app_id, func.count()).join(m.Device, m.Device.id == m.Install.device_id)
+            .where(m.Device.status == "approved").group_by(m.Install.app_id))
+    synced = dict(db.execute(base.where(m.Install.device_id.in_(_synced()))).all()) if settings.mdm_enabled else {}
+    return {app_id: {"devices": n, "synced": synced.get(app_id, 0)} for app_id, n in db.execute(base)}
+
+
+def synced_devices(db, app_id: int) -> list[dict]:
+    if not settings.mdm_enabled:
+        return []
+    rows = db.execute(
+        select(m.Install, m.Device, m.User, m.AppVersion, m.MdmEnrollment.last_sync_at)
+        .join(m.Device, m.Device.id == m.Install.device_id)
+        .join(m.MdmEnrollment, m.MdmEnrollment.device_id == m.Device.id)
+        .outerjoin(m.User, m.User.id == m.Device.user_id).outerjoin(m.AppVersion, m.AppVersion.id == m.Install.version_id)
+        .where(m.Install.app_id == app_id, m.Device.status == "approved", m.Device.id.in_(_synced()))
+        .order_by(func.lower(m.Device.name), m.Device.id))
+    return [{"device_id": d.id, "device_name": d.name, "model": d.model, "user_name": u.name if u else None,
+             "user_email": u.email if u else None, "version": o["version"], "build_version": o["build_version"],
+             "is_live": bool(v and v.status == "published"), "last_sync_at": schemas.iso(at)}
+            for i, d, u, v, at in rows for o in [out(i, v)]]

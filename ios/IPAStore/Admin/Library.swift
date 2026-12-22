@@ -65,7 +65,8 @@ struct AdminAppRow: View {
                     AppIcon(name: app.name, path: app.iconUrl, size: 48)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(app.name).font(.headline).lineLimit(1)
-                        Text([versions.first.map { "Newest \($0.version)" }, live.map { "live \($0.version)" } ?? "not published"].compactMap { $0 }.joined(separator: " · "))
+                        Text([versions.first.map { "Newest \($0.version)" }, live.map { "live \($0.version)" } ?? "not published",
+                              app.installs.flatMap { $0.devices > 0 ? "on \($0.devices) device\($0.devices == 1 ? "" : "s")" : nil }].compactMap { $0 }.joined(separator: " · "))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
@@ -104,6 +105,7 @@ struct AdminAppView: View {
     @Environment(AppModel.self) private var model
     @Environment(AdminModel.self) private var admin
     @State private var prompt: TextPrompt?
+    @State private var confirming: Confirmation?
 
     var body: some View {
         let app = admin.apps?.first { $0.id == appId }
@@ -126,14 +128,38 @@ struct AdminAppView: View {
                             .font(.subheadline).foregroundStyle(.orange)
                     }
                 }
+                if let count = app.installs { InstalledOnSection(appId: app.id, count: count, live: versions.first { $0.status == .published }?.id) }
                 settings(app)
-                Section("Versions") { ForEach(versions) { VersionRow(version: $0) } }
+                Section("Versions") {
+                    ForEach(versions) { v in
+                        VersionRow(version: v, publishAgain: v.id != versions.first?.id || v.status == .unpublished ? step(v) : nil,
+                                   run: { step in await model.act { try await admin.run(step, for: app) } },
+                                   unpublish: { confirming = unpublish(v, of: app) })
+                    }
+                }
             }
         }
         .overlay { if admin.apps != nil, app == nil { ContentUnavailableView("App Not Found", systemImage: "questionmark.app") } }
         .navigationTitle(app?.name ?? "").navigationBarTitleDisplayMode(.inline)
         .adminLoading(admin.apps != nil, polls: true) { try await admin.load({ try await $0.loadApps() }, { try await $0.loadSources() }) }
         .textPrompt($prompt)
+        .confirmation($confirming)
+    }
+
+    /// Going back to an older version: sign one that was unpublished, then publish it.
+    private func step(_ v: AppVersion) -> NextStep? {
+        switch v.status {
+        case .unpublished: .sign(v)
+        case .signed: .publish(v)
+        default: nil
+        }
+    }
+
+    private func unpublish(_ v: AppVersion, of app: AdminApp) -> Confirmation {
+        Confirmation(title: "Unpublish \(v.version)?",
+                     message: (v.status == .published ? "\(app.name) leaves the store until you publish a version again. " : "Install links for it stop working. ")
+                        + "Copies on devices stay. The signed file is deleted; you can sign it again later.",
+                     action: "Unpublish") { await model.act { try await admin.unpublish(v, of: app) } }
     }
 
     private func hint(_ app: AdminApp) -> String? {
@@ -183,8 +209,48 @@ struct AdminAppView: View {
     }
 }
 
+/// How many devices have the app, and which of those with app sync. The others are only counted: the store goes by what it
+/// delivered to them.
+private struct InstalledOnSection: View {
+    let appId: Int
+    let count: InstallCount
+    let live: Int?
+    @Environment(AppModel.self) private var model
+    @Environment(AdminModel.self) private var admin
+    @State private var installs: AppInstalls?
+
+    var body: some View {
+        let rest = count.devices - count.synced
+        Section {
+            LabeledContent("Devices", value: "\(count.devices)")
+            ForEach(installs?.on ?? []) { d in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(d.deviceName.isEmpty ? "Unnamed device" : d.deviceName).font(.headline)
+                        Text("\(d.owner) · synced \(d.lastSyncAt.full)").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    StatusBadge(d.version ?? "Older version", d.isLive ? .green : .orange)
+                        .accessibilityLabel("\(d.version ?? "Older version"), \(d.isLive ? "current" : "not current")")
+                }
+            }
+        } header: { Text("Installed On") } footer: {
+            if rest > 0 {
+                Text("\(rest) \(rest == 1 ? "device has" : "devices have") no app sync and \(rest == 1 ? "is" : "are") only counted, going by what the store delivered.")
+            }
+        }
+        .task(id: "\(count.devices)/\(count.synced)/\(live ?? 0)") {
+            guard count.synced > 0 else { installs = nil; return }
+            do { installs = try await admin.installs(of: appId) } catch { model.show(error) }
+        }
+    }
+}
+
 private struct VersionRow: View {
     let version: AppVersion
+    let publishAgain: NextStep?
+    let run: (NextStep) async -> Void
+    let unpublish: () -> Void
 
     var body: some View {
         DisclosureGroup {
@@ -192,6 +258,12 @@ private struct VersionRow: View {
                 if let e = version.error { Text(e).foregroundStyle(.red) }
                 Text(version.notes.flatMap { $0.isEmpty ? nil : $0 } ?? "No release notes.")
                 if let s = version.signedAt { Text("Signed \(s.full)").foregroundStyle(.secondary) }
+                if let step = publishAgain {
+                    AsyncButton(step == .sign(version) ? "Sign Again" : "Publish") { await run(step) }.buttonStyle(.bordered)
+                }
+                if version.status == .published || version.status == .superseded {
+                    Button("Unpublish", role: .destructive, action: unpublish).buttonStyle(.bordered)
+                }
             }
             .font(.subheadline).textSelection(.enabled)
         } label: {
@@ -202,6 +274,7 @@ private struct VersionRow: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                if version.uploaded == true { StatusBadge("Uploaded", .gray) }
                 StatusBadge(version.status)
             }
         }

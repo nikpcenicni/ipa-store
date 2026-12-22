@@ -235,3 +235,71 @@ def test_loop_survives_exceptions(env, monkeypatch):
     stop.set()
     t.join(2)
     assert not t.is_alive()
+
+
+# ---------------- a source takes over an uploaded app ----------------
+
+def uploaded(c, version="1.0", build="7"):
+    v = c.post("/api/admin/apps/upload", files={"file": ("a.ipa", make_ipa(version=version, build=build))}, headers=H).json()
+    c.post(f"/api/admin/versions/{v['id']}/sign", headers=H)
+    assert jobs.wait_all(10)
+    assert c.post(f"/api/admin/versions/{v['id']}/publish", headers=H).status_code == 200
+    return v
+
+
+def the_app(c):
+    app, = c.get("/api/admin/apps").json()
+    return app
+
+
+def test_source_takes_over_the_same_version(admin_client, remote, notes):
+    manual = uploaded(admin_client)
+    assert the_app(admin_client)["source_ids"] == [None]
+    remote.doc = doc("1.0")
+    del remote.doc["apps"][0]["versions"][0]["buildVersion"]  # like many sources
+    sid = add(admin_client).json()["id"]
+    assert sync(admin_client, sid)["new_versions"] == 0
+    app = the_app(admin_client)
+    v, = app["versions"]
+    assert app["source_ids"] == [sid]
+    assert (v["id"], v["status"], v["source_id"], v["uploaded"]) == (manual["id"], "published", sid, True)
+    assert v["download_url"]
+
+
+def test_new_versions_of_an_uploaded_app_follow_the_sources_automation(admin_client, remote, notes):
+    manual = uploaded(admin_client)
+    remote.doc = doc("1.1")
+    sid = add(admin_client, auto_sign=True, auto_publish=True).json()["id"]
+    sync(admin_client, sid)
+    assert jobs.wait_all(10)
+    app = the_app(admin_client)
+    assert app["source_ids"] == [sid]
+    assert {v["version"]: (v["status"], v["uploaded"]) for v in app["versions"]} == {
+        "1.1": ("published", False), "1.0": ("superseded", True)}
+    assert manual["id"] in [v["id"] for v in app["versions"]]
+
+
+def test_an_unchanged_source_still_claims_what_was_uploaded_since(admin_client, remote, notes):
+    """For stores that had both before this existed."""
+    remote.doc = doc("1.0")
+    sid = add(admin_client).json()["id"]
+    sync(admin_client, sid)
+    db = dbm.SessionLocal()
+    v = db.scalar(select(m.AppVersion))
+    v.source_id, v.download_url = None, None  # as an upload looked before 0.5.0
+    db.commit()
+    db.close()
+    assert the_app(admin_client)["source_ids"] == [None]
+    assert sync(admin_client, sid)["not_modified"] is True
+    app = the_app(admin_client)
+    assert app["source_ids"] == [sid] and app["versions"][0]["uploaded"] is True
+
+
+def test_deleting_the_source_brings_it_back_to_the_uploads(admin_client, remote, notes):
+    uploaded(admin_client)
+    remote.doc = doc("1.1")
+    sid = add(admin_client).json()["id"]
+    sync(admin_client, sid)
+    assert admin_client.delete(f"/api/admin/sources/{sid}", headers=H).status_code == 204
+    app = the_app(admin_client)
+    assert app["source_ids"] == [None] and {v["version"]: v["uploaded"] for v in app["versions"]} == {"1.1": False, "1.0": True}

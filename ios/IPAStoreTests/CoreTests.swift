@@ -56,6 +56,9 @@ struct VersionOrderTests {
     @Test func sortsByVersionThenBuildThenId() {
         let v = [version("1.9", id: 1), version("1.10", build: "2", id: 2), version("1.10", build: "10", id: 3), version("1.10", build: "10", id: 4)]
         #expect(VersionOrder.newestFirst(v).map(\.id) == [4, 3, 2, 1])
+        // a final release after its candidates, before its build number is known
+        let final = version("1.10", build: nil, id: 9, status: .new)
+        #expect(VersionOrder.newestFirst(v + [final]).first?.id == 9)
     }
 }
 
@@ -127,6 +130,14 @@ struct CatalogTests {
         #expect(Catalog.filter(apps, query: " ALPHA ", category: .all).map(\.id) == [2])
         #expect(Catalog.filter(apps, query: "", category: .uncategorized).map(\.id) == [3])
         #expect(Catalog.categories(in: apps) == [.category(.games), .uncategorized])
+    }
+
+    @Test func installFilter() {
+        let status: [Int: InstallStatus] = [1: .installed, 2: .notInstalled, 3: .update(from: "0.9")]
+        let of = { (a: StoreApp) in status[a.id]! }
+        #expect(InstallFilter.installed.apply(apps, status: of).map(\.id) == [3, 1])  // updates first
+        #expect(InstallFilter.notInstalled.apply(apps, status: of).map(\.id) == [2])
+        #expect(InstallFilter.all.apply(apps, status: of).map(\.id) == [1, 2, 3])
     }
 
     @Test func nextStepLooksAtTheNewestVersionOnly() {

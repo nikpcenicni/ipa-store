@@ -139,7 +139,7 @@ def mark_installed(app_id: int, body: InstallIn, user: m.User = Depends(require_
     ver = None
     if body.version_id is not None:
         ver = db.get(m.AppVersion, body.version_id)
-        if ver is None or ver.app_id != app_id or ver.status not in ("published", "superseded"):
+        if ver is None or ver.app_id != app_id or ver.status not in installs.RELEASED:
             raise HTTPException(404, "version not found")
     return installs.out(installs.save(db, d.id, app_id, ver), ver)
 

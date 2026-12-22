@@ -9,11 +9,11 @@ from ..config import settings
 from ..db import get_db
 from ..deps import admin_deps, require_admin
 from .. import models as m, schemas
-from ..services import audit, autosync, github, icons, jobs, publish as publishing, source_sync, ipa_info, versions as vsort
+from ..services import audit, autosync, github, icons, installs, jobs, publish as publishing, source_sync, ipa_info, versions as vsort
 
 router = APIRouter(prefix="/api/admin", dependencies=admin_deps)
 
-VERSION_STATUSES = {"new", "downloading", "signing", "signed", "published", "superseded", "failed"}
+VERSION_STATUSES = {"new", "downloading", "signing", "signed", "published", "superseded", "unpublished", "failed"}
 
 
 @router.get("/sources")
@@ -129,6 +129,11 @@ def github_preview(body: schemas.GithubPreviewIn):
         raise HTTPException(502, str(e))
 
 
+def _feeds(db) -> dict[int, int]:
+    """app id -> the GitHub source linked to it, which may not have a version of it yet."""
+    return dict(db.execute(select(m.Source.app_id, m.Source.id).where(m.Source.app_id.is_not(None))).all())
+
+
 @router.get("/apps")
 def list_apps(db: Session = Depends(get_db)):
     by_app: dict[int, list] = {}
@@ -136,7 +141,15 @@ def list_apps(db: Session = Depends(get_db)):
         by_app.setdefault(v.app_id, []).append(v)
     apps = db.scalars(select(m.App).where(m.App.id.in_(list(by_app)))).all() if by_app else []
     apps = sorted(apps, key=lambda a: ((a.name or a.bundle_id).lower(), a.id))
-    return [schemas.admin_app_out(a, vsort.newest_first(by_app[a.id])) for a in apps]
+    counts, feeds = installs.counts(db), _feeds(db)
+    return [schemas.admin_app_out(a, vsort.newest_first(by_app[a.id]), counts.get(a.id), feeds.get(a.id)) for a in apps]
+
+
+@router.get("/apps/{app_id}/installs")
+def app_installs(app_id: int, db: Session = Depends(get_db)):
+    if db.get(m.App, app_id) is None:
+        raise HTTPException(404, "app not found")
+    return (installs.counts(db).get(app_id) or {"devices": 0, "synced": 0}) | {"on": installs.synced_devices(db, app_id)}
 
 
 @router.patch("/apps/{app_id}")
@@ -170,7 +183,7 @@ def update_app(app_id: int, body: schemas.AppPatch, admin: m.User = Depends(requ
         if changed:  # the next sign uses it; resign_needed tells the admin until then
             audit.record(db, admin, "app.signing_bundle_id", str(a.id), val or "(cleared)")
     db.commit()
-    return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)))
+    return schemas.admin_app_out(a, vsort.newest_first(list(a.versions)), installs.counts(db).get(a.id), _feeds(db).get(a.id))
 
 
 @router.get("/apps/{app_id}/icon")
@@ -219,6 +232,23 @@ def publish(version_id: int, admin: m.User = Depends(require_admin), db: Session
     return schemas.version_out(v)
 
 
+@router.post("/versions/{version_id}/unpublish")
+def unpublish(version_id: int, admin: m.User = Depends(require_admin), db: Session = Depends(get_db)):
+    v = db.get(m.AppVersion, version_id)
+    if v is None:
+        raise HTTPException(404, "version not found")
+    if v.status not in ("published", "superseded"):
+        raise HTTPException(409, "only published versions can be unpublished")
+    # a re-sign of everything signs published versions too, and would put the file back
+    if db.scalar(select(m.SignJob.id).where(m.SignJob.status.in_(("queued", "running")),
+                                            (m.SignJob.target_version_id == v.id) | (m.SignJob.kind == "resign_all")).limit(1)):
+        raise HTTPException(409, "a job is signing it; try again when it has finished")
+    was = v.status
+    publishing.unpublish(db, v)
+    audit.record(db, admin, "version.unpublish", str(v.id), f"{v.app.name or v.app.bundle_id} {v.version}, was {was}")
+    return schemas.version_out(v)
+
+
 @router.post("/apps/upload", status_code=201)
 def upload(file: UploadFile = File(...), admin: m.User = Depends(require_admin), db: Session = Depends(get_db)):
     raw_dir = os.path.join(settings.storage_dir, "raw")
@@ -259,7 +289,7 @@ def upload(file: UploadFile = File(...), admin: m.User = Depends(require_admin),
         db.rollback()
         raise HTTPException(409, "this version already exists")
     v = m.AppVersion(app_id=app.id, version=info["version"], build_version=info["build_version"],
-                     status="new", size=size, sha256=sha)
+                     status="new", size=size, sha256=sha, uploaded=True)
     db.add(v)
     db.commit()
     icons.from_ipa(db, app.id, final)

@@ -10,6 +10,7 @@ FastAPI + SQLite + OIDC (Authlib) + zsign, React SPA, Caddy with Let's Encrypt.
 - Apps come from manual IPA upload, AltStore-format sources or GitHub releases (allowlisted hosts only), are signed with zsign, and install via `itms-services://`.
   Sources sync on a schedule, and each one can sign and publish new versions by itself.
 - An optional native app for iPhone and iPad ([guide](docs/install/10-ios-app.md)) does the same, admin pages included. The store signs it like any other app.
+- Knows what is installed on each registered device, from its own deliveries or, with the optional [app sync](docs/install/11-app-sync.md) profile, from the device itself.
 - Admins get an audit log with CSV export, and warnings before the certificate or profile expires.
 
 **Website and docs: https://pcenicni.dev/ipa-store/**
@@ -19,7 +20,13 @@ FastAPI + SQLite + OIDC (Authlib) + zsign, React SPA, Caddy with Let's Encrypt.
 |---|---|---|
 | <img src="docs/screenshots/1-apps-iphone.png" width="240"> | <img src="docs/screenshots/2-install-iphone.png" width="240"> | <img src="docs/screenshots/3-register-iphone.png" width="240"> |
 
-Admin: [devices](docs/screenshots/4-admin-devices.png) · [sources](docs/screenshots/5-admin-sources.png) · [a source and its automation](docs/screenshots/8-admin-source.png) · [an app and its settings](docs/screenshots/7-admin-app.png) · [audit log](docs/screenshots/9-admin-audit.png)
+The native app, with its admin pages on iPhone and iPad:
+
+| Apps | An app | Library (admin) | Devices on iPad (admin) |
+|---|---|---|---|
+| <img src="docs/screenshots/10-app-apps-iphone.png" width="180"> | <img src="docs/screenshots/11-app-detail-iphone.png" width="180"> | <img src="docs/screenshots/12-app-admin-iphone.png" width="180"> | <img src="docs/screenshots/13-app-admin-ipad.png" width="300"> |
+
+Admin on the web: [devices](docs/screenshots/4-admin-devices.png) · [sources](docs/screenshots/5-admin-sources.png) · [a source and its automation](docs/screenshots/8-admin-source.png) · [an app and its settings](docs/screenshots/7-admin-app.png) · [audit log](docs/screenshots/9-admin-audit.png)
 
 Apps in [dark mode](docs/screenshots/6-apps-iphone-dark.png). The people, devices and apps shown are made up.
 

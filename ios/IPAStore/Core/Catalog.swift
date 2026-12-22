@@ -24,6 +24,20 @@ enum CategoryFilter: Hashable, Sendable {
     func matches(_ app: StoreApp) -> Bool { self == .all || self == CategoryFilter(app.category) }
 }
 
+enum InstallFilter: String, CaseIterable, Identifiable {
+    case all = "All", installed = "Installed", notInstalled = "Not Installed"
+    var id: String { rawValue }
+
+    /// Installed apps start with the ones that need something.
+    func apply(_ apps: [StoreApp], status: (StoreApp) -> InstallStatus) -> [StoreApp] {
+        switch self {
+        case .all: apps
+        case .installed: apps.filter { status($0).needsAttention } + apps.filter { status($0) == .installed }
+        case .notInstalled: apps.filter { status($0) == .notInstalled }
+        }
+    }
+}
+
 enum AppSort: String, CaseIterable, Identifiable {
     case name = "Name", rating = "Top Rated", updated = "Recently Updated"
     var id: String { rawValue }
@@ -70,7 +84,7 @@ enum NextStep: Equatable {
         case .downloading, .signing: self = .busy(v)
         case .signed: self = .publish(v)
         case .published: self = .live(v)
-        case .superseded, .unknown: self = .none
+        case .superseded, .unpublished, .unknown: self = .none
         }
     }
 

@@ -5,18 +5,26 @@ struct AppsView: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.horizontalSizeClass) private var width
     @State private var query = ""
+    @State private var filter = InstallFilter.all
     @AppStorage("appSort") private var sort: AppSort = .name
 
     var body: some View {
         @Bindable var navigator = navigator
         let all = model.apps ?? []
         let categories = Catalog.categories(in: all)
-        let list = Catalog.sort(Catalog.filter(all, query: query, category: navigator.category), by: sort)
-        let grouped = navigator.category == .all && query.isEmpty && sort == .name && categories.count > 1
+        // without knowing the device, nothing could be told apart
+        let canFilter = model.thisDevice?.device != nil
+        let show = canFilter ? filter : .all
+        let list = show.apply(Catalog.sort(Catalog.filter(all, query: query, category: navigator.category), by: sort), status: model.status)
+        let grouped = navigator.category == .all && show == .all && query.isEmpty && sort == .name && categories.count > 1
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 DeviceNotice()
                 if model.apps != nil, let error = model.loadError { Banner(.error, title: "Couldn’t refresh", error) }
+                if canFilter {
+                    Picker("Show", selection: $filter) { ForEach(InstallFilter.allCases) { Text($0.rawValue).tag($0) } }
+                        .pickerStyle(.segmented).frame(maxWidth: 480)
+                }
                 // the sidebar lists the categories on iPad
                 if width != .regular, categories.count > 1 { CategoryChips(categories: categories, selection: $navigator.category) }
                 if grouped {
@@ -39,6 +47,11 @@ struct AppsView: View {
                     ContentUnavailableView.search(text: query)
                 } else if all.isEmpty {
                     ContentUnavailableView("No Apps Yet", systemImage: "square.grid.2x2", description: Text("An admin hasn’t published any apps."))
+                } else if show == .installed {
+                    ContentUnavailableView("Nothing Installed", systemImage: "square.dashed",
+                                           description: Text("No app from here is on this device. If one is missing, mark it under Updates."))
+                } else if show == .notInstalled {
+                    ContentUnavailableView("You Have Them All", systemImage: "checkmark.circle")
                 } else {
                     ContentUnavailableView("Nothing in \(navigator.category.label)", systemImage: navigator.category.symbol)
                 }

@@ -231,6 +231,7 @@ details.card > summary { cursor:pointer; }
 .section-head h2 { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
 .pill { flex:none; min-width:84px; min-height:34px; padding:0 14px; border:0; border-radius:99px; font-weight:700; font-size:13px; background:var(--neutralbg); color:var(--neutral); }
 .pill.go { background:var(--newbg); color:var(--new); }
+.pill.update { background:var(--accent); color:var(--accentfg); }
 .pill.busy { background:var(--warnbg); color:var(--warn); }
 .pill:disabled { cursor:default; }
 .detail-band { padding:24px; border-bottom:1px solid var(--line); background:var(--accentbg); display:flex; flex-wrap:wrap; gap:18px; align-items:center; }

@@ -12,10 +12,12 @@ export interface ImportResult {
   imported: number; skipped: { udid: string; reason: string }[]; job_id: number | null; quota: Quota;
 }
 export interface BulkAssignResult { assigned: number; claimed: number; skipped: { udid: string; reason: string }[] }
-export type VersionStatus = 'new' | 'downloading' | 'signing' | 'signed' | 'published' | 'superseded' | 'failed';
+export type VersionStatus = 'new' | 'downloading' | 'signing' | 'signed' | 'published' | 'superseded' | 'unpublished' | 'failed';
 export interface Version {
   id: number; app_id: number; version: string; build_version: string | null; status: VersionStatus;
   size: number | null; sha256: string | null; source_id: number | null; download_url: string | null;
+  /** An admin uploaded its file, also when a source has taken it over since. */
+  uploaded: boolean;
   created_at: string; signed_at: string | null; error: string | null; app_name?: string;
   notes: string | null; released_at: string | null;
   /** Bundle ID the signed file carries; null = not signed yet, or signed before this existed (the app's bundle_id). */
@@ -56,13 +58,22 @@ export interface GithubPreview {
   repo: string; releases: number; matching: number;
   items: { tag: string; version: string; asset: string; size: number | null; published_at: string | null; prerelease: boolean }[];
 }
-/** An app with all its versions, newest first (admin only). source_ids: null = uploaded. */
+/** An app with all its versions, newest first (admin only). source_ids: [null] = uploaded, and no source feeds it. */
 export interface AdminApp {
   id: number; bundle_id: string; name: string; developer: string | null; icon_url: string | null;
   description: string | null; replaces_app: string | null; source_ids: (number | null)[]; versions: Version[];
   category: Category | null; source_category: Category | null; category_override: boolean;
   /** Bundle ID to sign under instead of bundle_id (zsign -b). resign_needed: a signed file carries another id. */
   signing_bundle_id: string | null; resign_needed: boolean;
+  /** Approved devices that have it; synced = read from the device by app sync. */
+  installs: { devices: number; synced: number };
+}
+export interface Install {
+  app_id: number; version_id: number | null; version: string | null; build_version: string | null; signed_at: string | null; installed_at: string;
+}
+export interface InstalledOn {
+  device_id: number; device_name: string; model: string; user_name: string | null; user_email: string | null;
+  version: string | null; build_version: string | null; is_live: boolean; last_sync_at: string;
 }
 export interface UserSummary {
   id: number; email: string; name: string | null; is_admin: boolean; created_at: string; last_login_at: string | null;
@@ -170,12 +181,15 @@ export const api = {
   resolveReport: (id: number, note: string) =>
     request<Report>(`/api/admin/reports/${id}/resolve`, { method: 'POST', ...json({ note: note.trim() || null }) }),
   reopenReport: (id: number) => request<Report>(`/api/admin/reports/${id}/reopen`, { method: 'POST' }),
+  unpublishVersion: (id: number) => request<Version>(`/api/admin/versions/${id}/unpublish`, { method: 'POST' }),
   adminDeleteReview: (id: number) => request<void>(`/api/admin/reviews/${id}`, { method: 'DELETE' }),
   installLink: (id: number | string, deviceId: number | null = null) =>
     request<{ itms_url: string; manifest_url: string; expires_at: string }>(`/api/apps/${id}/install-link`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device_id: deviceId }),
     }),
   installDevice: (token: string) => request<{ device_id: number | null }>(`/api/install-device?t=${encodeURIComponent(token)}`),
+  installs: (deviceId: number) => request<Install[]>(`/api/installs?device_id=${deviceId}`),
+  appInstalls: (id: number) => request<{ devices: number; synced: number; on: InstalledOn[] }>(`/api/admin/apps/${id}/installs`),
   appSync: () => request<{ available: boolean }>('/api/app-sync'),
   adminDevices: () => request<{ devices: Device[]; quota: Quota }>('/api/admin/devices'),
   approve: (id: number) =>

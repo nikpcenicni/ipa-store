@@ -56,6 +56,7 @@ struct StatusBadge: View {
         case .signed: self.init("Signed", .purple)
         case .published: self.init("Live", .green)
         case .superseded: self.init("Superseded", .gray)
+        case .unpublished: self.init("Unpublished", .gray)
         case .failed: self.init("Failed", .red)
         case .unknown: self.init("Unknown", .gray)
         }

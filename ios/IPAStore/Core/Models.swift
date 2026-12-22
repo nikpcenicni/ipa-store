@@ -70,7 +70,7 @@ struct RatingSummary: Decodable, Equatable, Sendable {
 }
 
 enum VersionStatus: String, LenientEnum {
-    case new, downloading, signing, signed, published, superseded, failed, unknown
+    case new, downloading, signing, signed, published, superseded, unpublished, failed, unknown
     var isBusy: Bool { self == .downloading || self == .signing }
 }
 
@@ -87,6 +87,10 @@ struct AppVersion: Decodable, Equatable, Identifiable, Sendable {
     let error: String?
     let notes: String?
     let signedBundleId: String?
+    /// nil until the file was downloaded.
+    var sha256: String? = nil
+    /// An admin uploaded its file, also when a source has taken it over since.
+    var uploaded: Bool? = nil
 }
 
 struct StoreApp: Decodable, Equatable, Identifiable, Sendable {
@@ -224,6 +228,32 @@ struct AdminApp: Decodable, Equatable, Identifiable, Sendable {
     let versions: [AppVersion]
     let signingBundleId: String?
     let resignNeeded: Bool
+    /// nil from a store before 0.5.0.
+    var installs: InstallCount? = nil
+}
+
+/// On how many approved devices an app is; `synced` of them reported it through app sync.
+struct InstallCount: Decodable, Equatable, Sendable {
+    let devices: Int
+    let synced: Int
+}
+
+struct AppInstalls: Decodable, Sendable {
+    struct On: Decodable, Equatable, Identifiable, Sendable {
+        let deviceId: Int
+        let deviceName: String
+        let model: String
+        let userName: String?
+        let userEmail: String?
+        let version: String?
+        let isLive: Bool
+        let lastSyncAt: Date
+        var id: Int { deviceId }
+        var owner: String { [userName, userEmail].compactMap { $0 }.first { !$0.isEmpty } ?? "No owner" }
+    }
+    let devices: Int
+    let synced: Int
+    let on: [On]
 }
 
 enum SourceKind: String, LenientEnum { case altstore, github, unknown }
