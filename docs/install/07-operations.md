@@ -7,6 +7,7 @@
 | IPAs | `/storage/raw`, `/storage/signed` (`storage` volume / PVC) | nice to have: raw IPAs can be re-uploaded or re-synced, signed ones regenerated |
 | `dist.p12` + password, Apple account access | offline / password manager | **critical** |
 | App Store Connect API key (`AuthKey.p8`), and `/data/signing` if the store generated the certificate | password manager / included in the data volume backup | **critical** when automation is on |
+| `mdm-push.pem` + `mdm-push.key`, and which Apple Account made them (with [app sync](11-app-sync.md)) | password manager | **critical** when app sync is on: a new certificate instead of a renewed one means every user installs the profile again |
 | `.env` or values + Secrets | host / your secret store | important |
 
 ### Back up (Docker Compose)
@@ -67,6 +68,7 @@ Jobs that were `queued` or `running` when the backend stopped are marked **faile
 |---|---|---|
 | Apple Distribution certificate | 1 year | New CSR → new certificate → new `dist.p12` ([02](02-apple-signing.md)). Edit the Ad Hoc profile to use the new certificate and download it. Replace **both** files, update `P12_PASSWORD` if it changed, restart the backend, then **Re-sign all apps**. |
 | Ad Hoc profile | 1 year (or until the certificate expires) | Edit → Save → Download → replace → **Re-sign all apps** |
+| MDM push certificate (only with app sync) | 1 year | **Renew** it at identity.apple.com with the **same Apple Account** and replace the file ([11](11-app-sync.md#renewing-every-year)). The store does not warn about this one: put it in your calendar. |
 | Apple Developer membership | 1 year | At renewal Apple lets you remove devices to free slots. Disable those devices in the store **before** renewing, and remove them in the portal during renewal. |
 | Let's Encrypt | 90 days | Automatic (Caddy / cert-manager). Check `docker compose logs caddy` or `kubectl get certificate`. |
 
@@ -92,6 +94,14 @@ The store warns before the certificate or the profile expires, on every admin pa
 - **Assign** moves a device to another account or, with an empty email, unassigns it. It never changes the device's status, so no re-sign is needed.
 - **Assign owners** (under *Import existing devices*) takes a `udid,email` file. It never moves a device that already has an owner; use **Assign** on that device instead.
 - Every import, assignment and link is in the audit log (`device.import`, `device.assign`, `device.unassign`, `device.link`).
+
+## Installed apps
+- The store records which version it delivered to which registered device, and users can correct it. **Admin → Sources → an app** shows on how many approved devices it is. Devices with [app sync](11-app-sync.md) are listed by name, with the version they reported; the others are only counted, because an app may have been deleted since.
+- Records belong to the device: they stay with it when it moves to another account.
+
+## Uploads and sources
+- An app you upload by hand is listed under **Manual uploads** until a source feeds it: an AltStore source that lists its bundle ID, or a GitHub repository linked to it or found to be the same app. From then on it is listed under that source only, the source's automation applies to its new versions, and the versions you uploaded are marked **Uploaded**.
+- Deleting the source moves the app, with every version, back to **Manual uploads**.
 
 ## Automatic source sync
 - Every source is synced 5 minutes after start-up and then every `SOURCE_SYNC_HOURS` (Helm `config.sourceSyncHours`, 6 by default). A round is skipped while any job is queued or running and tried again 10 minutes later. `0` turns it off; **Sync now** always works. The source page shows the last automatic sync and when the next one is due.
@@ -153,6 +163,8 @@ Failures to notify are logged and never block the action.
   actor's email, text in the target or detail (a UDID, an id, a URL) and a date range in UTC, and **Load more** for older
   entries. **Download CSV** exports every entry matching the filters (`GET /api/admin/audit.csv`); cells that a
   spreadsheet would run as a formula start with `'`.
+- Unpublishing (`version.unpublish`) and app sync profiles being installed or removed (`device.app_sync_on`,
+  `device.app_sync_off`) are recorded too. What app sync finds on a device is not.
 - Entries never hold tokens, passwords, keys, certificates or profiles. Source URLs are recorded without user info
   or query string.
 
@@ -160,7 +172,7 @@ Failures to notify are logged and never block the action.
 The backend limits `/auth/*` (login and callback), `/register/profile` and `/register/udid` to `RATE_LIMIT_PER_MINUTE`
 requests per client IP per rolling minute (default 30, Helm `config.rateLimitPerMinute`; `0` turns it off). Beyond it
 the client gets `429 Too Many Requests` with `Retry-After`, and `ipa_store_rate_limited_total{route}` goes up. A login
-is two requests and an enrollment two or three, so people are not affected; it slows down scripted guessing.
+is two requests, one in the iPhone and iPad app four, and an enrollment two or three, so people are not affected; it slows down scripted guessing.
 
 - It works the same with Compose and Kubernetes, because the backend does it, not the proxy.
 - The client IP is the last `X-Forwarded-For` entry, the address Caddy or your ingress saw. That is only right while
@@ -179,4 +191,5 @@ is two requests and an enrollment two or three, so people are not affected; it s
 - [ ] `/metrics` not reachable from the internet
 - [ ] `RATE_LIMIT_PER_MINUTE` is not `0`, and the backend is reachable only through the proxy (Helm: `networkPolicy.enabled`)
 - [ ] Look through Admin → Audit now and then for approvals, assignments and sources you do not recognise
+- [ ] `APP_TOKEN_MAX_AGE` fits you: someone removed at the IdP keeps using the iPhone and iPad app until it runs out
 - [ ] Backups are taken **and** a restore has been tested

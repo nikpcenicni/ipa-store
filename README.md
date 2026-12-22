@@ -22,7 +22,7 @@ FastAPI + SQLite + OIDC (Authlib) + zsign, React SPA, Caddy with Let's Encrypt.
 
 The native app, with its admin pages on iPhone and iPad:
 
-| Apps | An app | Library (admin) | Devices on iPad (admin) |
+| Apps | An app | Where an app is installed (admin) | The same on iPad |
 |---|---|---|---|
 | <img src="docs/screenshots/10-app-apps-iphone.png" width="180"> | <img src="docs/screenshots/11-app-detail-iphone.png" width="180"> | <img src="docs/screenshots/12-app-admin-iphone.png" width="180"> | <img src="docs/screenshots/13-app-admin-ipad.png" width="300"> |
 

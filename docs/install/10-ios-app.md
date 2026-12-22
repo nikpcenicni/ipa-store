@@ -1,6 +1,6 @@
 # iPhone and iPad app
 
-An optional native app that works as the store on the device: browse, install and update apps, write reviews, report problems, and for admins, run the store. It needs iOS or iPadOS 17 or later, and a store at least as new as the app (it needs the store's [app sign-in](../api-contract.md#app-sign-in-iphone-and-ipad-app)).
+An optional native app that works as the store on the device: browse, install and update apps, write reviews, report problems, and for admins, run the store. One app holds several accounts. It needs iOS or iPadOS 17 or later, and a store at least as new as the app (it needs the store's [app sign-in](../api-contract.md#app-sign-in-iphone-and-ipad-app)).
 
 It comes unsigned, as `IPA-Store-X.Y.Z.ipa` on every [release](https://github.com/nikpcenicni/ipa-store/releases). Your store signs it with your certificate and profile, so it runs on your approved devices like every other app. Nothing changes at Apple or at your identity provider: a wildcard App ID covers it, and it uses the same login.
 
@@ -22,6 +22,7 @@ To get release candidates too, tick **Include pre-releases** when you add the so
 3. Tap **Sign In** and allow the app to use your store's site. If you are already signed in at your identity provider in Safari, there is nothing to type. **Use a different account** starts from an empty browser instead.
 
 ## What to expect
+- **Apps** can show everything, only what is **Installed** (updates first) or what is **Not Installed**.
 - **Installing** hands over to iOS, which asks to confirm and shows the progress on the Home Screen, exactly as from Safari.
 - **Updates** are listed for the apps this device got from the store, whether from Safari or from the app. iOS does not let an app see what else is installed, so the store keeps a record per registered device of the versions it delivered. It can't see an app being deleted: correct that under **On this device** on the app's page.
 - With [app sync](11-app-sync.md) set up, the device itself reports what is installed and none of the corrections below are needed.
@@ -39,7 +40,7 @@ For example a personal and an admin account, or accounts at two stores. **Accoun
 - When admin access has to be renewed and the identity provider signs in another person, nothing changes, and the next try asks who you are.
 
 ## Admin pages
-Admins (the same OIDC group as on the web) get devices, library, sources, reports, signing, jobs, people and the audit log. Importing devices, assigning them in bulk, downloading the Apple import file and generating a certificate stay on the web.
+Admins (the same OIDC group as on the web) get devices, library (sign, publish, unpublish, upload, and where each app is installed), sources, reports, signing, jobs, people and the audit log. Importing devices, assigning them in bulk, downloading the Apple import file and generating a certificate stay on the web.
 
 ## How long a sign-in lasts
 | Setting | Default | Applies to |

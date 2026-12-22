@@ -1,4 +1,4 @@
-import { ArrowRight, Boxes, Cpu, LayoutGrid, PenTool, Server, Smartphone } from "lucide-react"
+import { ArrowRight, AppWindow, Boxes, CircleCheck, Cpu, History, LayoutGrid, PenTool, Server, Smartphone } from "lucide-react"
 import { Reveal } from "@/components/Reveal"
 import { SectionHeading } from "@/components/SectionHeading"
 import { cn, focus } from "@/cn"
@@ -11,6 +11,9 @@ const icons: Record<FeatureIcon, typeof Boxes> = {
   automation: Cpu,
   catalog: LayoutGrid,
   operations: Server,
+  app: AppWindow,
+  installed: CircleCheck,
+  versions: History,
 }
 
 export function Features() {

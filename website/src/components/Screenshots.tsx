@@ -3,8 +3,9 @@ import { Phone } from "@/components/Phone"
 import { Reveal } from "@/components/Reveal"
 import { SectionHeading } from "@/components/SectionHeading"
 import { cn, focus } from "@/cn"
-import { admin, phone } from "@/shots"
+import { admin, native, phone } from "@/shots"
 
+const nativePhones = [native.apps, native.app, native.admin]
 const phones = [phone.apps, phone.install, phone.register, phone.appsDark]
 
 export function Screenshots() {
@@ -37,6 +38,29 @@ export function Screenshots() {
               </figure>
             </Reveal>
           ))}
+        </ul>
+
+        <Reveal className="mt-14">
+          <h3 className="text-2xl tracking-[-0.02em]">The iPhone and iPad app</h3>
+          <p className="mt-2 max-w-2xl text-muted-foreground">Optional, and signed by your store like any other app. Admins get their pages in it too.</p>
+        </Reveal>
+        <ul role="list" className="-mx-5 mt-5 flex snap-x snap-mandatory items-center gap-5 overflow-x-auto px-5 pb-4 sm:-mx-8 sm:px-8 lg:mx-0 lg:grid lg:grid-cols-[1fr_1fr_1fr_1.65fr] lg:overflow-visible lg:px-0">
+          {nativePhones.map((s, i) => (
+            <Reveal as="li" key={s.caption} delay={i * 90} className="w-[62%] max-w-[250px] shrink-0 snap-center sm:w-[40%] lg:w-auto lg:max-w-none">
+              <figure>
+                <Phone shot={s} />
+                <figcaption className="mt-3 text-center text-[15px] text-muted-foreground">{s.caption}</figcaption>
+              </figure>
+            </Reveal>
+          ))}
+          <Reveal as="li" delay={270} className="w-[86%] max-w-[420px] shrink-0 snap-center sm:w-[60%] lg:w-auto lg:max-w-none">
+            <figure>
+              <div className="rounded-[1.6rem] border-[8px] border-[#1d1f24] bg-black shadow-2xl shadow-black/30">
+                <img src={native.ipad.src} width={native.ipad.width} height={native.ipad.height} alt={native.ipad.alt} decoding="async" className="block h-auto w-full rounded-[1.1rem]" />
+              </div>
+              <figcaption className="mt-3 text-center text-[15px] text-muted-foreground">{native.ipad.caption}</figcaption>
+            </figure>
+          </Reveal>
         </ul>
 
         <Reveal className="mt-14">

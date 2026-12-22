@@ -162,6 +162,9 @@ No ingress or route enabled? NOTES.txt prints the same table so you can wire up 
 
 ## Replacing the profile after approving devices
 Only needed without App Store Connect automation.
+
+> These commands replace the **whole** Secret. Add every other file yours holds, or it is gone: `--from-file=AuthKey.p8=…` with App Store Connect automation, and `--from-file=mdm-push.pem=… --from-file=mdm-push.key=…` with [app sync](11-app-sync.md). `kubectl -n ipa-store describe secret ipa-store-certs` lists what is in it.
+
 ```bash
 kubectl -n ipa-store create secret generic ipa-store-certs \
   --from-file=dist.p12=./dist.p12 --from-file=adhoc.mobileprovision=./adhoc.mobileprovision \
@@ -171,6 +174,7 @@ kubectl -n ipa-store exec deploy/ipa-store-backend -- sha256sum /certs/adhoc.mob
 Then click **Admin → Sources → Re-sign all apps**. Admin pages also show a reminder with the same button until every published app is signed with the new profile.
 
 ## Optional: App Store Connect automation
+As above, this replaces the whole Secret: include the app sync files too if you use it.
 ```bash
 kubectl -n ipa-store create secret generic ipa-store-certs \
   --from-file=AuthKey.p8=./AuthKey_ABC123DEFG.p8 \
@@ -189,6 +193,15 @@ persistence:
   data: {enabled: true}                              # generated profile/.p12 live in /data/signing
 ```
 With automation on, the whole certs Secret is mounted, so `dist.p12` and `adhoc.mobileprovision` are optional: the store can generate both. You no longer need to replace the profile Secret after approvals. See [02 §2.7](02-apple-signing.md#27-optional-automate-with-the-app-store-connect-api).
+
+## Optional: app sync
+```yaml
+config:
+  mdm:
+    enabled: true
+    syncHours: 24
+```
+The certs Secret must also hold `mdm-push.pem` and `mdm-push.key`. The guide, with how to get them: [11-app-sync.md](11-app-sync.md).
 
 ## Metrics
 ```yaml
