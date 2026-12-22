@@ -87,6 +87,8 @@ config:
   deviceWarn: 80
   installTokenTtl: 3600
   regTokenTtl: 900
+  # Refuse an enrollment that is not signed by an Apple device. false = accept it, marked as not verified for the admins
+  enrollRequireSignature: false
   # Seconds a login lasts, however active the user is. Admin rights are re-read at login.
   sessionMaxAge: 43200
   # Seconds a sign-in of the iPhone/iPad app lasts (30 days). Its admin pages still follow sessionMaxAge.

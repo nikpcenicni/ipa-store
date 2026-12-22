@@ -12,6 +12,7 @@ router = APIRouter(prefix="/api/admin/signing", dependencies=admin_deps)
 class ExpiryIn(BaseModel):
     certificate_expires_at: str | None = None
     profile_expires_at: str | None = None
+    push_certificate_expires_at: str | None = None
 
 
 @router.get("/status")

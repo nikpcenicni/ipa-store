@@ -175,5 +175,8 @@ struct DecodingTests {
                               profilePresent: true, profileChanged: true, lastResignAt: nil)
         #expect(SigningAlert.all(s).map(\.id) == ["certificate", "profile", "changed"])
         #expect(SigningAlert.all(s)[1].text.contains("in 1 day."))
+        var synced = s
+        synced.pushCertificate = expiry(20, warning: true)
+        #expect(SigningAlert.all(synced).map(\.id) == ["certificate", "profile", "push", "changed"])
     }
 }

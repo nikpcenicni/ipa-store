@@ -5,6 +5,8 @@ export interface Device {
   /** Only in the user's own list: set while the app sync profile is installed. */
   app_sync?: { last_sync_at: string | null } | null;
   id: number; udid: string; name: string | null; model: string | null; os_version: string | null; ios_version: string | null;
+  /** Its last enrollment was signed by an Apple device; null = imported, or enrolled before 0.6. */
+  udid_verified: boolean | null;
   serial: string | null; status: DeviceStatus; user_id: number | null; created_at: string;
   approved_at: string | null; user_email?: string | null; claim_email?: string | null;
 }
@@ -78,6 +80,11 @@ export interface InstalledOn {
 export interface UserSummary {
   id: number; email: string; name: string | null; is_admin: boolean; created_at: string; last_login_at: string | null;
   devices: Record<DeviceStatus, number>;
+  app_sign_ins: number;
+}
+/** A sign-in of the iPhone and iPad app. */
+export interface AppSignIn {
+  id: number; device_model: string | null; created_at: string; last_used_at: string | null; expires_at: string; current: boolean;
 }
 export interface Job {
   id: number; kind: 'sign' | 'resign_all' | 'apple_sync' | 'apple_certificate'; status: 'queued' | 'running' | 'succeeded' | 'failed';
@@ -152,10 +159,14 @@ export interface SigningExpiry {
 }
 export interface SigningStatus {
   warn_days: number; certificate: SigningExpiry; profile: SigningExpiry;
+  /** The MDM push certificate of app sync; null while app sync is off. */
+  push_certificate: SigningExpiry | null;
   profile_present: boolean; profile_changed: boolean; last_resign_at: string | null;
 }
 /** Only the keys present are changed; null clears a date. Dates are ISO-8601 (YYYY-MM-DD). */
-export interface SigningExpiryIn { certificate_expires_at?: string | null; profile_expires_at?: string | null }
+export interface SigningExpiryIn {
+  certificate_expires_at?: string | null; profile_expires_at?: string | null; push_certificate_expires_at?: string | null;
+}
 
 const json = (body: unknown): RequestInit => ({
   headers: { 'Content-Type': 'application/json' },
@@ -232,6 +243,11 @@ export const api = {
   updateApp: (id: number, body: { replaces_app?: string | null; category?: Category | null; signing_bundle_id?: string | null }) =>
     request<AdminApp>(`/api/admin/apps/${id}`, { method: 'PATCH', ...json(body) }),
   users: () => request<UserSummary[]>('/api/admin/users'),
+  appSignIns: () => request<AppSignIn[]>('/api/app-sign-ins'),
+  endAppSignIn: (id: number) => request<void>(`/api/app-sign-ins/${id}`, { method: 'DELETE' }),
+  userAppSignIns: (userId: number) => request<AppSignIn[]>(`/api/admin/users/${userId}/app-sign-ins`),
+  endUserAppSignIn: (userId: number, id: number) =>
+    request<void>(`/api/admin/users/${userId}/app-sign-ins/${id}`, { method: 'DELETE' }),
   updateSource: (id: number, body: SourcePatch) =>
     request<Source>(`/api/admin/sources/${id}`, { method: 'PATCH', ...json(body) }),
   deleteSource: (id: number) => request<void>(`/api/admin/sources/${id}`, { method: 'DELETE' }),

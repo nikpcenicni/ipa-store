@@ -18,6 +18,7 @@ The enrollment token in the profile is single-use and expires after 15 minutes (
 ## 5.3 Approve it
 Desktop, **Admin → Devices**:
 1. The phone is listed as **pending** with your email, model and UDID → **Approve**.
+   *Not verified* next to it means the store could not confirm that the phone itself sent the UDID ([troubleshooting](08-troubleshooting.md#a-device-shows-not-verified)). Compare it with the owner's before you approve.
 2. The quota bar counts it. A `resign_all` job starts automatically, but it still uses the **old** profile, so it is not useful yet. The banner reminds you of the next steps.
 
 ## 5.4 Apple Developer Portal

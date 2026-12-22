@@ -64,7 +64,7 @@ Each item was implemented and first exercised only with fakes. Closing this mile
 |---|---|---|
 | The zsign patches (per-bundle entitlements, password from the environment) are carried in this repo | A zsign upgrade can break them; the Dockerfile pins `ZSIGN_COMMIT` and the build fails if a patch no longer applies | Upstream the `ZSIGN_ENTITLEMENTS_DIR` option (and `ZSIGN_P12_PASSWORD`) to zsign: the PR is prepared in [`backend/zsign/UPSTREAM.md`](backend/zsign/UPSTREAM.md), waiting to be submitted and merged |
 | SQLite and in-process jobs limit you to one backend replica | No HA | Acceptable for under 20 users. Postgres plus an external queue if this ever grows |
-| The UDID payload's signature is not verified | Someone holding a registration token can submit any UDID, not only their phone's. It still lands as `pending`, and enrollment can no longer change or take over existing devices | Verify the CMS signature against Apple's device CA chain (needs a vetted CA bundle and a CMS library, since `cryptography` cannot verify PKCS#7) |
+| The UDID payload's signature is verified but not required by default | An unverified device still lands as `pending`, marked for the admins | Confirm on current iPhones that Apple still signs with *Apple iPhone Device CA*, then make `ENROLL_REQUIRE_SIGNATURE=1` the default |
 
 ### Milestone 2b: App Store Connect automation (opt-in)
 - [x] Register / enable / disable devices via the App Store Connect API
@@ -97,7 +97,7 @@ A companion app the store signs and publishes like any other app. After a user r
 - [x] App sync (opt-in, `MDM_ENABLED`): a management profile that only lets the store read the versions of its own apps on a device
 - [x] Verified on real devices with a real store and identity provider: installing apps from the app, install tracking from Safari and the app, device detection in Safari, several accounts, the app updating itself, and app sync
 - [ ] Optional push notifications for new versions and replies to reports (needs APNs, which a wildcard Ad Hoc App ID can't grant, so it needs an explicit App ID and profile)
-- [ ] List and end the app sign-ins of an account (a lost phone), from the web
+- [x] List and end the app sign-ins of an account (a lost phone), from the web
 
 Constraints: Ad Hoc only (hard rule 1). The app is re-signed like every other app when devices are approved. Installs still go through iOS's OTA installer, because an app can't install other apps directly.
 

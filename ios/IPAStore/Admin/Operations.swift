@@ -49,6 +49,7 @@ struct SigningView: View {
                 Section {
                     expiry("Certificate", s.certificate)
                     expiry("Profile", s.profile)
+                    if let push = s.pushCertificate { expiry("Push certificate", push) }
                     Button("Edit Expiry Dates") { editing = true }
                 } header: { Text("Expiry") } footer: {
                     Text("Admins are warned \(s.warnDays) days ahead. The store never reads the files, so without App Store Connect automation the dates are entered by hand.")
@@ -98,12 +99,14 @@ private struct ExpirySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var certificate: Date?
     @State private var profile: Date?
+    @State private var push: Date?
 
     var body: some View {
         NavigationStack {
             Form {
                 field("Certificate expires", $certificate)
                 field("Profile expires", $profile)
+                if status.pushCertificate != nil { field("Push certificate expires", $push) }
                 Text("Copy the dates from Certificates and Profiles in the Apple Developer Portal. Dates that Apple reports take precedence.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -114,13 +117,14 @@ private struct ExpirySheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     AsyncButton("Save") {
-                        await model.act { try await admin.setExpiry(certificate: certificate, profile: profile); return nil }
+                        await model.act { try await admin.setExpiry(certificate: certificate, profile: profile, pushCertificate: push); return nil }
                         dismiss()
                     }
                 }
             }
         }
-        .onAppear { certificate = status.certificate.manualExpiresAt; profile = status.profile.manualExpiresAt }
+        .onAppear { certificate = status.certificate.manualExpiresAt; profile = status.profile.manualExpiresAt
+            push = status.pushCertificate?.manualExpiresAt }
     }
 
     @ViewBuilder private func field(_ name: String, _ date: Binding<Date?>) -> some View {

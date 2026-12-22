@@ -96,6 +96,10 @@ STATE_RE = re.compile(r"[A-Za-z0-9_-]{16,128}")
 class AppTokenIn(BaseModel):
     code: str
     code_verifier: str
+    device_model: str | None = None  # apps before 0.6 don't send it
+
+
+MODEL_RE = re.compile(r"[A-Za-z0-9,]{1,32}")  # "iPhone18,1"
 
 
 def _to_app(**params) -> RedirectResponse:
@@ -135,7 +139,8 @@ async def app_login(request: Request, code_challenge: str = "", state: str = "",
 
 @router.post("/auth/app/token")
 def app_token(body: AppTokenIn, response: Response, db: Session = Depends(get_db)):
-    issued = app_tokens.redeem_code(db, body.code, body.code_verifier)
+    model = body.device_model if MODEL_RE.fullmatch(body.device_model or "") else None  # only informs, so never refuse
+    issued = app_tokens.redeem_code(db, body.code, body.code_verifier, model)
     if issued is None:
         raise HTTPException(400, "invalid or expired code")
     response.headers["Cache-Control"] = "no-store"

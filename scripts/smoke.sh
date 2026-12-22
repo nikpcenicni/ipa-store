@@ -135,8 +135,14 @@ C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"
 C="$(code -X POST -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"kind":"altstore","url":"https://example.com/s.json","app_id":1}' "$BASE_URL/api/admin/sources")"
 [ "$C" = 400 ] && pass "app_id on an AltStore source -> 400" || fail "app_id on an AltStore source -> 400 (got $C)"
 
+# --- app sign-ins ---
+curl -s -b "$JAR" "$BASE_URL/api/app-sign-ins" | python3 -c 'import json,sys;assert isinstance(json.load(sys.stdin),list)' 2>/dev/null \
+  && pass "app sign-ins" || fail "app sign-ins"
+C="$(code -X DELETE -b "$JAR" "${H[@]}" "$BASE_URL/api/app-sign-ins/999999999")"
+[ "$C" = 404 ] && pass "end unknown app sign-in -> 404" || fail "end unknown app sign-in -> 404 (got $C)"
+
 # --- signing health (expiry dates, profile changed) ---
-curl -s -b "$JAR" "$BASE_URL/api/admin/signing/status" | python3 -c 'import json,sys;s=json.load(sys.stdin);assert isinstance(s["warn_days"],int) and isinstance(s["profile_changed"],bool) and all(k in s[x] for x in ("certificate","profile") for k in ("expires_at","source","days_left","warning","expired"))' 2>/dev/null \
+curl -s -b "$JAR" "$BASE_URL/api/admin/signing/status" | python3 -c 'import json,sys;s=json.load(sys.stdin);assert isinstance(s["warn_days"],int) and isinstance(s["profile_changed"],bool) and "push_certificate" in s and all(k in s[x] for x in ("certificate","profile") for k in ("expires_at","source","days_left","warning","expired"))' 2>/dev/null \
   && pass "signing status" || fail "signing status"
 C="$(code -X PUT -b "$JAR" "${H[@]}" -H 'Content-Type: application/json' -d '{"profile_expires_at":"not a date"}' "$BASE_URL/api/admin/signing/expiry")"
 [ "$C" = 400 ] && pass "invalid expiry date -> 400" || fail "invalid expiry date -> 400 (got $C)"

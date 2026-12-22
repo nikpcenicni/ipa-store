@@ -83,6 +83,7 @@ def device_out(d: m.Device, with_email=False, claim_email: str | None = None):
     from .services import ios_builds
     out = {"id": d.id, "udid": d.udid, "name": d.name, "model": d.model,
            "os_version": d.os_version, "ios_version": ios_builds.version_for(d.os_version), "serial": d.serial, "status": d.status,
+           "udid_verified": d.udid_verified,
            "user_id": d.user_id, "created_at": iso(d.created_at), "approved_at": iso(d.approved_at)}
     if with_email:
         out["user_email"] = d.user.email if d.user else None
@@ -143,10 +144,11 @@ def admin_app_out(a: m.App, versions: list, installs: dict | None = None, fed_by
             "signing_bundle_id": a.signing_bundle_id or None, "resign_needed": resign_needed(a, versions)}
 
 
-def user_summary_out(u: m.User, counts: dict):
+def user_summary_out(u: m.User, counts: dict, app_sign_ins: int = 0):
     return {"id": u.id, "email": u.email, "name": u.name, "is_admin": u.is_admin,
             "created_at": iso(u.created_at), "last_login_at": iso(u.last_login_at),
-            "devices": {k: counts.get(k, 0) for k in ("pending", "approved", "rejected", "disabled")}}
+            "devices": {k: counts.get(k, 0) for k in ("pending", "approved", "rejected", "disabled")},
+            "app_sign_ins": app_sign_ins}
 
 
 def job_out(j: m.SignJob):

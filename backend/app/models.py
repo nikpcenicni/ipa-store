@@ -32,6 +32,9 @@ class AppToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)  # the sign-in; lifetimes count from here
+    # added in 0.6, to tell sign-ins apart: the model the app reports, and when the token was last used
+    device_model: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    last_used_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class AppLoginCode(Base):
@@ -56,6 +59,8 @@ class Device(Base):
     user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # the last enrollment was signed by an Apple device; None = imported, or enrolled before 0.6
+    udid_verified: Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)
     user: Mapped[Optional[User]] = relationship()
 
 
@@ -234,6 +239,10 @@ class SigningState(Base):
     cert_notified_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     profile_notified_for: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     profile_notified_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # added in 0.6: the MDM push certificate of app sync
+    push_manual_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    push_notified_for: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    push_notified_level: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
 class Review(Base):

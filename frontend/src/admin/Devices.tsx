@@ -155,7 +155,8 @@ export default function Devices() {
                 {s.items.map((d) => (
                   <div className="item dev-row" key={d.id}>
                     <div className="dev-main">
-                      <div><strong>{d.name || 'Unnamed device'}</strong> <span className="muted">· {d.model || '?'}</span></div>
+                      <div><strong>{d.name || 'Unnamed device'}</strong> <span className="muted">· {d.model || '?'}</span>
+                        {d.udid_verified === false && <> <span className="tag warn-text" title="The store could not verify that this device itself sent its UDID. Compare it with the owner’s before you approve.">Not verified</span></>}</div>
                       <div className="mono muted">{d.udid}</div>
                     </div>
                     <span className="dev-owner">{d.user_id !== null ? (d.user_email || nameOf(d.user_id))

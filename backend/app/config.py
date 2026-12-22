@@ -78,6 +78,8 @@ class _Settings:
     @property
     def reg_token_ttl(self): return _int("REG_TOKEN_TTL", 900)
     @property
+    def enroll_require_signature(self): return _env("ENROLL_REQUIRE_SIGNATURE", "0") == "1"
+    @property
     def session_max_age(self): return max(300, _int("SESSION_MAX_AGE", 12 * 3600))
     @property
     def app_token_max_age(self): return max(300, _int("APP_TOKEN_MAX_AGE", 30 * 24 * 3600))

@@ -51,6 +51,7 @@ backend paths exactly.
 | `DEVICE_WARN` | `80` | warning threshold |
 | `INSTALL_TOKEN_TTL` | `3600` | seconds, for manifest/IPA links |
 | `REG_TOKEN_TTL` | `900` | seconds, for one-time registration token |
+| `ENROLL_REQUIRE_SIGNATURE` | `0` | `1` refuses an enrollment whose answer is not signed by an Apple device. `0` accepts it and marks the device `udid_verified: false` for the admins (see *Device registration*) |
 | `SESSION_MAX_AGE` | `43200` | seconds a login lasts (minimum 300). Absolute: activity does not extend it, so admin rights and IdP removals apply within this time |
 | `APP_TOKEN_MAX_AGE` | `2592000` | seconds a sign-in of the iPhone/iPad app lasts (30 days; minimum 300). Absolute, like `SESSION_MAX_AGE`, and lowering it applies to existing sign-ins. Admin routes are open to an app only for `SESSION_MAX_AGE` after its sign-in (see *App sign-in*) |
 | `MDM_ENABLED` | `0` | `1` offers the app sync profile (see *App sync*). Off = every `/api/mdm/*` route answers 404 |
@@ -58,7 +59,7 @@ backend paths exactly.
 | `MDM_SYNC_HOURS` | `24` | how often every synced device is asked for its apps (minimum 1), besides after installs and when the app opens |
 | `METRICS_TOKEN` | `` | if set, `/metrics` requires `Authorization: Bearer <token>` |
 | `RATE_LIMIT_PER_MINUTE` | `30` | requests per client IP per rolling minute to `/auth/*`, `/register/profile` and `/register/udid` together (see *Rate limiting*). `0` disables |
-| `EXPIRY_WARN_DAYS` | `30` | the certificate and profile expiry warning starts this many days before the date (1-365; see *Signing health*) |
+| `EXPIRY_WARN_DAYS` | `30` | the warning about an expiring certificate, profile or MDM push certificate starts this many days before the date (1-365; see *Signing health*) |
 | `ASC_ENABLED` | `0` | `1` enables App Store Connect API automation (see below). Off = fully manual portal process |
 | `ASC_KEY_ID` | | App Store Connect API key ID |
 | `ASC_ISSUER_ID` | | issuer ID of a **team** key; leave empty for an **individual** key |
@@ -114,9 +115,10 @@ web login, so nothing changes at the IdP.
 - `GET /auth/callback` for such a login updates the user exactly as for the web, then → 302
   `ipa-store://auth?code=<one-time code>&state=<state>`, or `ipa-store://auth?error=login_failed&state=<state>`. It
   neither creates nor changes the browser's store session. The target is fixed: no redirect URI is accepted.
-- `POST /auth/app/token {"code": str, "code_verifier": str}` (no session, no CSRF header) → `200 AppToken`. The code works
+- `POST /auth/app/token {"code": str, "code_verifier": str, "device_model"?: str}` (no session, no CSRF header) → `200 AppToken`. The code works
   once, for 120 seconds, and only with the verifier whose base64url SHA-256 is the `code_challenge`. Everything else → 400
   `{"detail": "invalid or expired code"}`; a wrong verifier also uses up the code.
+  `device_model` (Apple's identifier, such as `iPhone18,1`) only helps to tell sign-ins apart; a malformed one is ignored.
 - `POST /auth/app/logout` (`Authorization: Bearer <token>`, `X-Requested-With: ipa-store`) → `204`, ends that token (also
   204 for an unknown one).
 
@@ -132,6 +134,17 @@ and the app asks the admin to sign in again.
 
 Tokens and codes are stored only as an HMAC keyed from `SESSION_SECRET`, so changing it signs every app out too. A user
 keeps at most 10 app sign-ins; a new one drops the oldest.
+
+**Ending sign-ins** (a lost phone). Users end their own, admins anyone's. The app's next request then gets 401. Recorded in
+the audit log (`user.app_sign_out`).
+- `GET /api/app-sign-ins` → `[AppSignIn]`, those that still work, newest first
+- `DELETE /api/app-sign-ins/{id}` → 204 (404 when it is not one of yours)
+- `GET /api/admin/users/{id}/app-sign-ins` → `[AppSignIn]` (404 unknown user)
+- `DELETE /api/admin/users/{id}/app-sign-ins/{sign_in_id}` → 204 (404 unknown user or sign-in)
+
+`AppSignIn {"id": int, "device_model": str|null, "created_at": str, "last_used_at": str|null, "expires_at": str,
+"current": bool}` (`device_model` null for apps before 0.6; `last_used_at` is exact to 10 minutes, null when not used since
+the upgrade to 0.6; `current` = the request was made with it, always false for admins' lists and in the browser)
 
 ### Rate limiting
 
@@ -159,6 +172,11 @@ dropped first) and forgets an IP a minute after its last request.
   Body: plist with `PayloadType: "Profile Service"`, `PayloadContent: {URL: "{BASE_URL}/register/udid?token=<tok>", DeviceAttributes: [UDID, PRODUCT, VERSION, SERIAL, DEVICE_NAME], Challenge: <tok>}`.
 - `POST /register/udid?token=<tok>` (no session — called by iOS itself)
   → body is a PKCS#7-signed blob containing an XML plist; extract the `<?xml … </plist>` slice and parse with plistlib.
+  → iOS signs the blob with the identity Apple built into the device. The store verifies that signature against *Apple iPhone
+    Device CA* alone (bundled; validity dates ignored, as Apple's documentation says) and then reads only the signed content.
+    It also needs `CHALLENGE` to be this token, so an answer recorded from another enrollment does not count. The result is the
+    device's `udid_verified`. When it is false the enrollment still goes through and the admins are told, or, with
+    `ENROLL_REQUIRE_SIGNATURE=1`, it is refused (400, token not consumed).
   → token must exist and be unexpired (else 400). `UDID` must be 40 hex characters or
     `XXXXXXXX-XXXXXXXXXXXXXXXX` (else 400, token not consumed). Marks token used and records the UDID and
     the `status` it got.
@@ -313,7 +331,8 @@ PATCH /api/admin/devices/{id}       {"name": str} → 200 Device+user_email+clai
 POST /api/admin/devices/assign-bulk   (multipart file=.csv/.txt) → 200 BulkAssignResult
 POST /api/admin/resign-all              → 202 {"job_id": int}
 GET  /api/admin/signing/status          → SigningStatus   (see Signing health)
-PUT  /api/admin/signing/expiry {"certificate_expires_at"?: str|null, "profile_expires_at"?: str|null}
+PUT  /api/admin/signing/expiry {"certificate_expires_at"?: str|null, "profile_expires_at"?: str|null,
+                                "push_certificate_expires_at"?: str|null}
                                         → 200 SigningStatus
 GET  /api/admin/jobs?limit=20           → [Job]
 GET  /api/admin/jobs/{id}               → Job
@@ -590,6 +609,7 @@ Connect API or from the operator, and change detection uses `os.stat` only.
 ```
 SigningStatus {"warn_days": int,                      # EXPIRY_WARN_DAYS
                "certificate": SigningExpiry, "profile": SigningExpiry,
+               "push_certificate": SigningExpiry|null,  # of app sync; null while MDM_ENABLED is off
                "profile_present": bool,               # the profile the signer uses exists
                "profile_changed": bool,
                "last_resign_at": str|null}            # finished_at of the newest succeeded resign_all job
@@ -605,6 +625,8 @@ SigningExpiry {"expires_at": str|null, "source": "apple"|"manual"|null,
 - `manual_expires_at`: the date the operator entered with `PUT /api/admin/signing/expiry`. Each key sent is changed:
   an ISO-8601 date (`2027-03-01`, taken as 00:00 UTC) or date-time (with an offset, else UTC), or `null` to clear it.
   Keys not sent are kept. Anything else → 400. Recorded in the audit log (`signing.expiry`).
+- `push_certificate` is the MDM push certificate. Its date is always entered by the operator: the store reads that file only to
+  connect to Apple (`apple_expires_at` is always null).
 - `expires_at` = `apple_expires_at` when known, else `manual_expires_at`; `source` says which (`null` when neither).
 - `days_left` = whole days until `expires_at`, rounded down (negative once past); `expired` = `expires_at` is past;
   `warning` = `days_left <= warn_days` (also true when expired). All null/false without a date.
@@ -622,7 +644,8 @@ SigningExpiry {"expires_at": str|null, "source": "apple"|"manual"|null,
 
 ```
 Quota   {"counted": int, "limit": int, "warn_at": int, "warning": bool, "blocked": bool}
-Device  {"id","udid","app_sync": {"last_sync_at": str|null}|null,"name","model","os_version","ios_version","serial","status","user_id","created_at","approved_at"}
+Device  {"id","udid","app_sync": {"last_sync_at": str|null}|null,"name","model","os_version","ios_version","serial","status","udid_verified": bool|null,"user_id","created_at","approved_at"}
+        udid_verified = its last enrollment was signed by an Apple device; null = imported, or enrolled before 0.6
         app_sync = null unless the app sync profile is installed; only in GET /api/devices/mine
         os_version = the build the device reported at enrollment (e.g. "22C152"); ios_version = its version from the
         build table (e.g. "18.2"), null when the build is unknown or missing
@@ -663,7 +686,8 @@ AdminApp {"id","bundle_id","name","developer","icon_url","description","replaces
         source_ids = the sources it belongs to: those of its versions, plus the GitHub source linked to it. `[null]` only
         when no source feeds it (uploads). An uploaded app a source feeds is listed under that source alone
 UserSummary {"id","email","name","is_admin","created_at","last_login_at",
-             "devices": {"pending": int, "approved": int, "rejected": int, "disabled": int}}
+             "devices": {"pending": int, "approved": int, "rejected": int, "disabled": int},
+             "app_sign_ins": int}
 Job     {"id","kind","status","target_version_id","created_at","started_at","finished_at","log","error",
          "auto": "sign"|"publish"|null}
         kind ∈ sign | resign_all | apple_sync | apple_certificate ; status ∈ queued | running | succeeded | failed
@@ -724,5 +748,5 @@ the image at build time (`APP_VERSION` build argument): `X.Y.Z` for releases, `X
 
 Events: device registered (pending), device approved, sign job failed, resign-all finished, new versions detected,
 issue reported for an app, a new version queued for automatic signing, automatically signed, automatically published
-or not published (a newer version is already live), certificate or profile expiring or expired (see *Signing health*).
+or not published (a newer version is already live), certificate, profile or MDM push certificate expiring or expired (see *Signing health*).
 Fire-and-forget; failures logged, never raise.

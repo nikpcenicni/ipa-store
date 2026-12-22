@@ -4,7 +4,7 @@ import { dateInput, signingAlerts } from './signing';
 
 const none: SigningExpiry = { expires_at: null, source: null, apple_expires_at: null, manual_expires_at: null, days_left: null, warning: false, expired: false };
 const st = (extra: Partial<SigningStatus> = {}): SigningStatus => ({
-  warn_days: 30, certificate: none, profile: none, profile_present: true, profile_changed: false, last_resign_at: null, ...extra,
+  warn_days: 30, certificate: none, profile: none, push_certificate: null, profile_present: true, profile_changed: false, last_resign_at: null, ...extra,
 });
 
 describe('signing alerts', () => {
@@ -27,6 +27,11 @@ describe('signing alerts', () => {
     expect(one[0].text).toContain('in 1 day (');
     const today = signingAlerts(st({ profile: { ...none, expires_at: '2027-01-02T00:00:00Z', days_left: 0, warning: true } }));
     expect(today[0].text).toContain('expires today');
+  });
+  it('covers the push certificate of app sync', () => {
+    const at = (extra: Partial<SigningExpiry>) => signingAlerts(st({ push_certificate: { ...none, expires_at: '2027-01-10T00:00:00Z', warning: true, ...extra } }));
+    expect(at({ days_left: 12 })[0]).toMatchObject({ key: 'push_certificate', kind: 'warn' });
+    expect(at({ days_left: -1, expired: true })[0].text).toContain('App sync has stopped');
   });
   it('flags a changed profile', () => {
     expect(signingAlerts(st({ profile_changed: true })).map((x) => x.key)).toEqual(['changed']);

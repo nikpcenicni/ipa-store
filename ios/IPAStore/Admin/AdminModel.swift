@@ -230,9 +230,11 @@ final class AdminModel {
         return "Syncing with Apple (job #\(r.jobId)). Every app is re-signed afterwards."
     }
 
-    func setExpiry(certificate: Date?, profile: Date?) async throws {
+    func setExpiry(certificate: Date?, profile: Date?, pushCertificate: Date?) async throws {
         func day(_ d: Date?) -> JSONValue { d.map { .string($0.formatted(.iso8601.year().month().day())) } ?? .null }
-        signing = try await send("PUT", "/signing/expiry", ["certificate_expires_at": day(certificate), "profile_expires_at": day(profile)])
+        var dates = ["certificate_expires_at": day(certificate), "profile_expires_at": day(profile)]
+        if signing?.pushCertificate != nil { dates["push_certificate_expires_at"] = day(pushCertificate) }
+        signing = try await send("PUT", "/signing/expiry", dates)
     }
 }
 
@@ -251,6 +253,13 @@ struct SigningAlert: Equatable, Identifiable {
                 out.append(.init(id: name, level: .error, text: "\(what) has expired. Apps can’t be installed, and stop opening, until it is renewed."))
             } else if let days = e.daysLeft {
                 out.append(.init(id: name, level: .warning, text: "\(what) expires in \(days) day\(days == 1 ? "" : "s")."))
+            }
+        }
+        if let e = s.pushCertificate, e.warning {
+            if e.expired {
+                out.append(.init(id: "push", level: .error, text: "The MDM push certificate has expired. App sync has stopped."))
+            } else if let days = e.daysLeft {
+                out.append(.init(id: "push", level: .warning, text: "The MDM push certificate expires in \(days) day\(days == 1 ? "" : "s"). Renew it with the same Apple Account."))
             }
         }
         if !s.profilePresent { out.append(.init(id: "missing", level: .error, text: "The provisioning profile is missing on the server.")) }

@@ -13,6 +13,14 @@ The phone does not trust the TLS certificate of `BASE_URL`. Use a publicly trust
 - Once the device shows as pending, the profile has done its job: remove it in Settings → General → VPN & Device Management.
 - `400` with a parse error: something between the phone and the backend changed the body (e.g. a WAF). The body is a signed (PKCS#7) plist and must pass through untouched.
 
+### A device shows “Not verified”
+An iPhone signs its enrollment answer with a certificate Apple built into it. *Not verified* means that signature was missing or wrong, so someone could have typed in the UDID. The backend log says why, on a line with `enrollment answer`:
+- `none readable`: the body was not signed at all, or something between the phone and the backend changed it.
+- `certificates issued by: ['…']` naming an Apple CA other than *Apple iPhone Device CA*: a genuine device whose CA the store does not know. Please [report it](https://github.com/nikpcenicni/ipa-store/issues) with that line (it contains no UDID).
+- `for another registration token`: an answer recorded from an earlier enrollment.
+
+Compare the UDID with the one the owner reads from their phone (connected to a Mac, in Finder), then approve or reject as usual. When your own devices enroll as verified, set `ENROLL_REQUIRE_SIGNATURE=1` (Helm `config.enrollRequireSignature: true`) to refuse everything else. Devices that were imported or enrolled before 0.6 show no mark.
+
 ### “Register this device” downloads nothing
 It must be opened in **Safari** on the phone. Chrome, Firefox and in-app browsers (Gmail, Slack, ...) cannot hand profiles to Settings.
 

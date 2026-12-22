@@ -19,7 +19,7 @@ RUN cd /src/zsign/build/linux && make clean && make \
 
 # --- stage 2: runtime ---
 FROM python:3.13-slim
-RUN apt-get update && apt-get install -y --no-install-recommends libssl3 libminizip1 zlib1g \
+RUN apt-get update && apt-get install -y --no-install-recommends libssl3 libminizip1 zlib1g openssl \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=zsign-build /usr/local/bin/zsign /usr/local/bin/zsign
 WORKDIR /app
